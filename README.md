@@ -1,7 +1,7 @@
 # Mugar IPTV
 
 An IPTV player for Samsung Smart TVs (Tizen), written in plain HTML, CSS and
-JavaScript with no build step and no dependencies. It loads the user's own
+JavaScript with no build step and no runtime dependencies on the TV. It loads the user's own
 list (Xtream Codes or M3U by URL) and plays it with **AVPlay**, Samsung's
 native video API.
 
@@ -47,7 +47,7 @@ arrows, OK and Back; there are no colour-button functions.
   Each field appears only when the provider sends it.
 - **Watched episodes** are ticked; the main button opens the episode in
   progress or the next unseen one. Long-press OK toggles the mark.
-- Auto-play of the next episode, **skip intro** (offered in the first 1 min 30 s, jumps to that point), trailer in
+- Auto-play of the next episode, **skip intro** (a floating button during the first 1 min 30 s; OK jumps to that point), trailer in
   the TV's YouTube app when the provider supplies one.
 - Seek bar with accelerating steps: OK applies, Back cancels.
 
@@ -86,6 +86,41 @@ arrows, OK and Back; there are no colour-button functions.
 The cache holds no username or password; lists are told apart by a hash.
 Stream URLs are built at play time and never stored.
 
+Revalidation is cheap when nothing changed: the provider's raw answer is
+hashed (SHA-256 by the browser) and compared with the last one; if equal,
+nothing is decoded, parsed, regrouped or written to disk. Lists are stored
+as JSON text in parts of 1,000 items, one record per part, so no single
+read or write is large.
+
+## Performance and robustness
+
+Provider lists run to tens of thousands of entries and a TV processor is
+slow, so the rule is that the interface must always be able to react:
+
+- Every pass over a catalogue (mapping, grouping versions, sort keys,
+  sorting, indexing) runs in slices of about 10 ms and yields in between.
+- The index of a list is built in the background as soon as it loads, so
+  the first visit to Films or Series is as fast as the next ones.
+- Nothing is loaded from the network at start-up except the provider API:
+  no CDN scripts. A `.gz` guide is inflated by the browser
+  (`DecompressionStream`). hls.js exists only for desktop testing and is
+  fetched on first use, pinned and verified with Subresource Integrity.
+- `npm run perf` measures start-up, navigation and memory with a
+  provider-sized mock catalogue and a slowed-down CPU.
+
+## Security
+
+- The app has two places that write markup (`setHtml`, `addHtml`);
+  everything that comes from the provider goes through `escapeHtml`.
+  `tests/ui/hostile.js` feeds markup through every provider field and
+  checks that none of it is rendered or run.
+- No inline script or inline event handlers; the content security policy
+  in `config.xml` allows scripts from the package only.
+- `npm run lint` runs ESLint with security rules and must report nothing;
+  `npm run audit` checks the development dependencies. On GitHub, CI runs
+  both plus the tests, CodeQL scans the code and Dependabot proposes
+  updates. See [SECURITY.md](SECURITY.md).
+
 ## Project layout
 
 ```
@@ -101,6 +136,10 @@ app/
 tests/
   parser.test.js           parser tests
   ui/                      UI tests (mock provider + fake AVPlay)
+  perf/load.js             load and memory measurements
+eslint.config.mjs          lint and static security rules
+.github/                   CI, CodeQL and Dependabot
+REVIEW.md                  the full-review checklist (see below)
 ```
 
 `tizen_web_project.yaml` lists every packaged file explicitly. A new file
@@ -144,11 +183,23 @@ working. Turn it back on to install a new version.
 ## Development
 
 ```bash
-npm test                         # parser tests
+npm ci                           # once: lint and test tooling
+npx playwright install chromium  # once: browser for the UI tests
+npm run check                    # lint + parser tests + dependency audit
 npm run test:ui                  # UI tests (see tests/ui/README.md)
+npm run perf                     # load and memory measurements
 cd app && python3 -m http.server 8000
 # http://localhost:8000/?demo=1  (UI in a desktop browser, <video> + hls.js)
 ```
+
+The code is a classic script in modern syntax (ES2020: `const`/`let`, arrow
+functions, `async`/`await`) with no transpiling. The oldest browser it is
+written for is Chromium 94 (Tizen 7.0, 2023 TVs); it is only tested on
+Chromium 108 (Tizen 8.0).
+
+**Full review.** `REVIEW.md` is the checklist for a complete pass over the
+app (performance, memory, security, dependencies, platform). Ask the
+assistant to "run the full review in REVIEW.md".
 
 In a desktop browser real lists usually fail on CORS; on the TV they do not,
 because the app has its own network access and AVPlay does the playback.
@@ -158,8 +209,9 @@ in `app/config.xml`.
 
 ## Known limitations
 
-- Tested on a single TV (2024 Neo QLED, Tizen 9). `required_version` is 3.0
-  but older models are unverified.
+- Tested on a single TV (2024 Neo QLED, Tizen 8.0, Chromium 108).
+  `required_version` in `config.xml` is still 3.0, but the code needs
+  Tizen 7.0 or later and older models are unverified.
 - One stream at a time. If the provider account allows a single connection
   and someone else is watching with it, the provider drops one of the two;
   the app cannot fix that.

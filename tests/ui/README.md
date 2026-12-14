@@ -21,6 +21,9 @@ wrong state, or when the app records an internal error. Screenshots go to
 
 | Script | Covers |
 |---|---|
+| `cache` | disk cache format, no parse or write when the provider answers the same, old and damaged records |
+| `hostile` | a provider that sends markup in every text field: nothing is rendered as HTML or run |
+| `layout` | every screen at the three interface sizes: text leaving its box or overlapping its neighbour, with the old `<button>` default the TV browser uses |
 | `windowed-lists` | virtual lists in the grid and the channel list (down, up, jump) |
 | `fullscreen` | previous channel, channel strip, auto-retry time limit |
 | `failures-and-fullscreen` | subtitled variants, open timeout, failure state in fullscreen |
@@ -35,3 +38,6 @@ wrong state, or when the app records an internal error. Screenshots go to
 
 What these tests **cannot** prove: the behaviour of the real TV player, of a
 real provider, or performance on the device.
+
+Load and memory measurements with a provider-sized catalogue are separate:
+`npm run perf` (see `tests/perf/load.js`).

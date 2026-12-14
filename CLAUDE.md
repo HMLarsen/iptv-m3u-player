@@ -1,7 +1,7 @@
 # Mugar IPTV: working notes
 
 IPTV player for Samsung Smart TVs (Tizen). Plain HTML/CSS/JS, no build, no
-dependencies. Video on the TV goes through AVPlay (`webapis.avplay`); in a
+runtime dependencies. Video on the TV goes through AVPlay (`webapis.avplay`); in a
 desktop browser it falls back to `<video>` + hls.js for UI work only.
 Overview and install steps are in `README.md`.
 
@@ -11,7 +11,17 @@ Overview and install steps are in `README.md`.
   `app/js/config.js` holds the URL with the provider credentials and is
   git-ignored. Do not open it. `app/Debug/`, `app/.tizen-rds/` and any
   `.wgt` carry a copy of it: do not read or share those either.
-- **Do not rewrite from scratch or change the stack.**
+- **Do not rewrite from scratch or change the stack.** Rewrite a part when
+  there is a measured reason (see `REVIEW.md`).
+- **Nothing may block the interface.** Any pass over a catalogue goes
+  through `sliced` / `mapSliced` or the index; measure with `npm run perf`.
+- **Markup is written only by `setHtml` / `addHtml`**, and every value that
+  comes from the provider goes through `escapeHtml` first. No inline
+  handlers, no `eval`, no remote script on the TV.
+- **Syntax:** ES2020 at most (`const`/`let`, arrows, `async`/`await`); the
+  target is the TV browser, Chromium 108 (Tizen 8.0), written to also run
+  on Chromium 94. Check the Samsung web engine table before using a newer
+  web feature. `npm run lint` must report nothing.
 - **On every change:** maximum performance, light transitions only
   (transform and opacity), polished UI. The app must never freeze.
 - **No colour-button functions.** Arrows, OK and Back only; long-press OK
@@ -70,22 +80,38 @@ playback:
 
 - **Source:** `parseXtreamUrl` → `loadXtream` (API `player_api.php`); if the
   API fails it falls back to M3U (`applyM3u`).
-- **Cache:** IndexedDB `mugar-iptv` (`cacheGet/cachePut`), keyed by
-  `sourceId()` (a hash, no credentials). Opens from cache; `fetchLive` /
-  `fetchVod` refresh in the background and swap at a safe moment
-  (`applyPendingLive`, `queueVodSwap`). `schedulePreload` fetches movies and
-  series while the remote is idle.
+- **Catalogue pipeline** (comment block above `SLICE_MS`): `sliced` /
+  `mapSliced` run any pass in ~10 ms slices. `fetchLive(known)` /
+  `fetchVod(kind, known)` hash the raw answer (`bytesSig`) and return
+  `{ same: true }` when it matches `rawSig`, so an unchanged list is not
+  decoded, parsed or written. `applyVod` is async (`groupVod` is sliced);
+  a newer call supersedes an older one.
+- **Cache:** IndexedDB `mugar-iptv`, keyed by `sourceId()` (a hash, no
+  credentials). A list is a meta record plus JSON text parts under
+  `key#n` (`packItems`, `cachePutList`, `cacheGetList`); `saveCache` writes
+  it a moment later. Opens from cache; a changed list is swapped at a safe
+  moment (`applyPendingLive`, `queueVodSwap`). `schedulePreload` fetches
+  movies and series while the remote is idle.
 - **Index:** `getIndex(items)` gives the sorted list, visible and adult
   items, items per category and a key map. Nothing else should scan the
-  whole catalogue.
+  whole catalogue. `warmIndex` builds it in the background after a load
+  (`sortSliced`, `indexRange`), so the first tab visit finds it ready.
+- **Images:** generated `<img>` carry `data-auto`; `bindImages` handles
+  their errors and the imgur placeholder with two captured listeners.
 - **Windowed lists:** `winSetup/winAppend/winPrepend/winEnsure/winOnFocus`
   keep about three screens of items in the DOM. Rows have a fixed height
-  (`--row-h`): the box shows a whole number of rows (3 poster rows; the
-  columns follow) and scrolls only by whole rows (`w.top`, `winScroll`),
+  (`--row-h`): the box shows a whole number of rows (3 poster rows, 2
+  with the enlarged interface; the columns follow) and scrolls only by whole rows (`w.top`, `winScroll`),
   so nothing is ever cut. Never call `scrollIntoView` on these rows.
   Removed rows become a `::before` spacer (never padding on the scroll
   box: a flex item cannot shrink below its padding and the page would
   scroll). Any new long list must use them.
+- **Icons:** `ic(name)` (inline SVG in the text colour). No emoji: the
+  TV draws them as coloured blocks. Category constants keep their first
+  character as part of their identity; display them with `catHtml`.
+- **TV browser quirks:** `<button>` defaults to `align-items: flex-start`
+  there, so a column-flex button must set `align-items` or its text grows
+  past its box. `tests/ui/layout.js` audits every screen with that default.
 - **Tabs:** `switchTab` rebuilds the screen and returns to the channel or
   title that was selected (`ui.focusedLive`, `ui.vodState[kind].last`);
   no hidden DOM is kept for the other tabs.
@@ -131,7 +157,7 @@ playback:
 - No catch-up (`tv_archive: 0`) and a single simultaneous connection are the
   normal case.
 - Tens of thousands of movies: any loop over the catalogue must be sliced
-  (`chunked`) or go through the index.
+  (`sliced`, `mapSliced`) or go through the index.
 - Provider-side HLS segmenting tends to stall on high-bitrate channels;
   MPEG-TS is stable, which is why it is the default.
 - The guide is only available per channel (`get_short_epg`), so there is no
@@ -139,9 +165,14 @@ playback:
 
 ## Tests
 
-- `npm test` (parser) and `node --check app/js/app.js` on every change.
+- `npm run check` (lint, parser tests, dependency audit) on every change.
 - `npm run test:ui` runs the UI tests in `tests/ui/` (mock provider + fake
-  AVPlay). When behaviour changes, update or add a script.
+  AVPlay). When behaviour changes, update or add a script. `hostile`
+  (provider markup), `layout` (text overflow at every size) and `cache`
+  guard things that are easy to break without noticing.
+- `npm run perf` before and after anything that touches loading or lists.
+- **Full review:** when asked for a full review, follow `REVIEW.md` step by
+  step and finish by updating it.
 - Those tests prove nothing about the real TV. Do not claim something works
   on the TV before it has been confirmed on a real device.
 

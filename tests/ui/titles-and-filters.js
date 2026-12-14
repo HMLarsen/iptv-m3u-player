@@ -39,9 +39,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => document.getElementById('detail-play').click()); await sleep(800);
   console.log('plays        :', await p.evaluate(() => player.item.name + ' E' + player.item.num));
   await p.evaluate(() => showOverlay('menu')); await sleep(200); console.log('menu         :', await p.evaluate(() => [...document.getElementById('player-menu').children].map(x => x.textContent).join(' | ')));
-  await p.evaluate(() => { __av.setPos(20000); menuAction('skip'); }); await sleep(300); console.log('skip         :', await p.evaluate(() => JSON.stringify(__av.log.filter(l => l.name === 'seekTo').slice(-1)[0].args[0])));
-  // past the intro the button is gone, and the action does nothing if it is reached anyway
-  await sleep(700); console.log('skip offered :', await p.evaluate(() => { const before = __av.log.filter(l => l.name === 'seekTo').length; const has = menuButtons().some(b => b.id === 'skip'); menuAction('skip'); return 'pos=' + Math.round(player.pos / 1000) + 's button=' + has + ' new seeks=' + (__av.log.filter(l => l.name === 'seekTo').length - before); }));
+  // skip intro: a floating button (not a menu entry), only before INTRO_END; OK jumps there once
+  await p.evaluate(() => { hideOverlay(); __av.setPos(20000); }); await sleep(900);
+  console.log('skip button  :', await p.evaluate(() => 'shown=' + !document.getElementById('skip-intro').classList.contains('hidden') + ' inMenu=' + menuButtons().some(b => b.id === 'skip')));
+  await p.screenshot({ path: __dirname + '/out/titles-skip-intro.jpg', type: 'jpeg', quality: 70 });
+  await p.keyboard.press('Enter'); await sleep(900);
+  console.log('skip         :', await p.evaluate(() => JSON.stringify(__av.log.filter(l => l.name === 'seekTo').slice(-1)[0].args[0]) + ' shown=' + !document.getElementById('skip-intro').classList.contains('hidden') + ' overlay=' + ui.overlay));
+  await p.evaluate(() => __av.setPos(30000)); await sleep(900); console.log('not again    :', await p.evaluate(() => 'shown=' + !document.getElementById('skip-intro').classList.contains('hidden')));
+  await p.evaluate(() => showOverlay('menu')); await sleep(300);
   await p.evaluate(() => { player.pos = player.dur * 0.93; saveResume(); }); console.log('93% -> seen  :', await p.evaluate(() => JSON.stringify(Object.values(seen)[0].e)));
   await key('Escape'); await sleep(300); if (await p.evaluate(() => player.full)) { await key('Escape'); await sleep(500); } console.log('detail open  :', await p.evaluate(() => !!ui.detail + ' full=' + player.full)); console.log('after exit   :', await p.evaluate(() => document.getElementById('detail-play').textContent + ' | seen rows ' + document.querySelectorAll('#detail-episodes .ep.seen').length));
   await p.evaluate(() => { const l = document.getElementById('detail-episodes'); l.lastElementChild.focus(); }); await key('ArrowDown'); console.log('eps -> similar:', await f()); await key('ArrowUp'); console.log('similar up   :', await f());

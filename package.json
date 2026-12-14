@@ -4,10 +4,23 @@
   "description": "IPTV player for Samsung Smart TVs (Tizen)",
   "scripts": {
     "test": "node tests/parser.test.js",
-    "test:ui": "node tests/ui/run.js"
+    "test:ui": "node tests/ui/run.js",
+    "lint": "eslint --max-warnings 0 app/js tests",
+    "audit": "npm audit --audit-level=low",
+    "check": "npm run lint && npm test && npm run audit",
+    "perf": "node tests/perf/load.js"
   },
   "devDependencies": {
-    "playwright": "^1.48.0"
+    "@eslint/js": "^10.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-no-unsanitized": "^4.1.5",
+    "eslint-plugin-security": "^4.2.1",
+    "globals": "^17.15.0",
+    "playwright": "^1.66.0"
   },
-  "license": "Unlicense"
+  "license": "Unlicense",
+  "version": "3.0.0",
+  "engines": {
+    "node": ">=20"
+  }
 }

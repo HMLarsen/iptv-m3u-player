@@ -25,6 +25,37 @@ const series = [];
 for (let i = 0; i < 24; i++) series.push({num:i+1,name:'Série '+String.fromCharCode(65+i)+' — O Mistério',series_id:7000+i,cover:'/img/poster'+(i%7)+'.svg',plot:'Uma história sobre '+i+' pessoas tentando resolver um mistério numa cidade pequena.',cast:'Fulano, Beltrana',genre:'Drama',releaseDate:'2021-03-0'+(1+i%9),rating:'8',last_modified:String(1700000000+i*1000),category_id:String(20+(i%2))});
 series.push({num:90,name:'Dark',youtube_trailer:'ScKdFRBJhyY',series_id:7500,cover:'/img/poster1.svg',plot:'p',genre:'Drama',releaseDate:'2017-01-01',rating:'9',tmdb:'70523',last_modified:'1700300000',category_id:'20'});series.push({num:91,name:'Dark [L]',series_id:7501,cover:'/img/poster1.svg',plot:'p',genre:'Drama',releaseDate:'2017-01-01',rating:'9',tmdb:'70523',last_modified:'1700300001',category_id:'21'});
 series.push({num:95,name:'Our Last Crusade',year:'2020',series_id:7600,cover:'https://image.tmdb.org/t/p/w600/samePosterAAAAAAAA.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:96,name:'The Gorilla God',year:'2025',series_id:7601,cover:'https://image.tmdb.org/t/p/w600/samePosterAAAAAAAA.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:97,name:'A Couple of Cuckoos',year:'2022',series_id:7602,cover:'https://image.tmdb.org/t/p/w600/cuckooPosterBBBB.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:98,name:'Kakkou no Iinazuke',year:'2022',series_id:7603,cover:'https://image.tmdb.org/t/p/w600/cuckooPosterBBBB.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});
+// Optional bulk catalogue for load and memory tests: BULK=1 adds a provider-sized library.
+if (process.env.BULK) {
+  const W = ['Noite','Sombra','Caminho','Rio','Fogo','Vento','Segredo','Último','Grande','Pequeno','Casa','Mar','Estrada','Guerra','Amor','Tempo','Sonho','Cidade','Lua','Sol','Ponte','Jardim','Império','Código','Missão','Resgate','Fuga','Retorno','Herança','Silêncio'];
+  const title = i => W[i % 30] + ' ' + (i % 7 ? 'de ' : 'sem ') + W[(i * 7 + 3) % 30] + ' ' + W[(i * 13 + 11) % 30] + (i % 11 === 0 ? ': Parte ' + (1 + i % 3) : '') + ' ' + i.toString(36).toUpperCase();
+  for (let c = 0; c < 40; c++) { vodCats.push({category_id:String(100+c),category_name:'Filmes | Categoria '+c}); serCats.push({category_id:String(200+c),category_name:'Séries | Categoria '+c}); }
+  for (let c = 0; c < 30; c++) liveCats.push({category_id:String(300+c),category_name:'Canais | Grupo '+c});
+  for (let i = 0; i < 20000; i++) movies.push({num:10000+i,name:title(i)+(i%9===0?' [L]':'')+(i%17===0?' 4K':'')+' ('+(1960+i%66)+')',stream_type:'movie',stream_id:100000+i,stream_icon:'https://image.tmdb.org/t/p/w600_and_h900_bestv2/bulk'+i+'.jpg',rating:String((i%90)/10+1),rating_5based:(i%50)/10,category_id:String(100+(i%40)),added:String(1600000000+(i*7919)%90000000),container_extension:i%4?'mp4':'mkv',custom_sid:'',direct_source:''});
+  for (let i = 0; i < 6000; i++) series.push({num:20000+i,name:title(i*3+1)+(i%8===0?' [L]':''),series_id:200000+i,cover:'https://image.tmdb.org/t/p/w600_and_h900_bestv2/sbulk'+i+'.jpg',plot:'Uma longa sinopse sobre '+title(i)+' em que várias pessoas tentam resolver um mistério numa cidade pequena, enquanto segredos antigos voltam à tona e mudam a vida de todos para sempre. '.repeat(2),cast:'Fulano de Tal, Beltrana Silva, Sicrano Souza, Maria Rocha',director:'Diretor '+(i%50),genre:['Drama','Comédia','Ação','Crime','Animação'][i%5]+', '+['Mistério','Família','Suspense'][i%3],releaseDate:(1990+i%36)+'-03-0'+(1+i%9),last_modified:String(1600000000+(i*104729)%90000000),rating:String((i%90)/10+1),rating_5based:(i%50)/10,backdrop_path:['https://image.tmdb.org/t/p/original/back'+i+'.jpg'],youtube_trailer:'',episode_run_time:'45',category_id:String(200+(i%40))});
+  for (let i = 0; i < 1500; i++) live.push({num:5000+i,name:'Canal '+W[i%30]+' '+(1+Math.floor(i/30))+[' FHD',' HD',' SD',' 4K',' FHD [LEG]'][i%5],stream_type:'live',stream_id:50000+i,stream_icon:'https://i.imgur.com/logo'+(i%200)+'.png',epg_channel_id:'b'+i,category_id:String(300+(i%30)),tv_archive:0});
+}
+// Username "hostil": every text field of every answer carries markup, to prove the app never renders provider data as HTML.
+const PAYLOAD = '"><img src=x onerror="window.__xss=1"><b class="xss">\'&lt;';
+const TEXT_KEYS = new Set(['name','category_name','title','plot','cast','director','genre','description','country','age','mpaa_rating','status','releaseDate','releasedate','rating','year','duration','codec_name','youtube_trailer','epg_channel_id']);
+const URL_KEYS = new Set(['stream_icon','cover','movie_image','cover_big']);
+function hostile(value, key) {
+  if (Array.isArray(value)) return value.map(v => hostile(v, key));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const k of Object.keys(value)) {
+      const v = value[k];
+      if (k === 'title' && key === 'epg_listings') out[k] = b64(Buffer.from(v, 'base64').toString('utf8') + PAYLOAD);
+      else out[key === 'episodes' && k === '3' ? '3' + PAYLOAD : k] = hostile(v, k === 'epg_listings' ? 'epg_listings' : k);
+    }
+    return out;
+  }
+  if (typeof value === 'string') {
+    if (URL_KEYS.has(key) || key === 'backdrop_path') return value + '" onerror="window.__xss=1" data-x="';
+    if (TEXT_KEYS.has(key)) return value + PAYLOAD;
+  }
+  return value;
+}
 function svg(label, w, h, hue) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="hsl(${hue},55%,35%)"/><text x="50%" y="52%" font-family="Arial" font-size="${Math.round(w/7)}" fill="#fff" text-anchor="middle">${label}</text></svg>`;
 }
@@ -35,7 +66,8 @@ http.createServer((req, res) => {
   if (u.pathname === '/js/config.js') { res.setHeader('Content-Type', 'application/javascript'); res.end("window.MUGAR_CONFIG = { playlistUrl: '' };"); return; }
   if (u.pathname === '/player_api.php') {
     const q = u.query; let out;
-    if (q.username !== 'teste' || q.password !== 'segredo') out = {user_info:{auth:0}};
+    const hostileUser = q.username === 'hostil';
+    if ((q.username !== 'teste' && !hostileUser) || q.password !== 'segredo') out = {user_info:{auth:0}};
     else switch (q.action) {
       case undefined: case '': out = {user_info:{auth:1,status:'Active',exp_date:String(Math.floor(Date.now()/1000)+86400*40),max_connections:'2'},server_info:{}}; break;
       case 'get_live_categories': out = liveCats; break;
@@ -56,6 +88,7 @@ http.createServer((req, res) => {
         out = {epg_listings: t.map((title,i)=>({title:b64(title+' ['+id+']'),description:b64('Descrição do programa '+title+', com convidados especiais e muita informação para você.'),start_timestamp:String(start+i*3600),stop_timestamp:String(start+(i+1)*3600)}))}; break; }
       default: out = [];
     }
+    if (hostileUser) out = hostile(out);
     res.setHeader('Content-Type','application/json'); res.end(JSON.stringify(out)); return;
   }
   if (u.pathname.startsWith('/img/')) {
