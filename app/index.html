@@ -56,27 +56,37 @@
           <div id="preview-badge" class="hidden"></div>
           <button id="preview-btn" data-focusable data-zone-item="live-preview" aria-label="Abrir em tela cheia"></button>
         </div>
+        <!-- Channel sheet. Every block has a fixed height, so the preview above can be sized to leave exactly this much room. -->
         <div id="live-info">
           <div class="info-head">
             <h2 id="info-name"></h2>
             <span id="info-fav" class="hidden">★</span>
           </div>
-          <p id="info-group"></p>
-          <div id="info-quals" class="hidden" data-zone="live-quals" data-dir="row" data-left="live-chans" data-up="live-preview" data-down="live-next"></div>
-          <div id="info-now" class="hidden">
-            <div class="now-row">
-              <span class="pill">AGORA</span>
-              <span id="info-now-time"></span>
+          <div class="info-sub">
+            <p id="info-group"></p>
+            <div id="info-quals" class="hidden" data-zone="live-quals" data-dir="row" data-left="live-chans" data-up="live-preview" data-down="live-next"></div>
+          </div>
+          <div id="info-epg">
+            <div id="info-now" class="hidden">
+              <div class="now-row">
+                <span class="pill">AGORA</span>
+                <span id="info-now-time"></span>
+              </div>
+              <h3 id="info-now-title"></h3>
+              <div class="progress"><div id="info-now-bar"></div></div>
+              <p id="info-now-desc"></p>
             </div>
-            <h3 id="info-now-title"></h3>
-            <div class="progress"><div id="info-now-bar"></div></div>
-            <p id="info-now-desc"></p>
+            <div id="info-next" class="hidden">
+              <h4>A seguir</h4>
+              <ul id="info-next-list" data-zone="live-next"></ul>
+            </div>
+            <p id="info-noepg" class="hidden">Sem programação disponível para este canal.</p>
+            <!-- placeholder while the guide of the focused channel is being fetched -->
+            <div id="info-load" class="hidden" aria-hidden="true">
+              <i class="w1"></i><i class="w2 tall"></i><i class="w3 thin"></i><i class="w4"></i><i class="w5"></i>
+              <i class="w1 gap"></i><i class="w6"></i><i class="w4"></i><i class="w5"></i>
+            </div>
           </div>
-          <div id="info-next" class="hidden">
-            <h4>A seguir</h4>
-            <ul id="info-next-list" data-zone="live-next"></ul>
-          </div>
-          <p id="info-noepg" class="hidden">Sem programação disponível para este canal.</p>
         </div>
       </section>
     </main>
@@ -131,6 +141,9 @@
           <button class="setting" id="set-autoprev" data-focusable>
             <span class="s-title">Pré-visualizar ao parar no canal</span><span class="s-value" id="set-autoprev-value"></span>
           </button>
+          <button class="setting" id="set-skip" data-focusable>
+            <span class="s-title">Botão "Pular abertura" nos episódios</span><span class="s-value" id="set-skip-value"></span>
+          </button>
           <button class="setting" id="set-remind" data-focusable>
             <span class="s-title">Lembretes de programas</span><span class="s-value" id="set-remind-value"></span>
           </button>
@@ -148,6 +161,12 @@
           </button>
           <button class="setting" id="set-diag" data-focusable>
             <span class="s-title">Dados do provedor (diagnóstico)</span><span class="s-value">{ }</span>
+          </button>
+          <button class="setting" id="set-backup" data-focusable>
+            <span class="s-title">Salvar cópia no pendrive</span><span class="s-value" id="set-backup-value"></span>
+          </button>
+          <button class="setting" id="set-restore" data-focusable>
+            <span class="s-title">Restaurar cópia</span><span class="s-value" id="set-restore-value"></span>
           </button>
           <button class="setting" id="btn-reload" data-focusable>
             <span class="s-title">Recarregar lista</span><span class="s-value"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19 4.5V8h-3.5"/></svg></span>
@@ -192,6 +211,7 @@
             <button id="detail-restart" class="hidden" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/></svg>Do início</button>
             <button id="detail-trailer" class="hidden" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l11-6.5z"/></svg>Trailer</button>
             <button id="detail-fav" data-focusable>☆ Favoritar</button>
+            <button id="detail-watched" class="hidden" data-focusable></button>
           </div>
           <p id="detail-plot"></p>
         </div>
@@ -308,6 +328,10 @@
 
   <!-- centre-of-screen status in fullscreen (channel opening / failed) -->
   <div id="skip-intro" class="hidden"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 6 6-6 6M13 6l6 6-6 6"/></svg><span>Pular abertura</span><b>OK</b></div>
+  <div id="up-next" class="hidden">
+    <div class="un-text"><span id="un-k"></span><b id="un-title"></b></div>
+    <div class="un-keys"><span><b>OK</b><i id="un-ok"></i></span><span><b>Voltar</b><i>Dispensar</i></span></div>
+  </div>
 
   <div id="full-status" class="hidden">
     <div class="fs-spin"></div><div class="fs-x">✕</div>

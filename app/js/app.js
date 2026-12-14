@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.0.0';
+const VERSION = '3.2.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -58,7 +58,9 @@ const ICONS = {
   next: '<path class="fill" d="M6 5.5v13l9.5-6.5z"/><path d="M18.5 5.5v13"/>',
   skip: '<path d="m6 6 6 6-6 6M13 6l6 6-6 6"/>',
   restart: '<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/>',
-  close: '<path d="M6 6l12 12M18 6 6 18"/>'
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'
 };
 function ic(name, lead) {
   return '<svg class="ico' + (lead ? ' lead' : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
@@ -67,14 +69,30 @@ const CAT_CONT = '▶ Continuar assistindo';
 const CAT_NEW = '🆕 Adicionados recentemente';
 const CAT_ADULT = '🔒 Adultos';
 const CAT_HOME = '🏠 Início';
+const CAT_RECENT = '🕘 Recentes';
 const CAT_ICONS = {};
-CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';
+CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';CAT_ICONS[CAT_RECENT] = 'clock';
 function catText(name) { return CAT_ICONS[name] ? name.replace(/^\S+\s+/, '') : name; }
 function catHtml(name) { return CAT_ICONS[name] ? ic(CAT_ICONS[name], true) + escapeHtml(catText(name)) : escapeHtml(name); }
 const LS_SEED = 'mugarIptv.seedFavs';
 const LS_SEEN = 'mugarIptv.seen';
 const LS_REMIND = 'mugarIptv.reminders';
 const LS_LAST = 'mugarIptv.last';
+const LS_RECENT = 'mugarIptv.recent';     // keys of the last channels watched, newest first
+const LS_WATCHED = 'mugarIptv.watched';   // films watched: key -> time (s)
+const LS_VISIT = 'mugarIptv.visit';       // last visit to Films and Series (s)
+const SS_RESTORED = 'mugarIptv.restored';
+const RECENT_MAX = 12;
+let RECENT_AFTER = 20000;     // a channel counts as watched after playing this long
+const NEW_KEEP = 12 * 3600;   // "new" marks survive this long after a visit in the same session (s)
+const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end
+// What a backup carries. Never the list address (it holds the provider login) nor the access code.
+const BACKUP_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', LS_SEEN, LS_WATCHED, LS_RECENT, 'mugarIptv.settings',
+  LS_REMIND, 'mugarIptv.quality', LS_LAST, LS_VISIT, LS_SEED];
+const BACKUP_FILE = 'mugar-iptv-backup.json';
+const BACKUP_HOME = 'documents/' + BACKUP_FILE;   // copy kept by the app in the TV's own storage
+let BACKUP_EVERY = 10 * 60 * 1000;
+const backup = { dirty: false, timer: null, at: 0, confirm: 0 };
 const RAIL_BATCH = 14;   // posters per batch in a rail
 const RAIL_MAX = 42;   // after this many, the rail ends with "see all"
 const NEW_LIMIT = 80;   // size of "recently added"
@@ -111,6 +129,7 @@ if (settings.sort !== 'list') settings.sort = 'az';
 if (typeof settings.aspect !== 'number' || !ASPECTS[settings.aspect]) settings.aspect = 0;
 if (settings.liveExt !== 'ts' && settings.liveExt !== 'm3u8') settings.liveExt = '';
 settings.autoPreview = !!settings.autoPreview;
+settings.skipIntro = settings.skipIntro !== false;   // on unless turned off in settings
 settings.group = settings.group !== false;
 
 const qualityPref = loadJson(LS_QUALITY, {}) || {};
@@ -122,6 +141,15 @@ if (!(settings.trailerMode >= 0 && settings.trailerMode <= 2)) settings.trailerM
 const favs = loadJson(LS_FAVS, null) || { live: {}, movie: {}, series: {} };
 ['live', 'movie', 'series'].forEach(k => { if (!favs[k]) favs[k] = {}; });
 const resume = loadJson(LS_RESUME, null) || { movie: {}, series: {} };
+let recent = loadJson(LS_RECENT, []);
+if (!Array.isArray(recent)) recent = [];
+let watched = loadJson(LS_WATCHED, {});
+if (!watched || typeof watched !== 'object' || Array.isArray(watched)) watched = {};
+let visit = loadJson(LS_VISIT, {});
+if (!visit || typeof visit !== 'object') visit = {};
+// Titles added after this moment are "new". Fixed when the app starts, so the marks last the whole visit.
+const newSince = { movies: +visit.movies || 0, series: +visit.series || 0 };
+const visitedAt = {};
 if (!resume.movie) resume.movie = {};
 if (!resume.series) resume.series = {};
 
@@ -176,6 +204,7 @@ function loadJson(key, fallback) {
 }
 function saveJson(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  if (BACKUP_KEYS.includes(key)) backupTouch();
 }
 function saveSettings() { saveJson(LS_SETTINGS, settings); }
 
@@ -671,7 +700,7 @@ function applyPendingLive() {
   ui.focusedLive = null;
   renderAccount();
   if (ui.tab !== 'live') return;
-  if (!getIndex(data.live.items).cats[ui.live.cat] && ![CAT_ALL, CAT_FAV, CAT_ADULT].includes(ui.live.cat)) ui.live.cat = CAT_ALL;
+  if (!getIndex(data.live.items).cats[ui.live.cat] && ![CAT_ALL, CAT_FAV, CAT_RECENT, CAT_ADULT].includes(ui.live.cat)) ui.live.cat = CAT_ALL;
   renderCats('live');
   renderLiveList(false);
   if (where.indexOf('live-') === 0) {
@@ -797,6 +826,7 @@ async function applyVod(kind, rawItems) {
   lib.loaded = true;
   dropStaleIndexes();
   warmIndex(items);
+  updateNewDots();
   return true;
 }
 
@@ -1517,6 +1547,19 @@ function pickByKeys(idx, map) {
   return out;
 }
 
+// Last channels watched, newest first. Adult channels never enter this list.
+function recentChannels(idx) {
+  const out = [];
+  for (let i = 0; i < recent.length; i++) { const it = idx.byKey[recent[i]]; if (it && !it.adult) out.push(it); }
+  return out;
+}
+function noteRecent(item) {
+  if (!item || item.adult || recent[0] === item.key) return;
+  recent = [item.key].concat(recent.filter(k => k !== item.key)).slice(0, RECENT_MAX);
+  saveJson(LS_RECENT, recent);
+  if (ui.tab === 'live' && !player.full && ui.live.cat !== CAT_RECENT) renderCats('live');
+}
+
 function buildCats(items, kind) {
   const idx = getIndex(items);
   let order = idx.catSorted;
@@ -1525,6 +1568,10 @@ function buildCats(items, kind) {
   const cats = kind !== 'live' ? [{ name: CAT_HOME, count: '' }] : [];
   if (kind !== 'live' && contCount) cats.push({ name: CAT_CONT, count: contCount });
   cats.push({ name: CAT_FAV, count: favCount });
+  if (kind === 'live') {
+    const seenLately = recentChannels(idx).length;
+    if (seenLately) cats.push({ name: CAT_RECENT, count: seenLately });
+  }
   if (kind !== 'live') {
 
     if (idx.hasAdded) cats.push({ name: CAT_NEW, count: Math.min(NEW_LIMIT, idx.visible.length) });
@@ -1603,6 +1650,7 @@ function filterItems(items, cat, query, kind) {
   if (cat === CAT_NEW) {
     return idx.newest || (idx.newest = newestOf(idx.visible, NEW_LIMIT));
   }
+  if (cat === CAT_RECENT) return recentChannels(idx);
   if (cat === CAT_FAV) {
     return pickByKeys(idx, bucketOf(favs, kind)).sort(settings.sort === 'az'
       ? (a, b) => sortKey(a) < sortKey(b) ? -1 : (sortKey(a) > sortKey(b) ? 1 : 0)
@@ -1701,14 +1749,16 @@ function winSetup(box, list, html, want) {
   }
   box.style.setProperty('--row-h', pitch + 'px');
   box.style.height = list.length ? (pitch * rows) + 'px' : '0px';
-  const half = Math.ceil((rows + 1) / 2) * cols;
-  const w = box.__win = { list, html, cols, rows, pitch, chunk: half, max: half * 6, start: 0, end: 0, top: 0 };
+  // rows added or removed per step: one for the poster grid (a row is a lot of markup), half a screen for lists
+  const step = want.rows ? 1 : Math.ceil((rows + 1) / 2);
+  const keep = Math.ceil((rows + 1) * 3 / step) * step;   // about three screens stay in the DOM
+  const w = box.__win = { list, html, cols, rows, pitch, chunk: step * cols, max: keep * cols, start: 0, end: 0, top: 0 };
   setHtml(box, '');
   box.__last = null;
   winPad(box);
   box.scrollTop = 0;
   if (!box.__snap) { box.__snap = true; box.addEventListener('scroll', () => { winSnap(box); }); }
-  while (w.end - w.start < w.chunk * 4 && winAppend(box)) { /* fill two screens */ }
+  while (w.end - w.start < (rows + 1) * 2 * cols && winAppend(box)) { /* fill two screens */ }
   loadCovers(box, 0, (rows + 1) * cols);
 }
 function winPad(box) {
@@ -1940,6 +1990,10 @@ function showLiveInfo(item) {
   $('info-fav').classList.toggle('hidden', !isFav(item));
   fitMarquee('info-name'); fitMarquee('info-group');
   renderQualityChips(item);
+  // many quality chips leave no room for the category on the same line: it gives way
+  const sub = $('info-group').parentNode;
+  sub.classList.remove('tight');
+  if (item.cat && $('info-group').clientWidth < 130) sub.classList.add('tight');
   showPreviewCover(item);
   updatePreviewBadge();
 
@@ -1963,7 +2017,9 @@ function showLiveInfo(item) {
 
 function renderLiveEpg(guide) {
   const hasNow = !!(guide && guide.now);
-  const upcoming = guide && guide.upcoming ? guide.upcoming.slice(0, hasNow ? 4 : 6) : [];
+  // the sheet has room for exactly three rows under the current programme (six when there is none)
+  const upcoming = guide && guide.upcoming ? guide.upcoming.slice(0, hasNow ? 3 : 6) : [];
+  $('info-load').classList.toggle('hidden', guide !== undefined);
   $('info-now').classList.toggle('hidden', !hasNow);
   $('info-next').classList.toggle('hidden', !upcoming.length);
   $('info-noepg').classList.toggle('hidden', guide === undefined || hasNow || upcoming.length > 0);
@@ -2159,6 +2215,57 @@ function thumbUrl(url) {
   return url.replace(/(image\.tmdb\.org\/t\/p\/)w600_and_h900_bestv2\//, '$1w300_and_h450_bestv2/')
     .replace(/(image\.tmdb\.org\/t\/p\/)(?:w500|w780|original)\//, '$1w342/');
 }
+function isWatched(item) { return !!(item && item.kind === 'movie' && watched[item.key]); }
+// Films watched: set when one ends or passes 90%, or by hand on the title page.
+function setWatched(item, on) {
+  if (!item || item.kind !== 'movie' || on === !!watched[item.key]) return;
+  if (on) watched[item.key] = Math.floor(Date.now() / 1000); else delete watched[item.key];
+  const keys = Object.keys(watched);
+  if (keys.length > 800) keys.sort((a, b) => watched[a] - watched[b]).slice(0, keys.length - 700).forEach(k => { delete watched[k]; });
+  saveJson(LS_WATCHED, watched);
+  const nodes = document.querySelectorAll('.poster[data-key="' + cssEscape(item.key) + '"] .cover');
+  for (let i = 0; i < nodes.length; i++) {
+    const mark = nodes[i].querySelector('.seen-tag');
+    if (on && !mark) addHtml(nodes[i], 'beforeend', SEEN_TAG);
+    else if (!on && mark) nodes[i].removeChild(mark);
+  }
+}
+const SEEN_TAG = '<span class="seen-tag">' + ic('check') + '</span>';
+
+/*
+ * "New" marks: a title is new when the provider added it after the last visit
+ * to its section. One number per section is all that is stored.
+ */
+function isNew(item) {
+  const since = newSince[item.kind === 'movie' ? 'movies' : 'series'];
+  return !!since && item.added > since;
+}
+function newCount(kind) {
+  const lib = data[kind], since = newSince[kind];
+  if (!since || !lib.loaded) return 0;
+  if (lib.newOf !== lib.items || lib.newFor !== since) {
+    let n = 0;
+    for (let i = 0; i < lib.items.length; i++) { const it = lib.items[i]; if (!it.adult && it.added > since) n++; }
+    lib.newOf = lib.items; lib.newFor = since; lib.newN = n;
+  }
+  return lib.newN;
+}
+function updateNewDots() {
+  ['movies', 'series'].forEach(kind => {
+    const tab = document.querySelector('.tab[data-tab="' + kind + '"]');
+    if (tab) tab.classList.toggle('has-new', !visitedAt[kind] && newCount(kind) > 0);
+  });
+}
+function markVisit(kind) {
+  const now = Math.floor(Date.now() / 1000);
+  if (visitedAt[kind] && now - visitedAt[kind] > NEW_KEEP) newSince[kind] = visitedAt[kind];
+  if (!newSince[kind]) newSince[kind] = now;   // first time in this section: nothing is new yet
+  visitedAt[kind] = now;
+  visit[kind] = now;
+  saveJson(LS_VISIT, visit);
+  updateNewDots();
+}
+
 function posterHtml(item) {
   const r = resumeOf(item);
   const pct = (r && r.dur) ? Math.min(100, Math.round((r.pos / r.dur) * 100)) : 0;
@@ -2171,7 +2278,9 @@ function posterHtml(item) {
   return '<button class="poster" data-focusable data-key="' + escapeHtml(item.key) + '">' +
     '<span class="cover">' + escapeHtml(item.name) +
     (item.variants ? '<span class="vers">' + item.variants.length + ' versões</span>' : '') + img +
+    (isNew(item) ? '<span class="new-tag">Novo</span>' : '') +
     (isFav(item) ? '<span class="star">★</span>' : '') +
+    (watched[item.key] && item.kind === 'movie' ? SEEN_TAG : '') +
     (pct ? '<span class="resume"><i style="width:' + pct + '%"></i></span>' : '') +
     '</span><span class="title">' + escapeHtml(item.name) + '</span></button>';
 }
@@ -2213,7 +2322,7 @@ const VF_YEAR = [{ label: 'Ano: todos' }, { label: 'Ano: 2020+', min: 2020 }, { 
 const VF_RATE = [{ label: 'Nota: todas', min: 0 }, { label: 'Nota: 6+', min: 6 }, { label: 'Nota: 7+', min: 7 }, { label: 'Nota: 8+', min: 8 }];
 function vodFilter(kind) {
   const st = ui.vodState[kind];
-  return st.filter || (st.filter = { sort: 0, year: 0, rate: 0, genre: 0 });
+  return st.filter || (st.filter = { sort: 0, year: 0, rate: 0, genre: 0, unseen: 0 });
 }
 function ratingOf(it) { const r = parseFloat(it.rating); return r > 0 ? (r > 10 ? r / 10 : r) : 0; }
 
@@ -2229,7 +2338,7 @@ function genresOf(kind) {
   idx.genres = Object.keys(count).sort((a, b) => count[b] - count[a]).slice(0, 14);
   return idx.genres;
 }
-function filterActive(f) { return !!(f.sort || f.year || f.rate || f.genre); }
+function filterActive(f) { return !!(f.sort || f.year || f.rate || f.genre || f.unseen); }
 // Grid filters: sort, year, rating and (series only) genre. Session-scoped, per section.
 function applyVodFilter(list, kind) {
   const f = vodFilter(kind);
@@ -2241,6 +2350,7 @@ function applyVodFilter(list, kind) {
     if (f.year) { const yr = +it.year || 0; if (!yr || (y.min && yr < y.min) || (y.max && yr > y.max)) continue; }
     if (rmin && ratingOf(it) < rmin) continue;
     if (genre && !normalize(it.genre || '').includes(genre)) continue;
+    if (f.unseen && watched[it.key]) continue;
     out.push(it);
   }
   if (f.sort === 1) out.sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -2256,19 +2366,22 @@ function renderFilterBar() {
     '<button data-focusable data-f="year" class="' + (f.year ? 'on' : '') + '">' + VF_YEAR[f.year].label + '</button>' +
     '<button data-focusable data-f="rate" class="' + (f.rate ? 'on' : '') + '">' + VF_RATE[f.rate].label + '</button>' +
     (genres.length ? '<button data-focusable data-f="genre" class="' + (f.genre ? 'on' : '') + '">Gênero: ' + escapeHtml(f.genre ? genres[f.genre - 1] : 'todos') + '</button>' : '') +
+    (kind === 'movies' ? '<button data-focusable data-f="unseen" class="' + (f.unseen ? 'on' : '') + '">' + (f.unseen ? 'Sem vistos' : 'Com vistos') + '</button>' : '') +
     (filterActive(f) ? '<button data-focusable data-f="clear">' + ic('close', true) + 'Limpar</button>' : ''));
   bar.__last = null;
   if (keep) { const again = bar.querySelector('[data-f="' + keep + '"]') || bar.firstElementChild; if (again) again.focus(); }
 }
 function cycleFilter(which) {
   const kind = ui.vod.kind, f = vodFilter(kind);
-  if (which === 'clear') { f.sort = f.year = f.rate = f.genre = 0; }
+  if (which === 'clear') { f.sort = f.year = f.rate = f.genre = f.unseen = 0; }
+  else if (which === 'unseen') f.unseen = f.unseen ? 0 : 1;
   else if (which === 'sort') f.sort = (f.sort + 1) % VF_SORT.length;
   else if (which === 'year') f.year = (f.year + 1) % VF_YEAR.length;
   else if (which === 'rate') f.rate = (f.rate + 1) % VF_RATE.length;
   else if (which === 'genre') f.genre = (f.genre + 1) % (genresOf(kind).length + 1);
-  renderVodGrid(false);
+  // the bar first: it can grow to a second line, and the grid sizes its rows from the room that is left
   renderFilterBar();
+  renderVodGrid(false);
   if (which === 'clear') focusZone('vod-filter');
 }
 
@@ -2319,7 +2432,9 @@ function appendRails(count) {
     const rail = ui.rails[i];
     rail.list = filterItems(items, rail.cat, '', kind);
     rail.shown = Math.min(RAIL_BATCH, rail.list.length);
-    html += '<section class="rail"><h3>' + escapeHtml(rail.title) + '<span>' + fmt(rail.list.length) + '</span></h3>' +
+    const fresh = rail.cat === CAT_NEW ? newCount(kind) : 0;
+    html += '<section class="rail"><h3>' + escapeHtml(rail.title) + '<span>' + fmt(rail.list.length) + '</span>' +
+      (fresh ? '<em>' + fmt(fresh) + (fresh === 1 ? ' novo' : ' novos') + ' desde a última visita</em>' : '') + '</h3>' +
       '<div class="strip" data-zone="rail-' + i + '" data-dir="row" data-left="vod-cats" data-up="' +
       (i === 0 ? 'vod-search' : 'rail-' + (i - 1)) + '" data-down="rail-' + (i + 1) + '">' +
       rail.list.slice(0, rail.shown).map(posterHtml).join('') + railMoreHtml(rail) + '</div></section>';
@@ -2454,6 +2569,7 @@ function switchTab(tab, focusContent) {
   renderHints();
 
   if (tab === 'live') {
+    layoutLive();
     renderCats('live');
     renderLiveList(false);
     // back on the channel that was selected (the list is rebuilt, only its position is kept)
@@ -2463,6 +2579,7 @@ function switchTab(tab, focusContent) {
     if (focusContent) { if (!focusZone('live-chans')) focusZone('live-cats'); }
   } else if (isVod) {
     ui.vod.kind = tab;
+    markVisit(tab);
     $('vod-search').value = ui.vodState[tab].query;
     $('vod-search').placeholder = tab === 'movies' ? 'Buscar filme…' : 'Buscar série…';
     setHtml($('vod-cats'), ''); setHtml($('vod-grid'), ''); setHtml($('rails'), ''); $('vod-count').textContent = '';
@@ -2511,6 +2628,10 @@ function renderSettings() {
   $('set-ext-value').textContent = settings.liveExt ? (settings.liveExt === 'm3u8' ? 'HLS (m3u8)' : 'MPEG-TS (ts)')
     : 'Padrão (MPEG-TS)';
   $('set-autoprev-value').textContent = settings.autoPreview ? 'Ligado' : 'Desligado';
+  $('set-skip-value').textContent = settings.skipIntro ? 'Ligado' : 'Desligado';
+  $('set-backup-value').textContent = !fsOk() ? 'Indisponível'
+    : (backup.at ? 'Cópia automática às ' + pad2(new Date(backup.at).getHours()) + ':' + pad2(new Date(backup.at).getMinutes()) : 'Cópia automática ligada');
+  $('set-restore-value').textContent = backup.confirm > Date.now() ? 'OK de novo para confirmar' : 'Do pendrive ou da TV';
   $('set-group-value').textContent = settings.group ? 'Ligado' : 'Desligado';
   $('set-trailer-value').textContent = 'Modo ' + (settings.trailerMode + 1) + ' de 3';
   $('set-pin-value').textContent = ui.adultUnlocked ? 'Liberado · OK bloqueia de novo' : '••••';
@@ -2798,6 +2919,10 @@ function updateDetailButtons() {
     setHtml(play, ic('play', true) + (target && target.resume ? 'Continuar' : 'Assistir') + where);
   }
   $('detail-fav').textContent = isFav(item) ? '★ Remover dos favoritos' : '☆ Favoritar';
+  const mark = $('detail-watched');
+  mark.classList.toggle('hidden', item.kind !== 'movie');
+  mark.classList.toggle('on', isWatched(item));
+  if (item.kind === 'movie') setHtml(mark, ic('check', true) + (isWatched(item) ? 'Assistido' : 'Marcar como assistido'));
   const trailer = d.trailer || currentVariant(item).trailer || '';
   $('detail-trailer').classList.toggle('hidden', !trailer);
 }
@@ -2913,6 +3038,140 @@ function nextEpisodeOf(ep) {
   return null;
 }
 
+/* ---------- backup ----------
+ * Favourites, progress, watched marks, recent channels, reminders and settings
+ * are copied to a file in the TV's own storage whenever they change (at most
+ * once every BACKUP_EVERY, and when the app goes to the background). A fresh
+ * install with no data picks that file up by itself. The same file can be
+ * written to, and read from, a USB stick to take everything to another TV.
+ * The list address and the access code are never part of it.
+ */
+function fsOk() {
+  try { return !!(window.tizen && tizen.filesystem && tizen.filesystem.openFile); } catch (e) { return false; }
+}
+function fsWrite(path, text) {
+  return new Promise((resolve, reject) => {
+    let file;
+    try { file = tizen.filesystem.openFile(path, 'w'); } catch (e) { reject(e); return; }
+    const done = err => { try { file.close(); } catch (e) {} if (err) reject(err); else resolve(); };
+    try { file.writeStringNonBlocking(text, () => done(), e => done(e || new Error('write'))); } catch (e) { done(e); }
+  });
+}
+function fsRead(path) {
+  return new Promise((resolve, reject) => {
+    let file;
+    try {
+      if (!tizen.filesystem.pathExists(path)) { resolve(null); return; }
+      file = tizen.filesystem.openFile(path, 'r');
+    } catch (e) { reject(e); return; }
+    const done = (err, text) => { try { file.close(); } catch (e) {} if (err) reject(err); else resolve(text); };
+    try { file.readStringNonBlocking(text => done(null, text), e => done(e || new Error('read'))); } catch (e) { done(e); }
+  });
+}
+function usbBackupPath() {
+  return new Promise(resolve => {
+    try {
+      tizen.filesystem.listStorages(list => {
+        const usb = (list || []).filter(s => s.type === 'EXTERNAL' && s.state === 'MOUNTED')[0];
+        resolve(usb ? usb.label + '/' + BACKUP_FILE : '');
+      }, () => resolve(''));
+    } catch (e) { resolve(''); }
+  });
+}
+function backupText() {
+  const out = {};
+  BACKUP_KEYS.forEach(key => {
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch (e) {}
+    if (raw !== null) out[key] = raw;
+  });
+  return JSON.stringify({ app: 'mugar-iptv', v: 1, at: Date.now(), data: out });
+}
+function backupTouch() {
+  backup.dirty = true;
+  if (!backup.timer && fsOk()) backup.timer = setTimeout(backupWrite, BACKUP_EVERY);
+}
+function backupWrite() {
+  clearTimeout(backup.timer); backup.timer = null;
+  if (!backup.dirty || !fsOk()) return Promise.resolve(false);
+  backup.dirty = false;
+  return fsWrite(BACKUP_HOME, backupText()).then(() => { backup.at = Date.now(); return true; }, () => false);
+}
+// Only known keys, only values that are valid JSON of the expected shape; anything else is ignored.
+function backupApply(text) {
+  if (typeof text !== 'string' || text.length > 4000000) return false;
+  let doc = null;
+  try { doc = JSON.parse(text); } catch (e) {}
+  if (!doc || doc.app !== 'mugar-iptv' || doc.v !== 1 || !doc.data || typeof doc.data !== 'object') return false;
+  const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const good = [];
+  for (let i = 0; i < BACKUP_KEYS.length; i++) {
+    const key = BACKUP_KEYS[i];
+    const raw = Object.prototype.hasOwnProperty.call(doc.data, key) ? doc.data[key] : null;
+    if (typeof raw !== 'string') continue;
+    let value;
+    try { value = JSON.parse(raw); } catch (e) { continue; }
+    if (key === LS_RECENT || key === LS_REMIND) { if (!Array.isArray(value)) continue; }
+    else if (key === LS_SEED) { /* a version tag */ }
+    else if (!plain(value)) continue;
+    if (key === LS_FAVS && !(plain(value.live) && plain(value.movie) && plain(value.series))) continue;
+    if (key === LS_RESUME && !(plain(value.movie) && plain(value.series))) continue;
+    good.push([key, raw]);
+  }
+  if (!good.length) return false;
+  try { good.forEach(pair => { localStorage.setItem(pair[0], pair[1]); }); } catch (e) { return false; }
+  return true;
+}
+// The restored values are read when the app starts, so it starts again.
+function backupReload() {
+  try { sessionStorage.setItem(SS_RESTORED, '1'); } catch (e) {}
+  backup.dirty = false;
+  clearTimeout(backup.timer);
+  try { stopVideo(); } catch (e) {}
+  window.location.reload();
+}
+function freshInstall() {
+  try {
+    return localStorage.getItem(LS_FAVS) === null && localStorage.getItem(LS_RESUME) === null && !sessionStorage.getItem(SS_RESTORED);
+  } catch (e) { return false; }
+}
+function autoRestore() {
+  return new Promise(resolve => {
+    let open = true;
+    const end = result => { if (open) { open = false; resolve(result); } };
+    setTimeout(() => end(false), 2500);
+    fsRead(BACKUP_HOME).then(text => { end(open && !!text && backupApply(text)); }, () => end(false));
+  });
+}
+function backupToUsb() {
+  if (!fsOk()) { toast('Cópia em pendrive indisponível neste aparelho.', 5000); return; }
+  usbBackupPath().then(path => {
+    if (!path) { toast('Conecte um pendrive na TV e tente de novo.', 5000); return null; }
+    return fsWrite(path, backupText()).then(() => {
+      toast('Cópia salva no pendrive: ' + BACKUP_FILE, 6000);
+      backup.dirty = true; backupWrite().then(renderSettings);
+    }, () => { toast('Não foi possível gravar no pendrive.', 5000); });
+  });
+}
+function backupRestore() {
+  if (!fsOk()) { toast('Restauração indisponível neste aparelho.', 5000); return; }
+  if (!(backup.confirm > Date.now())) {   // a second OK within a few seconds confirms
+    backup.confirm = Date.now() + 6000;
+    renderSettings();
+    setTimeout(() => { if (ui.tab === 'settings') renderSettings(); }, 6100);
+    return;
+  }
+  backup.confirm = 0;
+  usbBackupPath()
+    .then(path => (path ? fsRead(path).catch(() => null) : null))
+    .then(text => text || fsRead(BACKUP_HOME).catch(() => null))
+    .then(text => {
+      if (!text) { toast('Nenhuma cópia encontrada no pendrive nem na TV.', 5000); renderSettings(); }
+      else if (!backupApply(text)) { toast('Esta cópia não é válida.', 5000); renderSettings(); }
+      else backupReload();
+    });
+}
+
 /* ---------- playback ---------- */
 
 function hasAvPlay() { return !!(window.webapis && window.webapis.avplay); }
@@ -2933,6 +3192,22 @@ function applyUiScale() {
     st.width = (w / k) + 'px'; st.height = (h / k) + 'px';
     st.transformOrigin = '0 0'; st.transform = 'scale(' + k + ')';
   }
+}
+/*
+ * Live screen: the channel sheet under the preview has a fixed height, and the
+ * preview takes what is left of the column while staying 16:9. That keeps the
+ * sheet whole (title, programme and three "next" rows) at every interface size.
+ */
+function layoutLive() {
+  const box = $('preview'), col = box.parentNode;
+  const top = (box.getBoundingClientRect().top - col.getBoundingClientRect().top) / uiScale();
+  const room = col.clientHeight - $('live-info').offsetHeight - top;
+  if (!(room > 120) || !col.clientWidth) return;
+  const w = Math.floor(Math.min(col.clientWidth, room * 16 / 9));
+  box.style.width = w + 'px';
+  box.style.height = Math.round(w * 9 / 16) + 'px';
+  $('live-info').style.width = w + 'px';   // the sheet keeps the preview's width, so their edges line up
+  if (player.item && !player.full) applyRect(previewRect());
 }
 function fullRect() { return { x: 0, y: 0, w: 1920, h: 1080 }; }
 function previewRect() {
@@ -2962,7 +3237,7 @@ function playItem(item, opts) {
   opts = opts || {};
   const keepExt = opts.retryExt || '';
   const tried = opts.tried || {};
-  if (!player.item || player.item.key !== item.key) ui.skipDone = false;
+  if (!player.item || player.item.key !== item.key) { ui.skipDone = false; ui.nextOff = false; }
   stopVideo(true);
   player.tried = tried;
   player.failed = false;
@@ -3010,6 +3285,9 @@ function onPlaybackStarted() {
     const good = { key: player.item.key, v: currentVariant(player.item).key };
     if (ui.goodLive && ui.goodLive.key !== good.key) ui.prevLive = ui.goodLive;
     ui.goodLive = good;
+    const playing = player.item;
+    clearTimeout(timers.recent);
+    timers.recent = setTimeout(() => { if (player.item === playing && player.started) noteRecent(playing); }, RECENT_AFTER);
   }
   ui.retryCount = 0;
   player.autoCycle = false;
@@ -3149,6 +3427,7 @@ function onPlaybackEnded() {
   const item = player.item;
   if (!item) return;
   if (item.kind === 'movie') {
+    setWatched(item, true);
     delete resume.movie[item.key]; saveJson(LS_RESUME, resume);
     exitFullscreen();
   } else if (item.kind === 'episode') {
@@ -3174,7 +3453,7 @@ function onPlaybackEnded() {
  */
 function updateSkipIntro() {
   const it = player.item;
-  const show = !!it && it.kind === 'episode' && player.full && player.started && !player.failed && !ui.skipDone &&
+  const show = settings.skipIntro && !!it && it.kind === 'episode' && player.full && player.started && !player.failed && !ui.skipDone &&
     ui.overlay !== 'menu' && player.pos < INTRO_END - 5000 && (!player.dur || player.dur > 8 * 60 * 1000);
   if (show === !!ui.skipShown) return;
   ui.skipShown = show;
@@ -3187,9 +3466,63 @@ function skipIntro() {
   player.seekPending = INTRO_END;
   commitSeek();
 }
+/*
+ * "Up next": a card over the last seconds of a film or episode. For an episode
+ * it counts down to the next one, which then starts by itself; for a film it
+ * offers a similar title and never starts anything alone. OK takes the offer,
+ * Back sends the card away for the rest of that title.
+ */
+function upNextOf(item) {
+  if (item.kind === 'episode') {
+    const n = nextEpisodeOf(item);
+    const ep = n && (ui.detail.seasons[n.season] || [])[n.index];
+    if (!ep) return null;
+    const label = 'T' + n.season + ' E' + (ep.num || n.index + 1);
+    return { ep: n, auto: true, title: ep.title && ep.title !== label ? label + ' · ' + ep.title : label };
+  }
+  if (item.kind === 'movie') {
+    const pick = similarTo(item).filter(s => !watched[s.key])[0];
+    return pick ? { item: pick, auto: false, title: pick.name } : null;
+  }
+  return null;
+}
+function updateUpNext() {
+  const it = player.item;
+  const due = !!it && it.kind !== 'live' && player.full && player.started && !player.failed && !ui.nextOff &&
+    ui.overlay !== 'menu' && player.dur > 5 * 60 * 1000 && player.pos >= player.dur - NEXT_LEAD;
+  if (!due) { if (ui.next) hideUpNext(); return; }
+  if (!ui.next) {
+    const offer = upNextOf(it);
+    if (!offer) { ui.nextOff = true; return; }
+    ui.next = offer; ui.nextSecs = -1;
+    $('un-title').textContent = offer.title;
+    $('un-ok').textContent = offer.auto ? 'Assistir agora' : 'Abrir';
+    $('up-next').classList.remove('hidden');
+  }
+  const secs = Math.max(0, Math.ceil((player.dur - player.pos) / 1000));
+  if (secs === ui.nextSecs) return;
+  ui.nextSecs = secs;
+  $('un-k').textContent = ui.next.auto ? 'Próximo episódio em ' + secs + ' s' : 'Para assistir em seguida';
+}
+function hideUpNext() { ui.next = null; $('up-next').classList.add('hidden'); }
+function dismissUpNext() { ui.nextOff = true; hideUpNext(); }
+function acceptUpNext() {
+  const offer = ui.next, item = player.item;
+  if (!offer || !item) return;
+  hideUpNext();
+  if (offer.ep) {
+    setSeen(item.series.key, item.id, true);
+    playEpisode(offer.ep.season, offer.ep.index, 0);
+  } else {
+    setWatched(item, true);
+    exitFullscreen();
+    openDetail(offer.item, true);
+  }
+}
 function onTime(ms) {
   player.pos = ms;
   updateSkipIntro();
+  updateUpNext();
   if (ui.overlay !== 'none') updateProgress();
   const item = player.item;
   if (!item || item.kind === 'live' || !player.started) return;
@@ -3201,6 +3534,7 @@ function saveResume() {
   player.lastSave = Date.now();
   const nearEnd = player.pos > player.dur * 0.95;
   if (item.kind === 'movie') {
+    if (player.pos > player.dur * 0.9) setWatched(item, true);
     if (nearEnd || player.pos < 15000) delete resume.movie[item.key];
     else resume.movie[item.key] = { pos: player.pos, dur: player.dur, t: Date.now() };
   } else {
@@ -3355,6 +3689,7 @@ function stopVideo(keepUi) {
   clearTimeout(player.seekTimer); player.seekPending = null;
   hideSubtitle();
   if (ui.skipShown) { ui.skipShown = false; $('skip-intro').classList.add('hidden'); }
+  if (ui.next) hideUpNext();
   clearTimeout(player.openTimer); clearTimeout(player.stallTimer); player.failed = false;
   player.token = (player.token || 0) + 1;
   if (!keepUi) { clearTimeout(timers.zap); clearTimeout(timers.autoRetry); clearInterval(timers.retryTick); ui.retryKey = ''; player.everStarted = ''; }
@@ -3539,7 +3874,6 @@ function menuButtons() {
   if (!item) return [];
   const list = [];
   if (item.kind !== 'live') list.push({ id: 'pause', icon: player.paused ? 'play' : 'pause', label: player.paused ? 'Continuar' : 'Pausar' });
-  if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio' });
   if (item.kind !== 'episode') list.push({ id: 'fav', label: isFav(item) ? '★ Remover favorito' : '☆ Favoritar' });
   if (item.kind === 'live' && item.variants) list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item) });
   list.push({ id: 'aspect', label: 'Formato: ' + ASPECTS[settings.aspect].label });
@@ -3554,6 +3888,8 @@ function menuButtons() {
     if (subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
     else if (isSubtitledVersion(item)) list.push({ info: 'Legenda embutida na imagem' });
   }
+  // last in the row: the style sheet anchors it to the right edge, apart from the rest
+  if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio' });
   return list;
 }
 function isSubtitledVersion(item) {
@@ -4536,6 +4872,7 @@ function onKeyDown(event) {
       playItem(player.item, { full: true, list: player.list });
       return;
     }
+    if (player.full && ui.overlay !== 'menu' && ui.next) { ok.down = true; ok.long = true; acceptUpNext(); return; }
     if (player.full && ui.overlay !== 'menu' && ui.skipShown) { ok.down = true; ok.long = true; skipIntro(); return; }
     if (player.full && ui.overlay !== 'menu') { ok.down = true; ok.long = true; showOverlay('menu'); return; }
     ok.down = true; ok.long = false; ok.target = document.activeElement;
@@ -4620,7 +4957,9 @@ function onFullscreenKey(event, code) {
   } else {
     switch (code) {
       case KEY.BACK: case KEY.ESC: case KEY.STOP:
-        event.preventDefault(); exitFullscreen(); return;
+        event.preventDefault();
+        if (ui.next && code !== KEY.STOP) dismissUpNext(); else exitFullscreen();
+        return;
       case KEY.UP: event.preventDefault(); if (live) zap(-1); else showOverlay('menu'); return;
       case KEY.DOWN: event.preventDefault(); if (live) zap(1); else showOverlay('menu'); return;
       case KEY.LEFT: event.preventDefault(); if (live) lastChannel(); else scrub(-1); return;
@@ -4811,6 +5150,12 @@ function bindUi() {
     settings.liveExt = settings.liveExt === '' ? 'm3u8' : (settings.liveExt === 'm3u8' ? 'ts' : '');
     saveSettings(); renderSettings();
   });
+  $('set-backup').addEventListener('click', backupToUsb);
+  $('set-restore').addEventListener('click', backupRestore);
+  $('set-skip').addEventListener('click', () => {
+    settings.skipIntro = !settings.skipIntro;
+    saveSettings(); renderSettings();
+  });
   $('set-autoprev').addEventListener('click', () => {
     settings.autoPreview = !settings.autoPreview;
     saveSettings(); renderSettings();
@@ -4832,6 +5177,13 @@ function bindUi() {
   $('detail-play').addEventListener('click', () => { playFromDetail(false); });
   $('detail-restart').addEventListener('click', () => { playFromDetail(true); });
   $('detail-fav').addEventListener('click', () => { if (ui.detail) toggleFav(ui.detail.item); });
+  $('detail-watched').addEventListener('click', () => {
+    if (!ui.detail) return;
+    const item = ui.detail.item, on = !isWatched(item);
+    setWatched(item, on);
+    updateDetailButtons();
+    toast(on ? 'Marcado como assistido.' : 'Marcado como não assistido.');
+  });
   $('detail-trailer').addEventListener('click', openTrailer);
   $('set-trailer').addEventListener('click', () => {
     settings.trailerMode = (settings.trailerMode + 1) % 3;
@@ -4866,6 +5218,7 @@ function bindUi() {
   let suspended = null;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      if (backup.dirty) backupWrite();
       if (player.item) {
         suspended = { item: player.item, full: player.full, list: player.list, pos: player.pos };
         stopVideo(true);
@@ -4918,7 +5271,19 @@ function tick() {
 
 /* ---------- startup ---------- */
 
+let restoreChecked = false;
 function init() {
+  // a new install with nothing saved: bring back the copy kept in the TV's storage, if there is one
+  if (!restoreChecked && freshInstall() && fsOk()) {
+    restoreChecked = true;
+    autoRestore().then(done => { if (done) backupReload(); else init(); });
+    return;
+  }
+  restoreChecked = true;
+  let restored = false;
+  try { restored = !!sessionStorage.getItem(SS_RESTORED); sessionStorage.removeItem(SS_RESTORED); } catch (e) {}
+  if (restored) setTimeout(() => toast('Favoritos e progresso restaurados.', 5000), 2500);
+  backupTouch();
   registerRemoteKeys();
   bindUi();
   $('version').textContent = 'Mugar IPTV v' + VERSION;

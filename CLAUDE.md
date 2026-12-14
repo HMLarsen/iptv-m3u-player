@@ -22,8 +22,10 @@ Overview and install steps are in `README.md`.
   target is the TV browser, Chromium 108 (Tizen 8.0), written to also run
   on Chromium 94. Check the Samsung web engine table before using a newer
   web feature. `npm run lint` must report nothing.
-- **On every change:** maximum performance, light transitions only
-  (transform and opacity), polished UI. The app must never freeze.
+- **On every change:** maximum performance and a polished UI. Navigation
+  is instant: no transition on focus, tab change or opening a layer.
+  Animation only for things that wait or arrive (loading, notices). The
+  app must never freeze.
 - **No colour-button functions.** Arrows, OK and Back only; long-press OK
   for favourites.
 - **Pagination is always infinite scroll**, through the windowed-list
@@ -112,6 +114,10 @@ playback:
 - **TV browser quirks:** `<button>` defaults to `align-items: flex-start`
   there, so a column-flex button must set `align-items` or its text grows
   past its box. `tests/ui/layout.js` audits every screen with that default.
+- **Live screen:** the channel sheet under the preview (`#live-info`) is
+  made of fixed-height blocks; `layoutLive` sizes the 16:9 preview from
+  the room that is left, at every interface size. The sheet never scrolls
+  and shows exactly three "next" rows.
 - **Tabs:** `switchTab` rebuilds the screen and returns to the channel or
   title that was selected (`ui.focusedLive`, `ui.vodState[kind].last`);
   no hidden DOM is kept for the other tabs.
@@ -143,6 +149,19 @@ playback:
   `searchLive` also matches programme titles from the in-memory guide.
 - **Titles:** `renderDetailInfo` (fact sheet), `similarTo`, `nextToWatch`,
   `seen` (watched episodes), grid filters in `applyVodFilter`.
+- **Watched films / recent channels / new marks:** `watched` +
+  `setWatched` (90 % or by hand), `recent` + `noteRecent` (after
+  `RECENT_AFTER` of playback, never adult), `newSince` + `isNew` /
+  `newCount` / `markVisit` (one timestamp per section; fixed for the
+  session so the marks outlast the visit).
+- **Up next:** `upNextOf` (episode → next episode, film → a similar
+  title), `updateUpNext` from `onTime`; OK `acceptUpNext`, Back
+  `dismissUpNext`. Only an episode starts by itself.
+- **Backup:** `BACKUP_KEYS` is the whole list of what may leave the app.
+  **Never add the list address, the pasted list or the access code to
+  it.** `saveJson` marks the copy dirty; `backupWrite` (non-blocking
+  `tizen.filesystem`), `backupApply` (validates), `autoRestore` on a
+  fresh install, `backupToUsb` / `backupRestore` from settings.
 - **UI size:** `applyUiScale` (transform on `body`; no-op at default).
   `applyRect` compensates for the scale.
 - **Audit:** `audit(kind, text)` appends to the error history (memory,
@@ -179,5 +198,10 @@ playback:
 ## Open items
 
 - Trailer: launch mode 1 (payload `{"values":"v=ID"}`) is the one confirmed on a real TV.
-- Deferred: manual ordering of favourites, EPG grid, favourites
-  backup, profiles, in-app trailer.
+- Deferred: manual ordering of favourites, EPG grid, profiles, in-app
+  trailer.
+- Planned: TMDB data (the user creates the key and puts it in
+  `config.js` himself; never ask to see it); sleep timer with a
+  selectable duration.
+- Not yet confirmed on a real TV: the backup file (`documents` surviving
+  a reinstall, USB label detection), everything since 3.0.
