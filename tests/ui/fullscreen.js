@@ -7,8 +7,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2000);
   const key = async (k, n = 1, d = 90) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
-  const cur = () => p.evaluate(() => (player.item ? player.item.name : '-') + ' [' + __av.state + '] prev=' + ((liveByKey(ui.prevLive) || {}).name || '-'));
-  await p.evaluate(() => { stopVideo(); ui.prevLive = ''; player.lastLiveKey = ''; ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); });
+  const cur = () => p.evaluate(() => (player.item ? player.item.name : '-') + ' [' + __av.state + '] prev=' + ((liveByKey((ui.prevLive || {}).key) || {}).name || '-'));
+  await p.evaluate(() => { stopVideo(); ui.prevLive = null; ui.goodLive = null; ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); });
   await key('Enter'); await sleep(400); await key('Enter'); await sleep(500); console.log('A        :', await cur());
   await key('ArrowLeft'); await sleep(300); console.log('◀ no prev:', await cur(), '| toast:', await p.evaluate(() => document.getElementById('toast').textContent));
   await key('ArrowDown', 4, 80); await sleep(900); console.log('zap x4   :', await cur());
@@ -20,6 +20,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await key('ArrowDown', 2); const want = await p.evaluate(() => document.activeElement.querySelector('.n').textContent); await key('Enter'); await sleep(700);
   console.log('pick     :', want, '->', await cur(), '| panel closed', await p.evaluate(() => document.getElementById('player-panel').classList.contains('hidden')));
   await key('ArrowRight'); await sleep(300); await key('Escape'); await sleep(200); console.log('panel esc:', await p.evaluate(() => 'full=' + player.full + ' panelHidden=' + document.getElementById('player-panel').classList.contains('hidden')));
+  // a channel that never opened is not a "previous channel": ◀ returns to the last one that played, in the same quality
+  const good = await p.evaluate(() => player.item.name + ' ' + (player.item.variants ? variantLabel(player.item) : ''));
+  await p.evaluate(() => { hideOverlay(); __av.failNext = 9999; }); await sleep(200); await key('ArrowDown'); await sleep(4000);
+  const failed = await p.evaluate(() => player.item.name + ' started=' + player.started);
+  await p.evaluate(() => { __av.failNext = 0; }); await key('ArrowLeft'); await sleep(800);
+  const back = await p.evaluate(() => player.item.name + ' ' + (player.item.variants ? variantLabel(player.item) : ''));
+  console.log('◀ after a channel that failed (' + failed + '):', back, '| expected', good);
+  if (back !== good) { console.log('LASTERROR previous channel went to a channel that never played'); }
+  await key('ArrowDown'); await sleep(900); const other = await p.evaluate(() => player.item.name);
+  await key('ArrowLeft'); await sleep(800); console.log('◀ from', other, '->', await cur());
   // give up after the limit
   await p.evaluate(() => { RETRY_DELAY = 300; RETRY_SLOW = 300; RETRY_GIVE_UP = 1500; __av.failNext = 9999; __av.drop(); }); await sleep(800);
   console.log('dropped  :', await p.evaluate(() => document.getElementById('full-status-text').textContent + ' / ' + document.getElementById('full-status-hint').textContent));

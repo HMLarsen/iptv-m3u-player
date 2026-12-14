@@ -8,11 +8,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2000);
   const key = async (k, n = 1, d = 90) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
   const f = () => p.evaluate(() => { const z = zoneOf(document.activeElement); return (z ? zoneName(z) : '-') + ' | ' + document.activeElement.textContent.trim().replace(/\s+/g, ' ').slice(0, 40); });
-  // measured resolution
-  await p.evaluate(() => { stopVideo(); signalMap = {}; auditLog = []; ui.live.cat = CAT_ALL; ui.live.query = 'telecine action'; renderLiveList(false); focusZone('live-chans'); }); await sleep(300);
+  // channel row: quality badge and live dot only
+  await p.evaluate(() => { stopVideo(); auditLog = []; ui.live.cat = CAT_ALL; ui.live.query = 'telecine action'; renderLiveList(false); focusZone('live-chans'); }); await sleep(300);
   await key('Enter'); await sleep(3600);
-  console.log('measured     :', await p.evaluate(() => JSON.stringify(signalMap) + ' | row: ' + document.activeElement.innerText.replace(/\n/g, ' ')));
-  await p.evaluate(() => renderLiveList(true)); console.log('after rerender:', await p.evaluate(() => (document.querySelector('#live-chans .real') || {}).textContent));
+  console.log('row          :', await p.evaluate(() => document.activeElement.innerText.replace(/\n/g, ' ') + ' | dot=' + !!document.activeElement.querySelector('.live-dot') + ' real=' + !!document.querySelector('#live-chans .real')));
   // error history
   await p.evaluate(() => { __av.failNext = 3; __av.drop('PLAYER_ERROR_CONNECTION_FAILED'); }); await sleep(1500);
   console.log('audit        :', await p.evaluate(() => auditLog.map(e => e.k + ': ' + e.m).join(' || ')));

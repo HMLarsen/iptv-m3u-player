@@ -79,8 +79,12 @@ playback:
   items, items per category and a key map. Nothing else should scan the
   whole catalogue.
 - **Windowed lists:** `winSetup/winAppend/winPrepend/winEnsure/winOnFocus`
-  keep at most `MAX_LIST`/`MAX_GRID` items in the DOM (the rest becomes
-  padding). Any new long list must use them.
+  keep about three screens of items in the DOM, sized from what fits on
+  screen; removed rows become a `::before` spacer (never padding on the
+  scroll box: a flex item cannot shrink below its padding and the page
+  would scroll). Any new long list must use them.
+- **Covers:** posters are written with `data-src`; `loadCovers` /
+  `loadStripCovers` set `src` for the visible items plus the next row.
 - **Grouping:** channels by `parseQuality` (`rebuildLive`); movies and
   series by cleaned title + year with union-find (`groupVod`). A shared
   poster only merges entries whose name or year also match.
@@ -96,11 +100,14 @@ playback:
   other container (ts ↔ m3u8), then the next quality **with the same
   audio**. `SET_MODE_4K` is set on every open. `showPreviewCover` and
   `updateFullStatus` render the opening/failed states.
-- **Fullscreen live:** Left `lastChannel`, Right `openChannelPanel`; the
+- **Fullscreen live:** Left `lastChannel` (only channels that started,
+  tracked in `ui.goodLive`/`ui.prevLive`), Right `openChannelPanel`; the
   overlay headline is the programme (`updateOverlay`).
 - **Reminders:** `toggleReminder`, `checkReminders` (from `tick`, every
-  20 s); `gotoChannel` jumps to a channel from any screen.
-- **Search:** `openSearch(from)`; rows `sr-live/sr-movies/sr-series`;
+  20 s; fires `REMIND_AHEAD` before the start, `ui.reminder` is the list
+  on screen); `gotoChannel` jumps to a channel from any screen.
+- **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
+  zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
 - **Titles:** `renderDetailInfo` (fact sheet), `similarTo`, `nextToWatch`,
   `seen` (watched episodes), grid filters in `applyVodFilter`.

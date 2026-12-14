@@ -9,9 +9,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const key = async (k, n = 1, d = 90) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
   const f = () => p.evaluate(() => { const z = zoneOf(document.activeElement); return (z ? zoneName(z) : '-') + ' | ' + document.activeElement.textContent.trim().replace(/\s+/g, ' ').slice(0, 34); });
   const rows = () => p.evaluate(() => ui.search.rows.map(r => r.kind + ':' + r.list.length + '(' + document.querySelector('[data-zone="sr-' + r.kind + '"]').children.length + ' shown)').join(' ') + ' | ' + document.getElementById('vsearch-info').textContent);
-  await p.evaluate(() => { stopVideo(); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); document.getElementById('live-search').focus(); });
+  const shape = () => p.evaluate(() => [...document.querySelectorAll('#sres [data-zone]')].map(z => zoneName(z) + (z.classList.contains('sgrid') ? ':grid' + z.getAttribute('data-cols') : ':row')).join(' '));
+  // ---- general search: only from the top bar, one row per content type
+  await p.evaluate(() => { stopVideo(); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); document.getElementById('top-search').focus(); });
   await key('Enter'); await sleep(2500);
-  console.log('open (live)  :', await f(), '|', await rows());
+  console.log('open (all)   :', await f(), '|', await rows(), '|', await shape());
   await p.screenshot({ path: __dirname + '/out/search-24-search-empty.jpg', type: 'jpeg', quality: 70 });
   for (const ch of 'amor') await p.keyboard.press(ch); await sleep(500);
   console.log('"amor"       :', await rows());
@@ -21,18 +23,28 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await key('Escape'); await sleep(300); console.log('back         :', await f());
   await key('ArrowRight', 20, 40); await sleep(200); console.log('lazy row     :', await rows());
   await key('Escape'); console.log('esc -> keys  :', await f());
-  // search by programme title
   await p.evaluate(() => { searchKey('clear'); 'sessao de cinema'.split('').forEach(c => searchKey(c === ' ' ? 'space' : c)); }); await sleep(500);
   console.log('by programme :', await rows(), '|', await p.evaluate(() => [...document.querySelectorAll('[data-zone="sr-live"] .chan-card')].slice(0, 3).map(c => c.querySelector('.title').textContent + ' -> ' + (c.querySelector('.prog') || {}).textContent).join(' ; ')));
   await p.screenshot({ path: __dirname + '/out/search-24-search-prog.jpg', type: 'jpeg', quality: 70 });
-  await key('ArrowRight', 6); await key('Enter'); await sleep(700); console.log('pick channel :', await p.evaluate(() => 'search=' + !!ui.search + ' tab=' + ui.tab + ' cat=' + ui.live.cat + ' playing=' + (player.item && player.item.name)), '|', await f());
-  // opened from Movies: the movies row comes first; picking a channel switches tabs
+  await key('Escape'); await key('Escape'); await sleep(200); console.log('closed (all) :', await p.evaluate(() => document.activeElement.id + ' search=' + !!ui.search));
+  // ---- search inside Live TV: channels only, as a grid
+  await p.evaluate(() => document.getElementById('live-search').focus()); await key('Enter'); await sleep(600);
+  console.log('open (live)  :', await rows(), '|', await shape());
+  for (const ch of 'hbo') await p.keyboard.press(ch); await sleep(500); console.log('"hbo"        :', await rows(), '|', await shape());
+  await p.screenshot({ path: __dirname + '/out/search-24-scoped-live.jpg', type: 'jpeg', quality: 70 });
+  await key('ArrowRight', 6); console.log('first card   :', await f()); await key('Enter'); await sleep(800);
+  console.log('pick channel :', await p.evaluate(() => 'search=' + !!ui.search + ' tab=' + ui.tab + ' cat=' + ui.live.cat + ' playing=' + (player.item && player.item.name)), '|', await f());
+  // ---- search inside Movies: movies only, as a grid that moves a whole row down
   await p.evaluate(() => { stopVideo(); switchTab('movies', true); }); await sleep(1300);
   await p.evaluate(() => document.getElementById('vod-search').focus()); await key('Enter'); await sleep(400);
-  console.log('open (movies):', await rows());
-  for (const ch of 'hbo') await p.keyboard.press(ch); await sleep(500); console.log('"hbo"        :', await rows());
-  await key('ArrowRight', 6); console.log('first row    :', await f()); await key('Enter'); await sleep(800);
-  console.log('channel from movies:', await p.evaluate(() => 'tab=' + ui.tab + ' cat=' + ui.live.cat + ' playing=' + (player.item && player.item.name) + ' search=' + !!ui.search));
+  console.log('open (movies):', await rows(), '|', await shape());
+  for (const ch of 'a') await p.keyboard.press(ch); await sleep(500); console.log('"a"          :', await rows());
+  await key('ArrowRight', 6); const i0 = await p.evaluate(() => [...document.activeElement.parentNode.children].indexOf(document.activeElement));
+  await key('ArrowDown'); const i1 = await p.evaluate(() => [...document.activeElement.parentNode.children].indexOf(document.activeElement));
+  console.log('grid down    :', i0, '->', i1, '| covers loaded', await p.evaluate(() => document.querySelectorAll('#sres img[src]').length + ' of ' + document.querySelectorAll('#sres img').length));
+  await p.screenshot({ path: __dirname + '/out/search-24-scoped-movies.jpg', type: 'jpeg', quality: 70 });
+  await key('Enter'); await sleep(600); console.log('open title   :', await p.evaluate(() => ui.detail && ui.detail.item.kind)); await key('Escape'); await sleep(300); console.log('back         :', await f());
+  await key('Escape'); await key('Escape'); await sleep(200); console.log('closed       :', await p.evaluate(() => document.activeElement.id));
   await p.evaluate(() => { stopVideo(); switchTab('series', true); }); await sleep(1200); await p.evaluate(() => { openSearch('series'); 'zzqx'.split('').forEach(searchKey); }); await sleep(400);
   console.log('nothing      :', await rows()); await key('ArrowRight', 7); console.log('right stays  :', await f()); await key('Escape'); await sleep(200); console.log('closed       :', await f(), await p.evaluate(() => ui.vod.kind));
   console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors) + (ui.lastError || '')));

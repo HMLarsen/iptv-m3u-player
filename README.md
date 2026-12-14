@@ -21,13 +21,14 @@ arrows, OK and Back; there are no colour-button functions.
 - Quality and audio variants of a channel (4K, FHD, HD, SD, H265, subtitled)
   are grouped into one entry with a quick switcher. Subtitled is a
   per-channel choice.
-- After a channel has played, the list shows its **measured resolution**.
 - Fullscreen: Up/Down change channel, **Left returns to the previous
-  channel**, **Right opens a channel strip** over the video. The programme on
+  channel** (the last one that actually played, in the quality it was
+  playing), **Right opens a channel strip** over the video. The programme on
   air is the headline; the channel is a chip in the corner.
-- **Reminders:** OK on an upcoming programme sets a reminder; when it is
-  about to start, a notice appears on any screen (OK to watch, Back to
-  dismiss).
+- **Reminders:** OK on an upcoming programme creates or removes a reminder
+  (the focused row shows which). Two minutes before it starts a notice
+  appears on any screen and stays until answered: OK to watch, Back to
+  dismiss. Several due at once are listed together; Up/Down picks one.
 - Resilience: a channel that does not start within 10 s moves to the next
   quality with the same audio. A channel that was playing and dropped is
   reopened automatically (every 10 s, then 30 s) for up to 5 minutes.
@@ -51,9 +52,11 @@ arrows, OK and Back; there are no colour-button functions.
 - Seek bar with accelerating steps: OK applies, Back cancels.
 
 **Everywhere**
-- **Unified search:** a fullscreen layer with its own on-screen keyboard and
-  one row each for channels, movies and series. Channels are also found by
-  the programme on air (for favourites and channels already visited).
+- **Search:** a fullscreen layer with its own on-screen keyboard. The
+  **Buscar** button in the top bar searches everything, one row each for
+  channels, movies and series; the search field inside a section searches
+  only that section and shows a grid. Channels are also found by the
+  programme on air (for favourites and channels already visited).
 - Favourites per TV: long-press OK on any channel, movie or series.
 - Adult content is kept out of everything and only shown in a category
   protected by an access code, which can be changed in settings.
@@ -74,7 +77,7 @@ arrows, OK and Back; there are no colour-button functions.
 | Programme guide (now / next) | memory | 5 minutes per channel | Re-fetched when the channel is focused after that, or as soon as the current programme ends. Never written to disk. |
 | Synopsis, cast, seasons, episodes | memory | until the app closes | Fetched the first time a title is opened. |
 | Artwork | the TV browser's HTTP cache | set by the image server | Automatic. |
-| Favourites, resume points, watched episodes, reminders, settings, last channel, chosen quality/version, measured resolution, error history | localStorage | permanent (size-capped) | User actions and normal use. |
+| Favourites, resume points, watched episodes, reminders, settings, last channel, chosen quality/version, error history | localStorage | permanent (size-capped) | User actions and normal use. |
 
 The cache holds no username or password; lists are told apart by a hash.
 Stream URLs are built at play time and never stored.

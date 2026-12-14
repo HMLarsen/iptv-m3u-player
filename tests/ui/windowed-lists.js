@@ -23,8 +23,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('jump far     ', await p.evaluate(() => { const it = ui.vod.list[5003]; const el = ensureVodRendered(it); el.focus(); el.scrollIntoView({ block: 'center' }); const w = document.getElementById('vod-grid').__win; return JSON.stringify({ found: !!el, start: w.start, end: w.end, dom: document.getElementById('vod-grid').children.length, pad: Math.round(w.pad) }); }));
   await key('ArrowDown', 3); await key('ArrowRight'); const before = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key')));
   await key('Enter'); await sleep(500); await key('Escape'); await sleep(300); console.log('detail round trip idx', before, '->', await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))), await g());
-  // ---- channel list (small limits so the mock provider is enough)
-  await p.evaluate(() => { BATCH_LIST = 40; MAX_LIST = 120; switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await sleep(300);
+  // the page itself must never scroll, however deep the grid goes
+  await p.evaluate(() => { const it = ui.vod.list[9000]; const el = ensureVodRendered(it); el.focus(); el.scrollIntoView({ block: 'center' }); }); await key('ArrowDown', 40);
+  const page = await p.evaluate(() => JSON.stringify({ topbar: Math.round(document.getElementById('topbar').getBoundingClientRect().top), gridH: document.getElementById('vod-grid').clientHeight, appScroll: document.getElementById('app').scrollTop, dom: document.getElementById('vod-grid').children.length }));
+  console.log('page fixed   ', page);
+  if (!/"topbar":0,/.test(page) || !/"appScroll":0/.test(page)) console.log('LASTERROR the page scrolled with the grid');
+  // ---- channel list
+  await p.evaluate(() => { switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await sleep(300);
   const l = () => p.evaluate(() => { const box = document.getElementById('live-chans'), w = box.__win; const idx = ui.live.list.indexOf(ui.focusedLive); const r = document.activeElement.getBoundingClientRect(); return JSON.stringify({ total: w.list.length, dom: box.children.length, start: w.start, end: w.end, focusIdx: idx, onScreen: r.top >= 0 && r.bottom <= 1080 }); });
   const total = await p.evaluate(() => ui.live.list.length);
   await key('ArrowDown', total - 1); await sleep(200); console.log('live bottom  ', await l());
