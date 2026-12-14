@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.2.0';
+const VERSION = '3.3.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -72,8 +72,10 @@ const CAT_HOME = '🏠 Início';
 const CAT_RECENT = '🕘 Recentes';
 const CAT_ICONS = {};
 CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';CAT_ICONS[CAT_RECENT] = 'clock';
-function catText(name) { return CAT_ICONS[name] ? name.replace(/^\S+\s+/, '') : name; }
-function catHtml(name) { return CAT_ICONS[name] ? ic(CAT_ICONS[name], true) + escapeHtml(catText(name)) : escapeHtml(name); }
+// The provider starts every category with its section ("Canais |", "Filmes |", "Séries |"); on screen that prefix says nothing.
+function catPlain(name) { return String(name || '').replace(/^\s*(?:canais|filmes|s[eé]ries)\s*[|:–-]\s*/i, ''); }
+function catText(name) { return CAT_ICONS[name] ? name.replace(/^\S+\s+/, '') : catPlain(name); }
+function catHtml(name) { return CAT_ICONS[name] ? ic(CAT_ICONS[name], true) + escapeHtml(catText(name)) : escapeHtml(catPlain(name)); }
 const LS_SEED = 'mugarIptv.seedFavs';
 const LS_SEEN = 'mugarIptv.seen';
 const LS_REMIND = 'mugarIptv.reminders';
@@ -1986,7 +1988,7 @@ function getEpg(item, callback) {
 function showLiveInfo(item) {
   ui.focusedLive = item;
   $('info-name').textContent = item.name;
-  $('info-group').textContent = item.cat || '';
+  $('info-group').textContent = catPlain(item.cat);
   $('info-fav').classList.toggle('hidden', !isFav(item));
   fitMarquee('info-name'); fitMarquee('info-group');
   renderQualityChips(item);
@@ -2297,7 +2299,7 @@ function renderVodGrid(keepFocus) {
   const n = ui.vod.list.length;
   const noun = kind === 'movies' ? (n === 1 ? ' filme' : ' filmes') : (n === 1 ? ' série' : ' séries');
   $('vod-count').textContent = st.query.trim() ? fmt(n) + (n === 1 ? ' resultado' : ' resultados')
-    : fmt(n) + noun + (st.cat !== CAT_ALL ? ' · ' + catText(st.cat) : '') + (filterActive(vodFilter(kind)) ? ' · com filtros' : '');
+    : fmt(n) + noun;
   $('vod-empty').classList.toggle('hidden', n > 0);
   $('vod-empty').textContent = !data[kind].items.length
     ? (kind === 'movies' ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.')
@@ -2316,10 +2318,10 @@ function vodHomeActive() {
   return st.cat === CAT_HOME && !st.query;
 }
 
-const VF_SORT = ['Ordem: padrão', 'Ordem: mais recentes', 'Ordem: melhor nota', 'Ordem: ano'];
-const VF_YEAR = [{ label: 'Ano: todos' }, { label: 'Ano: 2020+', min: 2020 }, { label: 'Ano: 2010–2019', min: 2010, max: 2019 },
-  { label: 'Ano: 2000–2009', min: 2000, max: 2009 }, { label: 'Ano: antes de 2000', max: 1999 }];
-const VF_RATE = [{ label: 'Nota: todas', min: 0 }, { label: 'Nota: 6+', min: 6 }, { label: 'Nota: 7+', min: 7 }, { label: 'Nota: 8+', min: 8 }];
+const VF_SORT = ['Ordem', 'Mais recentes', 'Melhor nota', 'Por lançamento'];
+const VF_YEAR = [{ label: 'Ano' }, { label: 'De 2020 em diante', min: 2020 }, { label: '2010 a 2019', min: 2010, max: 2019 },
+  { label: '2000 a 2009', min: 2000, max: 2009 }, { label: 'Antes de 2000', max: 1999 }];
+const VF_RATE = [{ label: 'Nota', min: 0 }, { label: 'Nota 6+', min: 6 }, { label: 'Nota 7+', min: 7 }, { label: 'Nota 8+', min: 8 }];
 function vodFilter(kind) {
   const st = ui.vodState[kind];
   return st.filter || (st.filter = { sort: 0, year: 0, rate: 0, genre: 0, unseen: 0 });
@@ -2350,7 +2352,7 @@ function applyVodFilter(list, kind) {
     if (f.year) { const yr = +it.year || 0; if (!yr || (y.min && yr < y.min) || (y.max && yr > y.max)) continue; }
     if (rmin && ratingOf(it) < rmin) continue;
     if (genre && !normalize(it.genre || '').includes(genre)) continue;
-    if (f.unseen && watched[it.key]) continue;
+    if (f.unseen && (kind === 'movies' ? watched[it.key] : (seen[it.key] && Object.keys(seen[it.key].e).length))) continue;
     out.push(it);
   }
   if (f.sort === 1) out.sort((a, b) => (b.added || 0) - (a.added || 0));
@@ -2362,12 +2364,13 @@ function renderFilterBar() {
   const kind = ui.vod.kind, f = vodFilter(kind), bar = $('vod-filter');
   const genres = genresOf(kind);
   const keep = document.activeElement && document.activeElement.parentNode === bar ? document.activeElement.getAttribute('data-f') : '';
-  setHtml(bar, '<button data-focusable data-f="sort" class="' + (f.sort ? 'on' : '') + '">' + VF_SORT[f.sort] + '</button>' +
-    '<button data-focusable data-f="year" class="' + (f.year ? 'on' : '') + '">' + VF_YEAR[f.year].label + '</button>' +
-    '<button data-focusable data-f="rate" class="' + (f.rate ? 'on' : '') + '">' + VF_RATE[f.rate].label + '</button>' +
-    (genres.length ? '<button data-focusable data-f="genre" class="' + (f.genre ? 'on' : '') + '">Gênero: ' + escapeHtml(f.genre ? genres[f.genre - 1] : 'todos') + '</button>' : '') +
-    (kind === 'movies' ? '<button data-focusable data-f="unseen" class="' + (f.unseen ? 'on' : '') + '">' + (f.unseen ? 'Sem vistos' : 'Com vistos') + '</button>' : '') +
-    (filterActive(f) ? '<button data-focusable data-f="clear">' + ic('close', true) + 'Limpar</button>' : ''));
+  // a chip names what it filters while it is off, and shows the chosen value (lit) while it is on
+  const chip = (id, on, off, value) => '<button data-focusable data-f="' + id + '"' + (on ? ' class="on"' : '') + '>' + escapeHtml(on ? value : off) + '</button>';
+  setHtml(bar, chip('sort', f.sort, 'Ordem', VF_SORT[f.sort]) + chip('year', f.year, 'Ano', VF_YEAR[f.year].label) +
+    chip('rate', f.rate, 'Nota', VF_RATE[f.rate].label) +
+    (genres.length ? chip('genre', f.genre, 'Gênero', genres[f.genre - 1] || '') : '') +
+    chip('unseen', f.unseen, 'Vistos', kind === 'movies' ? 'Sem vistos' : 'Sem iniciadas') +
+    (filterActive(f) ? '<button data-focusable data-f="clear" class="clear" aria-label="Limpar filtros">' + ic('close') + '</button>' : ''));
   bar.__last = null;
   if (keep) { const again = bar.querySelector('[data-f="' + keep + '"]') || bar.firstElementChild; if (again) again.focus(); }
 }
@@ -2404,7 +2407,7 @@ function renderRails() {
   let rails = [];
   buildCats(items, kind).forEach(cat => {
     if (cat.name === CAT_HOME || cat.name === CAT_ALL || cat.name === CAT_ADULT || !cat.count) return;
-    const title = cat.name === CAT_FAV ? 'Meus favoritos' : (cat.name === CAT_NEW ? 'Adicionados recentemente' : (cat.name === CAT_CONT ? 'Continuar assistindo' : cat.name));
+    const title = cat.name === CAT_FAV ? 'Meus favoritos' : (cat.name === CAT_NEW ? 'Adicionados recentemente' : (cat.name === CAT_CONT ? 'Continuar assistindo' : catPlain(cat.name)));
     rails.push({ title, cat: cat.name, count: cat.count });
   });
 
@@ -2492,7 +2495,7 @@ function fillHero(item, info) {
   const year = String(info.releasedate || info.releaseDate || item.year || '').slice(0, 4);
   const rating = info.rating || item.rating;
   const duration = fmtDuration(info.duration);
-  $('hero-meta').textContent = [year, duration, info.genre || item.genre, rating && +rating ? '★ ' + rating : '', item.cat]
+  $('hero-meta').textContent = [year, duration, info.genre || item.genre, rating && +rating ? '★ ' + rating : '', catPlain(item.cat)]
     .filter(Boolean).join('  ·  ');
   $('hero-plot').textContent = info.plot || info.description || item.plot || '';
   const backdrop = fixLogo(Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || item.backdrop || item.logo || '';
@@ -2623,35 +2626,252 @@ function renderSettings() {
   $('set-sort-value').textContent = settings.sort === 'az' ? 'Alfabética (A–Z)' : 'Ordem do provedor';
   $('set-aspect-value').textContent = ASPECTS[settings.aspect].label;
   $('set-scale-value').textContent = (UI_SCALES[settings.uiScale] || UI_SCALES[0]).label;
-  $('set-audit-value').textContent = auditLog.length ? fmt(auditLog.length) + ' registros' : 'vazio';
-  $('set-remind-value').textContent = reminders.length ? fmt(reminders.length) + ' · próximo ' + formatClock(new Date(reminders[0].start)) + ' ' + reminders[0].name : 'nenhum';
+  $('set-audit-value').textContent = auditLog.length ? fmt(auditLog.length) + ' registros' : 'Vazio';
+  $('set-remind-value').textContent = reminders.length ? fmt(reminders.length) + (reminders.length === 1 ? ' criado' : ' criados') : 'Nenhum';
   $('set-ext-value').textContent = settings.liveExt ? (settings.liveExt === 'm3u8' ? 'HLS (m3u8)' : 'MPEG-TS (ts)')
     : 'Padrão (MPEG-TS)';
   $('set-autoprev-value').textContent = settings.autoPreview ? 'Ligado' : 'Desligado';
   $('set-skip-value').textContent = settings.skipIntro ? 'Ligado' : 'Desligado';
   $('set-backup-value').textContent = !fsOk() ? 'Indisponível'
-    : (backup.at ? 'Cópia automática às ' + pad2(new Date(backup.at).getHours()) + ':' + pad2(new Date(backup.at).getMinutes()) : 'Cópia automática ligada');
-  $('set-restore-value').textContent = backup.confirm > Date.now() ? 'OK de novo para confirmar' : 'Do pendrive ou da TV';
+    : 'Automática ligada';
+  $('set-restore-value').textContent = backup.confirm > Date.now() ? 'OK de novo confirma' : '';
   $('set-group-value').textContent = settings.group ? 'Ligado' : 'Desligado';
   $('set-trailer-value').textContent = 'Modo ' + (settings.trailerMode + 1) + ' de 3';
   $('set-pin-value').textContent = ui.adultUnlocked ? 'Liberado · OK bloqueia de novo' : '••••';
   $('set-ext').classList.toggle('hidden', !data.source || data.source.type !== 'xtream');
+  refreshSetCard();
+}
+function accountFacts() {
+  const a = data.account, facts = [];
+  if (a) {
+    facts.push(['Situação', a.status === 'Active' ? 'Ativa' : (a.status || 'Desconhecida')]);
+    if (a.exp_date && +a.exp_date > 0) {
+      const d = new Date(+a.exp_date * 1000);
+      facts.push(['Válida até', pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear()]);
+    } else facts.push(['Validade', 'Sem data de vencimento']);
+    if (a.max_connections) facts.push(['Telas ao mesmo tempo', String(a.max_connections)]);
+  } else facts.push(['Tipo de lista', data.live.items.length ? 'M3U' : '—']);
+  facts.push(['Canais ao vivo', fmt(data.live.items.length)]);
+  if (data.movies.loaded) facts.push(['Filmes', fmt(data.movies.items.length)]);
+  if (data.series.loaded) facts.push(['Séries', fmt(data.series.items.length)]);
+  facts.push(['Versão do app', VERSION]);
+  return facts;
 }
 function renderAccount() {
-  const el = $('account-info');
   const a = data.account;
-  if (!a) {
-    el.textContent = data.live.items.length ? 'Lista M3U · ' + fmt(data.live.items.length) + ' canais' : '—';
-    return;
+  $('set-account-value').textContent = a ? (a.status === 'Active' ? 'Ativa' : (a.status || '')) : (data.live.items.length ? 'M3U' : '');
+  if (ui.setId === 'set-account') refreshSetCard();
+}
+
+/* ---------- settings: the card beside the list ----------
+ * The card explains the option under the cursor: what it does, each value,
+ * a small drawn example where it helps, and its own actions when it has any
+ * (zone "set-card", reached with OK or Right). All text here is fixed; only
+ * values that come from the list or the user go through escapeHtml.
+ */
+const dItem = (inner, label, on) => '<div class="d-item' + (on ? ' on' : '') + '"><div class="d-screen">' + inner + '</div><span>' + label + '</span></div>';
+const dRows = rows => rows.map(r => '<i class="d-row">' + r + '</i>').join('');
+const dGrid = (cols, n) => '<div class="d-grid" style="--c:' + cols + '">' + new Array(n + 1).join('<i></i>') + '</div>';
+const dLive = playing => '<div class="d-live"><div>' + dRows(['Globo', '<b>HBO</b>', 'Telecine']) + '</div>' +
+  '<div class="d-prev' + (playing ? ' play' : '') + '">' + (playing ? ic('play') : 'OK') + '</div></div>';
+const KEY_HELP = [
+  ['Nas listas', [
+    ['OK', 'No canal abre a prévia; OK de novo vai para a tela cheia'],
+    ['Segurar OK', 'Favorita canal, filme ou série; num episódio, marca como assistido'],
+    ['▶', 'No canal: qualidades, quadro de prévia e "A seguir" (OK num programa cria lembrete)'],
+    ['Voltar', 'Volta um passo; numa lista, vai para a caixa de busca']
+  ]],
+  ['TV ao vivo em tela cheia', [
+    ['▲ ▼', 'Trocam de canal (CH + e CH − também)'],
+    ['◀', 'Volta ao canal anterior'],
+    ['▶', 'Abre a lista de canais'],
+    ['OK', 'Opções: qualidade, formato, programação, sinal e áudio']
+  ]],
+  ['Filmes e séries', [
+    ['◀ ▶', 'Movem o marcador na barra; repetir acelera'],
+    ['OK', 'Confirma a posição, pausa, pula a abertura ou aceita o "A seguir"']
+  ]]
+];
+const SET_INFO = {
+  'set-account': {
+    sec: 'Conta',
+    text: ['O que o provedor informa sobre a sua assinatura. O endereço da lista e a senha nunca aparecem aqui.'],
+    demo: () => '<dl class="sc-facts">' + accountFacts().map(f => '<div><dt>' + escapeHtml(f[0]) + '</dt><dd>' + escapeHtml(f[1]) + '</dd></div>').join('') + '</dl>'
+  },
+  'set-keys': {
+    sec: 'Conta',
+    text: ['Tudo se faz com as setas, OK e Voltar.'],
+    demo: () => KEY_HELP.map(g => '<h4 class="sc-h">' + g[0] + '</h4><ul class="sc-keys">' +
+      g[1].map(k => '<li><b>' + k[0] + '</b><span>' + k[1] + '</span></li>').join('') + '</ul>').join('')
+  },
+  'set-scale': {
+    sec: 'Imagem e reprodução',
+    text: ['Muda o tamanho de tudo na tela: textos, capas e listas. Ampliado é melhor para ler de longe; Reduzido mostra mais itens de uma vez.',
+      'No Ampliado, a grade de filmes e séries usa 2 fileiras em vez de 3, para as capas não ficarem pequenas.'],
+    how: '<b>OK</b> troca entre os três tamanhos',
+    demo: () => dItem(dGrid(7, 21), 'Reduzido', settings.uiScale === 1) + dItem(dGrid(6, 18), 'Padrão', !settings.uiScale) + dItem(dGrid(4, 8), 'Ampliado', settings.uiScale === 2)
+  },
+  'set-aspect': {
+    sec: 'Imagem e reprodução',
+    text: ['Como a imagem ocupa a tela quando o vídeo não tem o mesmo formato da TV. Este é o padrão do app; na tela cheia dá para trocar só naquele conteúdo, em OK → Formato.',
+      'Ajustar mostra a imagem inteira, com faixas pretas se preciso. Preencher estica até ocupar tudo e pode deformar. No Automático a TV decide pelo sinal.'],
+    how: '<b>OK</b> troca entre os formatos',
+    demo: () => dItem('<div class="d-pic fit"><i></i></div>', 'Ajustar', settings.aspect === 0) + dItem('<div class="d-pic fill"><i></i></div>', 'Preencher', settings.aspect === 1) +
+      dItem('<div class="d-pic auto"><i></i><em>auto</em></div>', 'Automático', settings.aspect === 2)
+  },
+  'set-ext': {
+    sec: 'Imagem e reprodução',
+    text: ['O formato em que os canais ao vivo chegam do provedor.',
+      'MPEG-TS é um fluxo contínuo. É o padrão do app porque foi o que acabou com os travamentos e deu a melhor imagem.',
+      'HLS (m3u8) entrega o vídeo em pedaços. Pode ajudar numa rede instável, mas costuma ter mais atraso em relação ao ao vivo.'],
+    how: '<b>OK</b> troca o formato; vale para o próximo canal aberto'
+  },
+  'set-autoprev': {
+    sec: 'Imagem e reprodução',
+    text: ['Ligado: ao parar o cursor num canal, a prévia começa sozinha depois de um instante. Desligado: a prévia só abre quando você aperta OK.',
+      'Nos dois casos só uma conexão com o provedor fica aberta por vez.'],
+    how: '<b>OK</b> liga ou desliga',
+    demo: () => dItem(dLive(false), 'Desligado', !settings.autoPreview) + dItem(dLive(true), 'Ligado', settings.autoPreview)
+  },
+  'set-skip': {
+    sec: 'Imagem e reprodução',
+    text: ['Mostra o botão "Pular abertura" no canto inferior direito durante o primeiro minuto e meio de cada episódio. OK leva para 1:30 e o botão não volta mais naquele episódio.',
+      'Desligado, o botão nunca aparece.'],
+    how: '<b>OK</b> liga ou desliga',
+    demo: () => dItem('<div class="d-play"></div>', 'Desligado', !settings.skipIntro) + dItem('<div class="d-play"><em>Pular abertura</em></div>', 'Ligado', settings.skipIntro)
+  },
+  'set-trailer': {
+    sec: 'Imagem e reprodução',
+    text: ['O trailer abre no aplicativo do YouTube da TV. Existem 3 jeitos de chamar o YouTube, e cada modelo de TV aceita um deles.',
+      'O Modo 1 é o que funcionou nesta TV. Troque só se o trailer não abrir.'],
+    how: '<b>OK</b> passa para o próximo modo'
+  },
+  'set-sort': {
+    sec: 'Listas',
+    text: ['Alfabética deixa canais, filmes e séries em ordem de nome. Ordem do provedor mantém a sequência em que ele montou a lista.'],
+    how: '<b>OK</b> troca a ordem',
+    demo: () => dItem(dRows(['AXN', 'Band', 'Cinemax', 'Globo']), 'Alfabética (A–Z)', settings.sort === 'az') + dItem(dRows(['Globo', 'Band', 'AXN', 'Cinemax']), 'Ordem do provedor', settings.sort !== 'az')
+  },
+  'set-group': {
+    sec: 'Listas',
+    text: ['Ligado: as versões do mesmo canal (4K, FHD, HD, SD) viram uma linha só. O canal abre na melhor qualidade, e você troca com ▶ na lista ou em OK → Qualidade na tela cheia.',
+      'Desligado: cada qualidade aparece como um canal separado.'],
+    how: '<b>OK</b> liga ou desliga',
+    demo: () => dItem(dRows(['Telecine 4K', 'Telecine FHD', 'Telecine HD']), 'Desligado', !settings.group) + dItem(dRows(['Telecine <u>4K</u><u>FHD</u><u>HD</u>', 'TNT <u>FHD</u><u>HD</u>']), 'Ligado', settings.group)
+  },
+  'set-remind': {
+    sec: 'Lembretes',
+    text: ['Um lembrete avisa 2 minutos antes de o programa começar, em qualquer tela do app. O aviso fica até você apertar OK, que leva ao canal, ou Voltar.',
+      'Para criar: na TV ao vivo aperte ▶ no canal, desça até "A seguir" e dê OK no programa.'],
+    how: () => (reminders.length ? '<b>OK</b> ou <b>▶</b> entra na lista abaixo · <b>OK</b> num lembrete apaga só ele' : ''),
+    actions: () => {
+      if (!reminders.length) return '<p class="sc-empty">Nenhum lembrete criado.</p>';
+      const today = new Date().toDateString();
+      return '<button class="sc-act all" data-focusable data-act="rem-all">' + ic('close', true) +
+        (ui.remAll > Date.now() ? 'OK de novo para apagar todos' : 'Apagar todos (' + fmt(reminders.length) + ')') + '</button>' +
+        reminders.map(r => {
+          const d = new Date(r.start);
+          const day = d.toDateString() === today ? 'Hoje' : pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1);
+          return '<button class="sc-act" data-focusable data-act="rem-one" data-k="' + escapeHtml(r.k) + '" data-s="' + (+r.start) + '">' +
+            '<span class="when">' + day + ' ' + formatClock(d) + '</span><span class="what">' + escapeHtml(r.title || '') +
+            '<small>' + escapeHtml(r.name || '') + '</small></span><span class="x">Apagar</span></button>';
+        }).join('');
+    }
+  },
+  'set-pin': {
+    sec: 'Conteúdo adulto',
+    text: ['Canais, filmes e séries adultos ficam fora de todas as listas e da busca.',
+      'OK pede o código de 4 dígitos e mostra a categoria Adultos. Ela fica liberada até você bloquear de novo aqui ou fechar o app.'],
+    how: '<b>OK</b> libera ou bloqueia'
+  },
+  'set-pin-change': {
+    sec: 'Conteúdo adulto',
+    text: ['Troca o código de 4 dígitos: primeiro o código atual, depois o novo, duas vezes.',
+      'O código fica só nesta TV e não entra na cópia de segurança.'],
+    how: '<b>OK</b> começa a troca'
+  },
+  'set-backup': {
+    sec: 'Cópia de segurança',
+    text: ['Favoritos, progresso, assistidos, canais recentes, lembretes e ajustes já são copiados sozinhos para a memória da TV e voltam numa reinstalação.',
+      'Esta opção grava a mesma cópia num pendrive, para levar tudo a outra TV. O endereço da lista, o login do provedor e o código de acesso nunca entram na cópia.'],
+    how: '<b>OK</b> grava no pendrive',
+    demo: () => '<ol class="sc-steps"><li>Conecte um pendrive na TV</li><li>Aperte OK nesta opção</li><li>Na outra TV, use Restaurar cópia</li></ol>' +
+      (backup.at ? '<p class="sc-note">Última cópia automática: ' + formatClock(new Date(backup.at)) + '</p>' : '')
+  },
+  'set-restore': {
+    sec: 'Cópia de segurança',
+    text: ['Traz de volta favoritos, progresso e ajustes de uma cópia. Procura primeiro no pendrive; sem pendrive, usa a cópia guardada na TV.',
+      'O que está no app agora é trocado pelo que está na cópia, e o app reinicia. Por isso pede um segundo OK.'],
+    how: '<b>OK</b> duas vezes restaura'
+  },
+  'set-audit': {
+    sec: 'Diagnóstico',
+    text: ['Lista as falhas de reprodução mais recentes: canal que caiu, troca automática de qualidade, reconexões.',
+      'Ajuda a ver se o problema é de um canal só ou do provedor.'],
+    how: '<b>OK</b> abre o histórico'
+  },
+  'set-diag': {
+    sec: 'Diagnóstico',
+    text: ['Mostra o que o provedor informa: tipo de lista, quantidades e campos disponíveis. Serve para investigar um problema.',
+      'Usuário e senha aparecem escondidos.'],
+    how: '<b>OK</b> abre os dados'
+  },
+  'btn-reload': {
+    sec: 'Lista',
+    text: ['Busca de novo canais, filmes e séries no provedor, agora.',
+      'O app já faz isso sozinho a cada hora. Use quando o provedor acabou de mudar alguma coisa.'],
+    how: '<b>OK</b> recarrega'
+  },
+  'btn-setup': {
+    sec: 'Lista',
+    text: ['Abre a tela para informar outro endereço de lista (M3U ou Xtream).'],
+    how: '<b>OK</b> abre a tela'
   }
-  const parts = ['Situação: ' + (a.status === 'Active' ? 'ativa' : (a.status || 'desconhecida'))];
-  if (a.exp_date && +a.exp_date > 0) {
-    const d = new Date(+a.exp_date * 1000);
-    parts.push('Válida até ' + pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear());
-  } else parts.push('Sem data de vencimento');
-  if (a.max_connections) parts.push('Telas simultâneas: ' + a.max_connections);
-  parts.push(fmt(data.live.items.length) + ' canais ao vivo');
-  setHtml(el, parts.map(escapeHtml).join('<br>'));
+};
+function showSetCard(id) {
+  const info = SET_INFO[id], row = $(id);
+  if (!info || !row) return;
+  ui.setId = id;
+  const value = row.querySelector('.s-value');
+  const now = value && !value.firstElementChild ? value.textContent.trim() : '';
+  const how = typeof info.how === 'function' ? info.how() : (info.how || '');
+  const demo = info.demo ? info.demo() : '';
+  setHtml($('set-card'),
+    '<p class="sc-k">' + info.sec + '</p><h2 class="sc-t">' + escapeHtml(row.querySelector('.s-title').textContent) + '</h2>' +
+    (now && now !== '••••' && now !== '{ }' ? '<p class="sc-now">Agora: <b>' + escapeHtml(now) + '</b></p>' : '') +
+    info.text.map(t => '<p class="sc-p">' + t + '</p>').join('') +
+    (demo ? '<div class="sc-demo' + (demo.indexOf('d-item') !== -1 ? ' row' : '') + '">' + demo + '</div>' : '') +
+    (how ? '<p class="sc-how">' + how + '</p>' : '') +
+    (info.actions ? '<div id="set-actions" class="list" data-zone="set-card" data-left="settings">' + info.actions() + '</div>' : ''));
+}
+// Redraws the card for the option it is showing, unless the cursor is inside it.
+function refreshSetCard() {
+  const card = $('set-card');
+  if (ui.tab !== 'settings' || card.contains(document.activeElement)) return;
+  showSetCard(ui.setId || 'set-account');
+}
+function setCardAct(btn) {
+  const act = btn.getAttribute('data-act');
+  let at = Array.prototype.indexOf.call(btn.parentNode.children, btn);
+  if (act === 'rem-all') {
+    if (!(ui.remAll > Date.now())) ui.remAll = Date.now() + 6000;   // a second OK confirms
+    else {
+      const n = reminders.length;
+      ui.remAll = 0; reminders = []; saveReminders();
+      toast(fmt(n) + (n === 1 ? ' lembrete apagado.' : ' lembretes apagados.'));
+    }
+  } else if (act === 'rem-one') {
+    const k = btn.getAttribute('data-k'), s = +btn.getAttribute('data-s');
+    reminders = reminders.filter(r => !(r.k === k && +r.start === s));
+    saveReminders();
+    ui.remAll = 0;
+    toast('Lembrete apagado.');
+  } else return;
+  renderSettings();
+  showSetCard('set-remind');
+  const items = $('set-card').querySelectorAll('[data-focusable]');
+  if (items.length) focusEl(items[Math.min(at, items.length - 1)]);
+  else $('set-remind').focus();
 }
 
 /* ---------- title page (movie / series) ---------- */
@@ -2754,7 +2974,7 @@ function renderDetailInfo(item, info) {
   fact('Arquivo', file.join('  ·  '));
   if (item.variants) fact('Versões', item.variants.map(x => x.label).join('  ·  '));
   const cats = item.cats ? Object.keys(item.cats) : (item.cat ? [item.cat] : []);
-  fact(cats.length > 1 ? 'Categorias' : 'Categoria', cats.slice(0, 4).join('  ·  '));
+  fact(cats.length > 1 ? 'Categorias' : 'Categoria', cats.slice(0, 4).map(catPlain).join('  ·  '));
   if (item.added) { const d = new Date(item.added * 1000); if (d.getFullYear() > 2000) fact('Adicionado em', pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear()); }
   setHtml($('detail-facts'), facts.join(''));
 }
@@ -3874,7 +4094,6 @@ function menuButtons() {
   if (!item) return [];
   const list = [];
   if (item.kind !== 'live') list.push({ id: 'pause', icon: player.paused ? 'play' : 'pause', label: player.paused ? 'Continuar' : 'Pausar' });
-  if (item.kind !== 'episode') list.push({ id: 'fav', label: isFav(item) ? '★ Remover favorito' : '☆ Favoritar' });
   if (item.kind === 'live' && item.variants) list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item) });
   list.push({ id: 'aspect', label: 'Formato: ' + ASPECTS[settings.aspect].label });
   if (item.kind === 'live') list.push({ id: 'guide', label: 'Programação' });
@@ -3888,8 +4107,9 @@ function menuButtons() {
     if (subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
     else if (isSubtitledVersion(item)) list.push({ info: 'Legenda embutida na imagem' });
   }
-  // last in the row: the style sheet anchors it to the right edge, apart from the rest
-  if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio' });
+  // last in the row and anchored to the right edge, apart from the rest: next episode, then the favourite star
+  if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', side: true });
+  if (item.kind !== 'episode') list.push({ id: 'fav', star: isFav(item), side: true, label: isFav(item) ? 'Remover dos favoritos' : 'Favoritar' });
   return list;
 }
 function isSubtitledVersion(item) {
@@ -3952,7 +4172,7 @@ function updateOverlay() {
     if (ui.overlayFor !== item.key) {
       ui.overlayFor = item.key;
       $('player-name').textContent = item.name;
-      $('player-sub').textContent = item.cat || '';
+      $('player-sub').textContent = catPlain(item.cat);
       $('player-when').textContent = '';
       $('player-next').classList.add('hidden');
       $('player-progress').classList.add('hidden');
@@ -3980,7 +4200,7 @@ function updateOverlay() {
   } else {
     ui.overlayFor = '';
     $('player-name').textContent = item.name;
-    $('player-sub').textContent = player.paused ? 'Pausado' : (item.kind === 'movie' ? (item.cat || '') : item.series.name);
+    $('player-sub').textContent = player.paused ? 'Pausado' : (item.kind === 'movie' ? catPlain(item.cat) : item.series.name);
     $('player-progress').classList.remove('hidden');
     updateProgress();
   }
@@ -3991,7 +4211,10 @@ function updateOverlay() {
       ? document.activeElement.getAttribute('data-action') : null;
     setHtml(menu, menuButtons().map(b => {
       if (b.info) return '<span class="pinfo">' + escapeHtml(b.info) + '</span>';
-      return '<button data-focusable data-action="' + b.id + '">' + (b.icon ? ic(b.icon, true) : '') + escapeHtml(b.label) + '</button>';
+      if (b.star !== undefined) {   // the star alone says it: filled when the title is a favourite
+        return '<button data-focusable data-action="fav" class="side star' + (b.star ? ' on' : '') + '" aria-label="' + escapeHtml(b.label) + '">' + (b.star ? '★' : '☆') + '</button>';
+      }
+      return '<button data-focusable data-action="' + b.id + '"' + (b.side ? ' class="side"' : '') + '>' + (b.icon ? ic(b.icon, true) : '') + escapeHtml(b.label) + '</button>';
     }).join(''));
     const vod = item.kind !== 'live';
     menu.setAttribute('data-up', vod ? 'pbar' : 'panel');
@@ -4184,7 +4407,7 @@ function selectTrack(value) {
  */
 const ZONE_EXITS = {
   'live-search': { down: 'live-chans', left: 'live-cats', up: 'tabs' },
-  'vod-search': { down: '@main', left: 'vod-cats', up: 'tabs' },
+  'vod-search': { down: '@main', left: 'vod-cats', up: 'tabs', right: 'vod-filter' },
   'live-preview': { down: 'live-quals', left: 'live-chans' },
   'live-next': { up: 'live-quals', left: 'live-chans' },
   'pbar': { down: 'pmenu', up: 'panel' }
@@ -4371,6 +4594,12 @@ function onFocusIn(event) {
   if (!zone) return;
   zone.__last = el;
   const name = zoneName(zone);
+  if (name === 'settings') {
+    if (el.id !== ui.setId || !$('set-card').firstChild) showSetCard(el.id);
+    // keep the section heading above the first option of a group in view
+    const head = el.previousElementSibling;
+    if (head && head.classList.contains('s-sec')) head.scrollIntoView({ block: 'nearest' });
+  }
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
     if (item) showLiveInfo(item);
@@ -5019,6 +5248,7 @@ function goBack() {
   if (ui.search) { searchBack(); return; }
   const zone = zoneOf(document.activeElement);
   const name = zone ? zoneName(zone) : '';
+  if (name === 'set-card' && $(ui.setId)) { ui.remAll = 0; focusEl($(ui.setId)); showSetCard(ui.setId); return; }
   if ((name === 'live-quals' || name === 'live-preview' || name === 'live-next') && focusZone('live-chans')) return;
   if (name === 'live-chans' || name === 'live-search') {
     if (ui.live.query) { ui.live.query = ''; $('live-search').value = ''; renderLiveList(false); focusZone('live-chans'); return; }
@@ -5133,9 +5363,16 @@ function bindUi() {
   saveReminders();
   $('set-remind').addEventListener('click', () => {
     if (!reminders.length) { toast('Nenhum lembrete. Crie um com OK num programa de "A seguir".'); return; }
-    const n = reminders.length; reminders = []; saveReminders(); renderSettings();
-    toast(fmt(n) + (n === 1 ? ' lembrete apagado.' : ' lembretes apagados.'));
+    showSetCard('set-remind');
+    focusZone('set-card');
   });
+  $('set-card').addEventListener('click', event => {
+    let el = event.target;
+    while (el && el !== event.currentTarget && !(el.getAttribute && el.getAttribute('data-act'))) el = el.parentNode;
+    if (el && el !== event.currentTarget) setCardAct(el);
+  });
+  $('set-account').addEventListener('click', () => { showSetCard('set-account'); });
+  $('set-keys').addEventListener('click', () => { showSetCard('set-keys'); });
   setTimeout(() => { hideSplash(true); }, Math.max(0, 3000 - 280 - (Date.now() - splashAt)));
   $('set-scale').addEventListener('click', () => {
     settings.uiScale = ((settings.uiScale | 0) + 1) % UI_SCALES.length;
@@ -5287,6 +5524,7 @@ function init() {
   registerRemoteKeys();
   bindUi();
   $('version').textContent = 'Mugar IPTV v' + VERSION;
+  renderAccount();
   renderHints();
   showPreviewCover(null);
   tick();

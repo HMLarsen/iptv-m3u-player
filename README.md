@@ -63,6 +63,13 @@ arrows, OK and Back; there are no colour-button functions.
   reminders and settings are copied to the TV's storage by themselves and
   come back on a fresh install; settings can also save the copy to a USB
   stick and restore it on another TV. See [Backup](#backup).
+- **Settings that explain themselves:** options are grouped in sections;
+  the card beside the list says what the option under the cursor does,
+  shows the current value and, where it helps, a small drawn example.
+  Reminders are managed there (delete one, delete all). Account details
+  and remote shortcuts are entries of their own.
+- **Grid toolbar on one line:** search, filter chips and the count. A chip
+  names what it filters while off and shows the chosen value while on.
 - Seek bar with accelerating steps: OK applies, Back cancels.
 
 **Everywhere**

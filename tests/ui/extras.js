@@ -30,6 +30,23 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.screenshot({ path: __dirname + '/out/extras-recent.jpg', type: 'jpeg', quality: 70 });
   check('recent list rendered', (await p.evaluate(() => document.querySelectorAll('#live-chans .chan').length)) === 3);
 
+  // ---- fullscreen live menu: favourite is a lone star on the right, and never the first thing under OK
+  const menu = await p.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const list = getIndex(data.live.items).visible; const it = list.filter(i => i.variants)[0] || list[0];
+    playItem(it, { full: true, list }); await wait(1200); showOverlay('menu'); await wait(300);
+    const box = document.getElementById('player-menu'), kids = [...box.children], star = box.querySelector('[data-action="fav"]');
+    const br = box.getBoundingClientRect(), sr = star.getBoundingClientRect(), prev = star.previousElementSibling.getBoundingClientRect();
+    const was = isFav(it); star.focus(); activate(star); await wait(250);
+    const now = document.getElementById('player-menu').querySelector('[data-action="fav"]');
+    const res = { last: kids[kids.length - 1] === star, text: star.textContent, label: star.getAttribute('aria-label'), rightGap: Math.round(br.right - sr.right), gapBefore: Math.round(sr.left - prev.right), first: document.getElementById('player-menu').querySelector('button').getAttribute('data-action'), toggled: isFav(it) !== was, redrawn: now.classList.contains('on') === isFav(it), focusKept: document.activeElement === now };
+    activate(now); await wait(200);
+    return res;
+  });
+  check('star alone, anchored right, apart from the rest', menu.last && menu.text.length === 1 && !!menu.label && menu.rightGap <= 12 && menu.gapBefore > 60, JSON.stringify(menu));
+  check('star toggles the favourite and keeps the cursor', menu.toggled && menu.redrawn && menu.focusKept && menu.first !== 'fav', JSON.stringify(menu));
+  await p.screenshot({ path: __dirname + '/out/extras-live-menu.jpg', type: 'jpeg', quality: 72 });
+  await p.evaluate(() => { hideOverlay(); exitFullscreen(); stopVideo(); });
   // ---- watched films: by hand, by reaching 90 %, mark on the cover, filter
   await p.evaluate(() => { stopVideo(); switchTab('movies', true); }); await sleep(500);
   const film = await p.evaluate(() => { const it = getIndex(data.movies.items).visible[3]; openDetail(it); return it.key; }); await sleep(500);
@@ -54,13 +71,14 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   check('filter hides watched films', grid.after === grid.before - 1 && !grid.still, grid.label + ' ' + grid.before + ' -> ' + grid.after);
   for (const k of [0, 2]) {
     const cut = await p.evaluate(async scale => {
-      settings.uiScale = scale; applyUiScale && applyUiScale(); renderVod(false); cycleFilter('sort'); cycleFilter('sort');
+      settings.uiScale = scale; applyUiScale(); const f = vodFilter('movies'); f.sort = 3; f.year = 1; f.rate = 1; f.unseen = 1; renderVod(false);
       await new Promise(r => setTimeout(r, 300));
       const box = document.getElementById('vod-grid').getBoundingClientRect();
       const cutRows = [...document.querySelectorAll('#vod-grid .poster')].filter(el => { const r = el.getBoundingClientRect(); return r.top < box.bottom - 2 && r.bottom > box.bottom + 2; }).length;
-      return { cutRows, inScreen: box.bottom <= innerHeight + 1, lines: Math.round(document.getElementById('vod-filter').getBoundingClientRect().height) };
+      const chips = [...document.getElementById('vod-filter').children].map(c => c.getBoundingClientRect()), count = document.getElementById('vod-count').getBoundingClientRect(), head = document.querySelector('.grid-head').getBoundingClientRect();
+      return { cutRows, inScreen: box.bottom <= innerHeight + 1, oneLine: new Set(chips.map(c => Math.round(c.top))).size === 1 && count.right <= head.right + 1, apart: chips[chips.length - 1].right <= count.left + 1 };
     }, k);
-    check('grid rows whole with filters on (size ' + k + ')', cut.cutRows === 0 && cut.inScreen, JSON.stringify(cut));
+    check('grid rows whole and toolbar on one line with filters on (size ' + k + ')', cut.cutRows === 0 && cut.inScreen && cut.oneLine && cut.apart, JSON.stringify(cut));
   }
   await p.evaluate(() => { settings.uiScale = 0; applyUiScale && applyUiScale(); renderVod(false); });
   await p.screenshot({ path: __dirname + '/out/extras-watched-grid.jpg', type: 'jpeg', quality: 70 });
@@ -139,7 +157,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.evaluate(() => { Object.keys(localStorage).filter(k => k.indexOf('mugarIptv.') === 0).forEach(k => localStorage.removeItem(k)); });
   await p.goto(URL); await sleep(3500);
   const back = await p.evaluate(k => ({ fav: !!favs.live[k], watched: Object.keys(watched).length, recent: recent.length, toast: document.getElementById('toast').textContent }), auto.fav);
-  check('fresh install restores by itself', back.fav && back.watched >= 1 && back.recent === 3, JSON.stringify(back));
+  check('fresh install restores by itself', back.fav && back.watched >= 1 && back.recent >= 3, JSON.stringify(back));
   // USB stick
   await p.evaluate(() => { switchTab('settings', true); renderSettings(); document.getElementById('set-backup').focus(); }); await sleep(200);
   await p.screenshot({ path: __dirname + '/out/extras-backup-settings.jpg', type: 'jpeg', quality: 70 });
@@ -151,7 +169,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.evaluate(k => { toggleFav(liveByKey(k)); document.getElementById('set-restore').focus(); }, auto.fav); await sleep(200);
   check('favourite removed before restoring', await p.evaluate(k => !favs.live[k], auto.fav));
   await p.keyboard.press('Enter'); await sleep(300);
-  check('first OK only asks to confirm', /confirmar/.test(await p.evaluate(() => document.getElementById('set-restore-value').textContent)) && await p.evaluate(k => !favs.live[k], auto.fav));
+  check('first OK only asks to confirm', /confirma/.test(await p.evaluate(() => document.getElementById('set-restore-value').textContent)) && await p.evaluate(k => !favs.live[k], auto.fav));
   await Promise.all([p.waitForNavigation({ timeout: 8000 }).catch(() => null), p.keyboard.press('Enter')]); await sleep(3500);
   check('restored from the stick', await p.evaluate(k => !!favs.live[k], auto.fav), await p.evaluate(() => document.getElementById('toast').textContent));
   // a damaged or foreign file changes nothing

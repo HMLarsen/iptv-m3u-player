@@ -162,6 +162,15 @@ playback:
   it.** `saveJson` marks the copy dirty; `backupWrite` (non-blocking
   `tizen.filesystem`), `backupApply` (validates), `autoRestore` on a
   fresh install, `backupToUsb` / `backupRestore` from settings.
+- **Settings:** rows keep their ids; `SET_INFO` holds the text, drawn
+  example (`demo`) and actions of each one, `showSetCard` draws the card
+  on focus, `setCardAct` runs card actions (zone `set-card`). A new
+  option needs an entry there. Values in the list stay short; detail goes
+  in the card.
+- **Category names:** `catPlain` drops the provider's "Canais |",
+  "Filmes |", "Séries |" prefix on screen only; keys keep the full name.
+- **Fullscreen menu:** `menuButtons`; entries with `side` are anchored to
+  the right (next episode, favourite star without text).
 - **UI size:** `applyUiScale` (transform on `body`; no-op at default).
   `applyRect` compensates for the scale.
 - **Audit:** `audit(kind, text)` appends to the error history (memory,

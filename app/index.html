@@ -100,8 +100,8 @@
         <div class="grid-head">
           <input id="vod-search" class="search" type="text" placeholder="Buscar…" autocomplete="off" readonly
                  data-focusable data-zone-item="vod-search">
+          <div id="vod-filter" class="hidden" data-zone="vod-filter" data-dir="row" data-up="tabs" data-down="vod-grid" data-left="vod-search"></div>
           <div id="vod-count" class="count-line"></div>
-          <div id="vod-filter" class="hidden" data-zone="vod-filter" data-dir="row" data-up="vod-search" data-down="vod-grid" data-left="vod-cats"></div>
         </div>
         <div id="vod-home" class="hidden">
           <div id="hero">
@@ -122,52 +122,66 @@
     <!-- ================= Settings ================= -->
     <main id="screen-settings" class="screen hidden">
       <div class="settings-wrap">
-        <div id="settings-list" class="list" data-zone="settings" data-up="tabs">
-          <button class="setting" id="set-sort" data-focusable>
-            <span class="s-title">Ordem das listas</span><span class="s-value" id="set-sort-value"></span>
+        <div id="settings-list" class="list" data-zone="settings" data-up="tabs" data-right="set-card">
+          <h3 class="s-sec">Conta</h3>
+          <button class="setting" id="set-account" data-focusable>
+            <span class="s-title">Sobre a conta</span><span class="s-value" id="set-account-value"></span>
           </button>
-          <button class="setting" id="set-group" data-focusable>
-            <span class="s-title">Agrupar qualidades (4K, FHD, HD, SD)</span><span class="s-value" id="set-group-value"></span>
+          <button class="setting" id="set-keys" data-focusable>
+            <span class="s-title">Atalhos do controle</span><span class="s-value"></span>
           </button>
+          <h3 class="s-sec">Imagem e reprodução</h3>
           <button class="setting" id="set-scale" data-focusable>
             <span class="s-title">Tamanho da interface</span><span class="s-value" id="set-scale-value"></span>
           </button>
           <button class="setting" id="set-aspect" data-focusable>
-            <span class="s-title">Formato da tela padrão</span><span class="s-value" id="set-aspect-value"></span>
+            <span class="s-title">Formato da tela</span><span class="s-value" id="set-aspect-value"></span>
           </button>
           <button class="setting" id="set-ext" data-focusable>
             <span class="s-title">Formato do stream ao vivo</span><span class="s-value" id="set-ext-value"></span>
           </button>
           <button class="setting" id="set-autoprev" data-focusable>
-            <span class="s-title">Pré-visualizar ao parar no canal</span><span class="s-value" id="set-autoprev-value"></span>
+            <span class="s-title">Prévia automática do canal</span><span class="s-value" id="set-autoprev-value"></span>
           </button>
           <button class="setting" id="set-skip" data-focusable>
-            <span class="s-title">Botão "Pular abertura" nos episódios</span><span class="s-value" id="set-skip-value"></span>
+            <span class="s-title">Botão "Pular abertura"</span><span class="s-value" id="set-skip-value"></span>
           </button>
+          <button class="setting" id="set-trailer" data-focusable>
+            <span class="s-title">Trailer no YouTube</span><span class="s-value" id="set-trailer-value"></span>
+          </button>
+          <h3 class="s-sec">Listas</h3>
+          <button class="setting" id="set-sort" data-focusable>
+            <span class="s-title">Ordem das listas</span><span class="s-value" id="set-sort-value"></span>
+          </button>
+          <button class="setting" id="set-group" data-focusable>
+            <span class="s-title">Agrupar qualidades</span><span class="s-value" id="set-group-value"></span>
+          </button>
+          <h3 class="s-sec">Lembretes</h3>
           <button class="setting" id="set-remind" data-focusable>
             <span class="s-title">Lembretes de programas</span><span class="s-value" id="set-remind-value"></span>
           </button>
+          <h3 class="s-sec">Conteúdo adulto</h3>
           <button class="setting" id="set-pin" data-focusable>
             <span class="s-title">Código de acesso</span><span class="s-value" id="set-pin-value"></span>
           </button>
           <button class="setting" id="set-pin-change" data-focusable>
             <span class="s-title">Trocar código de acesso</span><span class="s-value">••••</span>
           </button>
-          <button class="setting" id="set-trailer" data-focusable>
-            <span class="s-title">Trailer: jeito de abrir no YouTube</span><span class="s-value" id="set-trailer-value"></span>
-          </button>
-          <button class="setting" id="set-audit" data-focusable>
-            <span class="s-title">Histórico de erros</span><span class="s-value" id="set-audit-value"></span>
-          </button>
-          <button class="setting" id="set-diag" data-focusable>
-            <span class="s-title">Dados do provedor (diagnóstico)</span><span class="s-value">{ }</span>
-          </button>
+          <h3 class="s-sec">Cópia de segurança</h3>
           <button class="setting" id="set-backup" data-focusable>
             <span class="s-title">Salvar cópia no pendrive</span><span class="s-value" id="set-backup-value"></span>
           </button>
           <button class="setting" id="set-restore" data-focusable>
             <span class="s-title">Restaurar cópia</span><span class="s-value" id="set-restore-value"></span>
           </button>
+          <h3 class="s-sec">Diagnóstico</h3>
+          <button class="setting" id="set-audit" data-focusable>
+            <span class="s-title">Histórico de erros</span><span class="s-value" id="set-audit-value"></span>
+          </button>
+          <button class="setting" id="set-diag" data-focusable>
+            <span class="s-title">Dados do provedor</span><span class="s-value">{ }</span>
+          </button>
+          <h3 class="s-sec">Lista</h3>
           <button class="setting" id="btn-reload" data-focusable>
             <span class="s-title">Recarregar lista</span><span class="s-value"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19 4.5V8h-3.5"/></svg></span>
           </button>
@@ -176,19 +190,8 @@
           </button>
         </div>
         <div id="settings-info">
-          <h2>Sua conta</h2>
-          <p id="account-info">—</p>
-          <h2>Atalhos do controle</h2>
-          <ul class="help">
-            <li><b>OK</b> no canal: pré-visualizar · <b>OK</b> de novo: tela cheia</li>
-            <li><b>Segurar OK</b>: favoritar (canal, filme, série) ou marcar episódio como assistido</li>
-            <li><b>▶&#xFE0E;</b> no canal: qualidade, quadro de prévia e "a seguir" (<b>OK</b> num programa cria lembrete)</li>
-            <li>Em tela cheia: <b>▲ ▼</b> ou <b>CH + / −</b> trocam de canal · <b>◀&#xFE0E;</b> volta ao canal anterior · <b>▶&#xFE0E;</b> abre a lista de canais</li>
-            <li>Em tela cheia, <b>OK</b> abre as opções (qualidade, formato, programação, sinal, áudio)</li>
-            <li>Em filmes e séries, <b>◀&#xFE0E; ▶&#xFE0E;</b> movem o marcador na barra (repetir acelera); <b>OK</b> confirma ou pausa</li>
-            <li><b>Voltar</b>: volta um passo</li>
-          </ul>
-          <p id="version">Mugar IPTV v0.3</p>
+          <div id="set-card"></div>
+          <p id="version">Mugar IPTV</p>
         </div>
       </div>
     </main>
