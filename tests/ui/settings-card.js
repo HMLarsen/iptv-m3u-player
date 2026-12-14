@@ -27,9 +27,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         let over = 0, wide = 0;
         card.querySelectorAll('*').forEach(el => { if (el.closest('#set-actions') && el.id !== 'set-actions') return; const q = el.getBoundingClientRect(); if (!q.width) return; over = Math.max(over, q.bottom - cr.bottom); wide = Math.max(wide, q.right - cr.right); });
         const t = document.getElementById(i).querySelector('.s-title');
-        return { title: card.querySelector('.sc-t').textContent, text: card.querySelectorAll('.sc-p').length, over: Math.round(over), wide: Math.round(wide), cardBottom: Math.round(cr.bottom), rowCut: row.top < list.top - 1 || row.bottom > list.bottom + 1, clipped: t.scrollWidth > t.clientWidth + 1 };
+        return { hint: /sc-how|Agora:/.test(card.innerHTML), title: card.querySelector('.sc-t').textContent, text: card.querySelectorAll('.sc-p').length, over: Math.round(over), wide: Math.round(wide), cardBottom: Math.round(cr.bottom), rowCut: row.top < list.top - 1 || row.bottom > list.bottom + 1, clipped: t.scrollWidth > t.clientWidth + 1 };
       }, id);
-      if (!r.title || !r.text || r.over > 0 || r.wide > 0 || r.rowCut || r.clipped || r.cardBottom > 1080) bad.push(id + ' ' + JSON.stringify(r));
+      if (!r.title || r.over > 0 || r.wide > 0 || r.rowCut || r.clipped || r.cardBottom > 1080 || r.hint) bad.push(id + ' ' + JSON.stringify(r));
       if (shots.includes(id) || shots.includes('all')) await p.screenshot({ path: __dirname + '/out/setcard-' + scale + '-' + id + '.jpg', type: 'jpeg', quality: 72 });
     }
     check('size ' + scale + ': ' + ids.length + ' options, each with its card inside the screen', ids.length >= 18 && bad.length === 0, bad.join(' || '));
@@ -38,12 +38,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // fixed entries made from what used to be static text
   await p.evaluate(() => focusEl(document.getElementById('set-account')));
   const acc = await p.evaluate(() => document.getElementById('set-card').textContent);
-  check('account card', /Situação/.test(acc) && /Canais ao vivo/.test(acc) && !/segredo|localhost|get\.php/.test(acc), acc.replace(/\n+/g, ' | ').slice(0, 160));
+  check('account card', !/assinatura/.test(acc) && /Situação/.test(acc) && /Canais ao vivo/.test(acc) && !/segredo|localhost|get\.php/.test(acc), acc.replace(/\n+/g, ' | ').slice(0, 160));
   await p.evaluate(() => focusEl(document.getElementById('set-keys')));
   check('shortcuts card', (await p.evaluate(() => document.querySelectorAll('#set-card .sc-keys li').length)) >= 9);
   // the drawn example follows the value
   await p.evaluate(() => focusEl(document.getElementById('set-autoprev')));
-  const before = await p.evaluate(() => document.querySelector('#set-card .d-item.on span').textContent + '/' + document.querySelector('#set-card .sc-now b').textContent);
+  const before = await p.evaluate(() => document.querySelector('#set-card .d-item.on span').textContent + '/' + document.querySelector('#set-card .sc-now b').textContent + '/' + document.querySelector('#set-card .sc-opts .on dt').textContent);
   await p.keyboard.press('Enter'); await sleep(200);
   const after = await p.evaluate(() => document.querySelector('#set-card .d-item.on span').textContent + '/' + document.querySelector('#set-card .sc-now b').textContent + '/' + document.activeElement.id);
   check('example and value follow the change', before !== after && /set-autoprev$/.test(after), before + ' -> ' + after);

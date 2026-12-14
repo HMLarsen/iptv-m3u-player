@@ -959,3 +959,20 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
 /* settings fill the screen height: the list scrolls, the card never grows past the screen */
 .settings-wrap { height: 100%; min-height: 0; }
 #settings-list { min-height: 0; }
+
+/* ---------- 3.3.1: settings card: value badge alone, one block per choice, roomier shortcuts ---------- */
+.sc-now { margin-top: 12px; }
+.sc-now b { margin-left: 0; font-size: 20px; padding: 4px 14px; }
+.sc-p { margin-top: 16px; font-size: 23px; line-height: 33px; }
+.sc-demo { margin-top: 24px; }
+.sc-opts { margin: 24px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.sc-opts div { padding: 13px 18px; border-radius: 12px; background: rgba(14, 6, 28, .4); border-left: 4px solid transparent; }
+.sc-opts div.on { border-left-color: var(--accent); }
+.sc-opts dt { font-size: 22px; font-weight: 700; color: var(--text); }
+.sc-opts div.on dt { color: var(--accent); }
+.sc-opts dd { margin: 4px 0 0; font-size: 21px; line-height: 29px; color: #d9cffa; }
+.sc-facts { margin-top: 6px; gap: 14px 26px; }
+.sc-h { margin: 22px 0 10px; font-size: 17px; }
+.sc-keys { gap: 16px; }
+.sc-keys li { gap: 18px; font-size: 25px; line-height: 33px; }
+.sc-keys b { flex-basis: 132px; font-size: 18px; padding: 3px 10px; }

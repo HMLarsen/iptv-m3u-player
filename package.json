@@ -7,7 +7,8 @@
     "test:ui": "node tests/ui/run.js",
     "lint": "eslint --max-warnings 0 app/js tests",
     "audit": "npm audit --audit-level=low",
-    "check": "npm run lint && npm test && npm run audit",
+    "check:repo": "node tests/repo-check.js",
+    "check": "npm run lint && npm test && npm run check:repo && npm run audit",
     "perf": "node tests/perf/load.js"
   },
   "devDependencies": {
@@ -19,7 +20,7 @@
     "playwright": "^1.66.0"
   },
   "license": "Unlicense",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "engines": {
     "node": ">=20"
   }

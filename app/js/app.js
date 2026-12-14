@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.3.0';
+const VERSION = '3.3.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2676,9 +2676,9 @@ const dLive = playing => '<div class="d-live"><div>' + dRows(['Globo', '<b>HBO</
   '<div class="d-prev' + (playing ? ' play' : '') + '">' + (playing ? ic('play') : 'OK') + '</div></div>';
 const KEY_HELP = [
   ['Nas listas', [
-    ['OK', 'No canal abre a prévia; OK de novo vai para a tela cheia'],
-    ['Segurar OK', 'Favorita canal, filme ou série; num episódio, marca como assistido'],
-    ['▶', 'No canal: qualidades, quadro de prévia e "A seguir" (OK num programa cria lembrete)'],
+    ['OK', 'No canal abre a prévia; de novo, a tela cheia'],
+    ['Segurar OK', 'Favorita; num episódio, marca como assistido'],
+    ['▶', 'No canal: qualidades, prévia e "A seguir"'],
     ['Voltar', 'Volta um passo; numa lista, vai para a caixa de busca']
   ]],
   ['TV ao vivo em tela cheia', [
@@ -2689,81 +2689,81 @@ const KEY_HELP = [
   ]],
   ['Filmes e séries', [
     ['◀ ▶', 'Movem o marcador na barra; repetir acelera'],
-    ['OK', 'Confirma a posição, pausa, pula a abertura ou aceita o "A seguir"']
+    ['OK', 'Confirma a posição ou abre as opções']
   ]]
 ];
 const SET_INFO = {
   'set-account': {
     sec: 'Conta',
-    text: ['O que o provedor informa sobre a sua assinatura. O endereço da lista e a senha nunca aparecem aqui.'],
     demo: () => '<dl class="sc-facts">' + accountFacts().map(f => '<div><dt>' + escapeHtml(f[0]) + '</dt><dd>' + escapeHtml(f[1]) + '</dd></div>').join('') + '</dl>'
   },
   'set-keys': {
     sec: 'Conta',
-    text: ['Tudo se faz com as setas, OK e Voltar.'],
     demo: () => KEY_HELP.map(g => '<h4 class="sc-h">' + g[0] + '</h4><ul class="sc-keys">' +
       g[1].map(k => '<li><b>' + k[0] + '</b><span>' + k[1] + '</span></li>').join('') + '</ul>').join('')
   },
   'set-scale': {
     sec: 'Imagem e reprodução',
-    text: ['Muda o tamanho de tudo na tela: textos, capas e listas. Ampliado é melhor para ler de longe; Reduzido mostra mais itens de uma vez.',
-      'No Ampliado, a grade de filmes e séries usa 2 fileiras em vez de 3, para as capas não ficarem pequenas.'],
-    how: '<b>OK</b> troca entre os três tamanhos',
-    demo: () => dItem(dGrid(7, 21), 'Reduzido', settings.uiScale === 1) + dItem(dGrid(6, 18), 'Padrão', !settings.uiScale) + dItem(dGrid(4, 8), 'Ampliado', settings.uiScale === 2)
+    text: ['Muda o tamanho de textos, capas e listas em todo o app.'],
+    demo: () => dItem(dGrid(7, 21), 'Reduzido', settings.uiScale === 1) + dItem(dGrid(6, 18), 'Padrão', !settings.uiScale) + dItem(dGrid(4, 8), 'Ampliado', settings.uiScale === 2),
+    opts: () => [['Reduzido', 'Mostra mais itens por tela.', settings.uiScale === 1],
+      ['Padrão', 'Equilíbrio entre tamanho e quantidade de itens.', !settings.uiScale],
+      ['Ampliado', 'Mais fácil de ler de longe. A grade de filmes e séries passa a ter 2 fileiras.', settings.uiScale === 2]]
   },
   'set-aspect': {
     sec: 'Imagem e reprodução',
-    text: ['Como a imagem ocupa a tela quando o vídeo não tem o mesmo formato da TV. Este é o padrão do app; na tela cheia dá para trocar só naquele conteúdo, em OK → Formato.',
-      'Ajustar mostra a imagem inteira, com faixas pretas se preciso. Preencher estica até ocupar tudo e pode deformar. No Automático a TV decide pelo sinal.'],
-    how: '<b>OK</b> troca entre os formatos',
+    text: ['Define como a imagem ocupa a tela quando o vídeo tem um formato diferente do da TV. Na tela cheia, o menu permite mudar só naquele conteúdo.'],
     demo: () => dItem('<div class="d-pic fit"><i></i></div>', 'Ajustar', settings.aspect === 0) + dItem('<div class="d-pic fill"><i></i></div>', 'Preencher', settings.aspect === 1) +
-      dItem('<div class="d-pic auto"><i></i><em>auto</em></div>', 'Automático', settings.aspect === 2)
+      dItem('<div class="d-pic auto"><i></i><em>auto</em></div>', 'Automático', settings.aspect === 2),
+    opts: () => [['Ajustar (original)', 'Mostra a imagem inteira, com faixas pretas se for preciso.', settings.aspect === 0],
+      ['Preencher a tela', 'Estica a imagem até ocupar tudo. Pode deformar.', settings.aspect === 1],
+      ['Automático', 'A TV escolhe o formato de acordo com o sinal.', settings.aspect === 2]]
   },
   'set-ext': {
     sec: 'Imagem e reprodução',
-    text: ['O formato em que os canais ao vivo chegam do provedor.',
-      'MPEG-TS é um fluxo contínuo. É o padrão do app porque foi o que acabou com os travamentos e deu a melhor imagem.',
-      'HLS (m3u8) entrega o vídeo em pedaços. Pode ajudar numa rede instável, mas costuma ter mais atraso em relação ao ao vivo.'],
-    how: '<b>OK</b> troca o formato; vale para o próximo canal aberto'
+    text: ['Formato em que os canais ao vivo são pedidos ao provedor. A mudança vale a partir do próximo canal aberto.'],
+    opts: () => [['MPEG-TS', 'Fluxo contínuo de vídeo, com menos atraso em relação à transmissão.', settings.liveExt !== 'm3u8'],
+      ['HLS (m3u8)', 'Vídeo entregue em pequenos trechos. Tolera melhor uma rede instável, com um pouco mais de atraso.', settings.liveExt === 'm3u8']]
   },
   'set-autoprev': {
     sec: 'Imagem e reprodução',
-    text: ['Ligado: ao parar o cursor num canal, a prévia começa sozinha depois de um instante. Desligado: a prévia só abre quando você aperta OK.',
-      'Nos dois casos só uma conexão com o provedor fica aberta por vez.'],
-    how: '<b>OK</b> liga ou desliga',
-    demo: () => dItem(dLive(false), 'Desligado', !settings.autoPreview) + dItem(dLive(true), 'Ligado', settings.autoPreview)
+    text: ['Controla quando a prévia começa a tocar na lista de canais.'],
+    demo: () => dItem(dLive(false), 'Desligado', !settings.autoPreview) + dItem(dLive(true), 'Ligado', settings.autoPreview),
+    opts: () => [['Ligado', 'A prévia começa sozinha um instante depois de o cursor parar no canal.', settings.autoPreview],
+      ['Desligado', 'A prévia só começa quando você aperta OK no canal.', !settings.autoPreview]]
   },
   'set-skip': {
     sec: 'Imagem e reprodução',
-    text: ['Mostra o botão "Pular abertura" no canto inferior direito durante o primeiro minuto e meio de cada episódio. OK leva para 1:30 e o botão não volta mais naquele episódio.',
-      'Desligado, o botão nunca aparece.'],
-    how: '<b>OK</b> liga ou desliga',
-    demo: () => dItem('<div class="d-play"></div>', 'Desligado', !settings.skipIntro) + dItem('<div class="d-play"><em>Pular abertura</em></div>', 'Ligado', settings.skipIntro)
+    text: ['Botão no canto inferior direito, no começo de cada episódio, que leva direto para depois da abertura.'],
+    demo: () => dItem('<div class="d-play"></div>', 'Desligado', !settings.skipIntro) + dItem('<div class="d-play"><em>Pular abertura</em></div>', 'Ligado', settings.skipIntro),
+    opts: () => [['Ligado', 'O botão aparece durante o primeiro minuto e meio do episódio.', settings.skipIntro],
+      ['Desligado', 'O botão nunca aparece.', !settings.skipIntro]]
   },
   'set-trailer': {
     sec: 'Imagem e reprodução',
-    text: ['O trailer abre no aplicativo do YouTube da TV. Existem 3 jeitos de chamar o YouTube, e cada modelo de TV aceita um deles.',
-      'O Modo 1 é o que funcionou nesta TV. Troque só se o trailer não abrir.'],
-    how: '<b>OK</b> passa para o próximo modo'
+    text: ['O trailer abre no aplicativo do YouTube da TV. Cada modelo de TV aceita um jeito diferente de receber o vídeo: se o trailer não abrir, troque de modo e tente de novo.'],
+    opts: () => [['Modo 1', 'Abre o app do YouTube e envia o vídeo dentro de um comando estruturado.', settings.trailerMode === 0],
+      ['Modo 2', 'Abre o app do YouTube e envia só o código do vídeo, em texto simples.', settings.trailerMode === 1],
+      ['Modo 3', 'Pede à TV para abrir o endereço do vídeo. A TV escolhe o aplicativo, que pode ser o navegador.', settings.trailerMode === 2]]
   },
   'set-sort': {
     sec: 'Listas',
-    text: ['Alfabética deixa canais, filmes e séries em ordem de nome. Ordem do provedor mantém a sequência em que ele montou a lista.'],
-    how: '<b>OK</b> troca a ordem',
-    demo: () => dItem(dRows(['AXN', 'Band', 'Cinemax', 'Globo']), 'Alfabética (A–Z)', settings.sort === 'az') + dItem(dRows(['Globo', 'Band', 'AXN', 'Cinemax']), 'Ordem do provedor', settings.sort !== 'az')
+    text: ['Ordem em que canais, filmes e séries aparecem nas listas.'],
+    demo: () => dItem(dRows(['AXN', 'Band', 'Cinemax', 'Globo']), 'Alfabética', settings.sort === 'az') + dItem(dRows(['Globo', 'Band', 'AXN', 'Cinemax']), 'Do provedor', settings.sort !== 'az'),
+    opts: () => [['Alfabética (A–Z)', 'Por nome, de A a Z.', settings.sort === 'az'],
+      ['Ordem do provedor', 'Na sequência em que o provedor montou a lista.', settings.sort !== 'az']]
   },
   'set-group': {
     sec: 'Listas',
-    text: ['Ligado: as versões do mesmo canal (4K, FHD, HD, SD) viram uma linha só. O canal abre na melhor qualidade, e você troca com ▶ na lista ou em OK → Qualidade na tela cheia.',
-      'Desligado: cada qualidade aparece como um canal separado.'],
-    how: '<b>OK</b> liga ou desliga',
-    demo: () => dItem(dRows(['Telecine 4K', 'Telecine FHD', 'Telecine HD']), 'Desligado', !settings.group) + dItem(dRows(['Telecine <u>4K</u><u>FHD</u><u>HD</u>', 'TNT <u>FHD</u><u>HD</u>']), 'Ligado', settings.group)
+    text: ['Junta as versões do mesmo canal (4K, FHD, HD, SD) em uma linha só.'],
+    demo: () => dItem(dRows(['Telecine 4K', 'Telecine FHD', 'Telecine HD']), 'Desligado', !settings.group) + dItem(dRows(['Telecine <u>4K</u><u>FHD</u><u>HD</u>', 'TNT <u>FHD</u><u>HD</u>']), 'Ligado', settings.group),
+    opts: () => [['Ligado', 'Cada canal aparece uma vez e abre na melhor qualidade. A troca de qualidade fica nas opções do canal.', settings.group],
+      ['Desligado', 'Cada qualidade aparece como um canal separado na lista.', !settings.group]]
   },
   'set-remind': {
     sec: 'Lembretes',
-    text: ['Um lembrete avisa 2 minutos antes de o programa começar, em qualquer tela do app. O aviso fica até você apertar OK, que leva ao canal, ou Voltar.',
-      'Para criar: na TV ao vivo aperte ▶ no canal, desça até "A seguir" e dê OK no programa.'],
-    how: () => (reminders.length ? '<b>OK</b> ou <b>▶</b> entra na lista abaixo · <b>OK</b> num lembrete apaga só ele' : ''),
+    text: ['O lembrete avisa 2 minutos antes de o programa começar, em qualquer tela do app.',
+      'Para criar um, abra as opções do canal na TV ao vivo e escolha um programa em "A seguir".'],
     actions: () => {
       if (!reminders.length) return '<p class="sc-empty">Nenhum lembrete criado.</p>';
       const today = new Date().toDateString();
@@ -2780,52 +2780,42 @@ const SET_INFO = {
   },
   'set-pin': {
     sec: 'Conteúdo adulto',
-    text: ['Canais, filmes e séries adultos ficam fora de todas as listas e da busca.',
-      'OK pede o código de 4 dígitos e mostra a categoria Adultos. Ela fica liberada até você bloquear de novo aqui ou fechar o app.'],
-    how: '<b>OK</b> libera ou bloqueia'
+    text: ['Canais, filmes e séries adultos ficam fora das listas e da busca.',
+      'Com o código de 4 dígitos, a categoria Adultos aparece até você bloquear de novo ou fechar o app.']
   },
   'set-pin-change': {
     sec: 'Conteúdo adulto',
-    text: ['Troca o código de 4 dígitos: primeiro o código atual, depois o novo, duas vezes.',
-      'O código fica só nesta TV e não entra na cópia de segurança.'],
-    how: '<b>OK</b> começa a troca'
+    text: ['Troca o código de 4 dígitos. O app pede o código atual e depois o novo, duas vezes.',
+      'O código fica guardado só nesta TV.']
   },
   'set-backup': {
     sec: 'Cópia de segurança',
-    text: ['Favoritos, progresso, assistidos, canais recentes, lembretes e ajustes já são copiados sozinhos para a memória da TV e voltam numa reinstalação.',
-      'Esta opção grava a mesma cópia num pendrive, para levar tudo a outra TV. O endereço da lista, o login do provedor e o código de acesso nunca entram na cópia.'],
-    how: '<b>OK</b> grava no pendrive',
-    demo: () => '<ol class="sc-steps"><li>Conecte um pendrive na TV</li><li>Aperte OK nesta opção</li><li>Na outra TV, use Restaurar cópia</li></ol>' +
+    text: ['Favoritos, progresso, assistidos, canais recentes, lembretes e ajustes são copiados sozinhos para a memória da TV e voltam numa reinstalação.',
+      'Esta opção grava a mesma cópia num pendrive, para levar a outra TV. O endereço da lista, o login do provedor e o código de acesso não entram na cópia.'],
+    demo: () => '<ol class="sc-steps"><li>Conecte um pendrive na TV</li><li>Use esta opção para gravar a cópia</li><li>Na outra TV, use Restaurar cópia</li></ol>' +
       (backup.at ? '<p class="sc-note">Última cópia automática: ' + formatClock(new Date(backup.at)) + '</p>' : '')
   },
   'set-restore': {
     sec: 'Cópia de segurança',
-    text: ['Traz de volta favoritos, progresso e ajustes de uma cópia. Procura primeiro no pendrive; sem pendrive, usa a cópia guardada na TV.',
-      'O que está no app agora é trocado pelo que está na cópia, e o app reinicia. Por isso pede um segundo OK.'],
-    how: '<b>OK</b> duas vezes restaura'
+    text: ['Traz de volta favoritos, progresso e ajustes de uma cópia. O app procura primeiro no pendrive e, sem pendrive, usa a cópia guardada na TV.',
+      'O conteúdo atual do app é substituído pelo da cópia e o app reinicia. Por isso a opção pede confirmação.']
   },
   'set-audit': {
     sec: 'Diagnóstico',
-    text: ['Lista as falhas de reprodução mais recentes: canal que caiu, troca automática de qualidade, reconexões.',
-      'Ajuda a ver se o problema é de um canal só ou do provedor.'],
-    how: '<b>OK</b> abre o histórico'
+    text: ['Lista as falhas de reprodução mais recentes: canal que caiu, troca automática de qualidade e reconexões.',
+      'Ajuda a ver se o problema está em um canal ou no provedor.']
   },
   'set-diag': {
     sec: 'Diagnóstico',
-    text: ['Mostra o que o provedor informa: tipo de lista, quantidades e campos disponíveis. Serve para investigar um problema.',
-      'Usuário e senha aparecem escondidos.'],
-    how: '<b>OK</b> abre os dados'
+    text: ['Mostra o que o provedor informa: tipo de lista, quantidades e campos disponíveis.', 'Usuário e senha aparecem ocultos.']
   },
   'btn-reload': {
     sec: 'Lista',
-    text: ['Busca de novo canais, filmes e séries no provedor, agora.',
-      'O app já faz isso sozinho a cada hora. Use quando o provedor acabou de mudar alguma coisa.'],
-    how: '<b>OK</b> recarrega'
+    text: ['Busca de novo canais, filmes e séries no provedor.', 'O app já faz isso sozinho a cada hora.']
   },
   'btn-setup': {
     sec: 'Lista',
-    text: ['Abre a tela para informar outro endereço de lista (M3U ou Xtream).'],
-    how: '<b>OK</b> abre a tela'
+    text: ['Abre a tela para informar outro endereço de lista (M3U ou Xtream).']
   }
 };
 function showSetCard(id) {
@@ -2834,14 +2824,14 @@ function showSetCard(id) {
   ui.setId = id;
   const value = row.querySelector('.s-value');
   const now = value && !value.firstElementChild ? value.textContent.trim() : '';
-  const how = typeof info.how === 'function' ? info.how() : (info.how || '');
   const demo = info.demo ? info.demo() : '';
+  const opts = info.opts ? info.opts() : [];
   setHtml($('set-card'),
     '<p class="sc-k">' + info.sec + '</p><h2 class="sc-t">' + escapeHtml(row.querySelector('.s-title').textContent) + '</h2>' +
-    (now && now !== '••••' && now !== '{ }' ? '<p class="sc-now">Agora: <b>' + escapeHtml(now) + '</b></p>' : '') +
-    info.text.map(t => '<p class="sc-p">' + t + '</p>').join('') +
+    (now && now !== '••••' && now !== '{ }' ? '<p class="sc-now"><b>' + escapeHtml(now) + '</b></p>' : '') +
+    (info.text || []).map(t => '<p class="sc-p">' + t + '</p>').join('') +
     (demo ? '<div class="sc-demo' + (demo.indexOf('d-item') !== -1 ? ' row' : '') + '">' + demo + '</div>' : '') +
-    (how ? '<p class="sc-how">' + how + '</p>' : '') +
+    (opts.length ? '<dl class="sc-opts">' + opts.map(o => '<div' + (o[2] ? ' class="on"' : '') + '><dt>' + o[0] + '</dt><dd>' + o[1] + '</dd></div>').join('') + '</dl>' : '') +
     (info.actions ? '<div id="set-actions" class="list" data-zone="set-card" data-left="settings">' + info.actions() + '</div>' : ''));
 }
 // Redraws the card for the option it is showing, unless the cursor is inside it.

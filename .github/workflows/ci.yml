@@ -5,10 +5,15 @@ on:
   pull_request:
 permissions:
   contents: read
+# a newer push to the same branch makes the older run pointless
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
-    name: Lint, parser tests, dependency audit
+    name: Lint, parser tests, repository guard, dependency audit
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -18,10 +23,13 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm test
+      # nothing private tracked (config.js, build output, list addresses with a login) and one version everywhere
+      - run: npm run check:repo
       - run: npm run audit
   ui:
     name: UI tests (headless Chromium, mock provider)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,3 +39,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ui
+      # the screens the scripts captured, kept for a week when something fails
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-screens
+          path: tests/ui/out/
+          retention-days: 7
+          if-no-files-found: ignore
