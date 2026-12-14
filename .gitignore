@@ -1,0 +1,25 @@
+# List URL with the provider username and password: NEVER commit it.
+# Use app/js/config.example.js as the template.
+app/js/config.js
+
+# Tizen extension build output (the package carries a copy of config.js)
+app/Debug/
+app/Release/
+app/Test/
+app/.tizen-rds/
+*.wgt
+
+# Editor settings (absolute local paths)
+.vscode/
+
+# Certificates and keys, in case someone copies them here
+*.p12
+*.cer
+*.crt
+
+# System and tooling
+.DS_Store
+Thumbs.db
+node_modules/
+tests/ui/out/
+*.log

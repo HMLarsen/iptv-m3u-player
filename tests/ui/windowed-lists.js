@@ -1,0 +1,37 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2000);
+  const key = async (k, n = 1, d = 0) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); if (d) await sleep(d); } };
+  // ---- movie grid
+  await p.evaluate(() => { stopVideo(); switchTab('movies', true); }); await sleep(1400);
+  await p.evaluate(() => { const big = []; for (let i = 0; i < 12000; i++) big.push({ kind: 'movie', key: 'mx' + i, id: 900000 + i, name: 'Filme ' + String(i).padStart(5, '0'), logo: '', cat: 'Cat ' + (i % 30), order: i, added: i, ext: 'mp4', year: '2020', v: {} }); data.movies.items = big; indexCache = []; ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); });
+  const g = () => p.evaluate(() => { const box = document.getElementById('vod-grid'), w = box.__win, el = document.activeElement; const idx = ui.vod.list.findIndex(i => i.key === el.getAttribute('data-key')); const r = el.getBoundingClientRect(); return JSON.stringify({ total: w.list.length, dom: box.children.length, start: w.start, end: w.end, pad: Math.round(w.pad), focusIdx: idx, onScreen: r.top >= 0 && r.bottom <= 1080, scrollTop: Math.round(box.scrollTop) }); });
+  console.log('grid start   ', await g());
+  let ok = true, last = 0;
+  for (let i = 0; i < 150; i++) { await key('ArrowDown'); const idx = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))); if (idx !== last + 7) { ok = false; console.log('  broke at row', i, 'idx', idx, 'expected', last + 7); break; } last = idx; }
+  await sleep(100); console.log('150 rows down', await g(), 'sequence ok:', ok);
+  await p.screenshot({ path: __dirname + '/out/windowed-lists-21-grid-deep.jpg', type: 'jpeg', quality: 60 });
+  ok = true;
+  for (let i = 0; i < 150; i++) { await key('ArrowUp'); const idx = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))); if (idx !== last - 7) { ok = false; console.log('  broke going up at', i, 'idx', idx, 'expected', last - 7); break; } last = idx; }
+  await sleep(100); console.log('150 rows up  ', await g(), 'sequence ok:', ok);
+  // jump: open and close a title far down the list
+  console.log('jump far     ', await p.evaluate(() => { const it = ui.vod.list[5003]; const el = ensureVodRendered(it); el.focus(); el.scrollIntoView({ block: 'center' }); const w = document.getElementById('vod-grid').__win; return JSON.stringify({ found: !!el, start: w.start, end: w.end, dom: document.getElementById('vod-grid').children.length, pad: Math.round(w.pad) }); }));
+  await key('ArrowDown', 3); await key('ArrowRight'); const before = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key')));
+  await key('Enter'); await sleep(500); await key('Escape'); await sleep(300); console.log('detail round trip idx', before, '->', await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))), await g());
+  // ---- channel list (small limits so the mock provider is enough)
+  await p.evaluate(() => { BATCH_LIST = 40; MAX_LIST = 120; switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await sleep(300);
+  const l = () => p.evaluate(() => { const box = document.getElementById('live-chans'), w = box.__win; const idx = ui.live.list.indexOf(ui.focusedLive); const r = document.activeElement.getBoundingClientRect(); return JSON.stringify({ total: w.list.length, dom: box.children.length, start: w.start, end: w.end, focusIdx: idx, onScreen: r.top >= 0 && r.bottom <= 1080 }); });
+  const total = await p.evaluate(() => ui.live.list.length);
+  await key('ArrowDown', total - 1); await sleep(200); console.log('live bottom  ', await l());
+  await key('ArrowDown'); console.log('past end     ', await l());
+  await key('ArrowUp', total - 1); await sleep(200); console.log('live top     ', await l(), 'pad', await p.evaluate(() => document.getElementById('live-chans').style.paddingTop));
+  console.log('ensure last  ', await p.evaluate(() => { const it = ui.live.list[ui.live.list.length - 3]; const row = ensureLiveRendered(it); return !!row && row.textContent.includes(it.name); }));
+  console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
+  await b.close();
+  if (errs.length) process.exit(1);
+})();

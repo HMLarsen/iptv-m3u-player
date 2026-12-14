@@ -1,0 +1,13 @@
+{
+  "name": "mugar-iptv",
+  "private": true,
+  "description": "IPTV player for Samsung Smart TVs (Tizen)",
+  "scripts": {
+    "test": "node tests/parser.test.js",
+    "test:ui": "node tests/ui/run.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0"
+  },
+  "license": "Unlicense"
+}

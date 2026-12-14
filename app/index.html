@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Mugar IPTV</title>
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Samsung API (AVPlay). Only exists on the TV; on a desktop browser the load error is ignored. -->
+  <script src="$WEBAPIS/webapis/webapis.js"></script>
+  <!-- HLS fallback for desktop testing. On the TV, AVPlay does the playback. -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+  <!-- Inflates the programme guide (EPG) when it arrives as .gz -->
+  <script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+</head>
+<body>
+  <!-- Video layer: AVPlay (TV) or <video> (desktop). It sits BEHIND the UI; the UI leaves a transparent hole for it. -->
+  <object id="avplayer" type="application/avplayer"></object>
+  <video id="htmlplayer" playsinline></video>
+
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">
+        <img class="brand-mark" src="icon.png" alt="">
+        <h1>Mugar IPTV</h1>
+      </div>
+      <nav id="tabs" data-zone="tabs" data-dir="row" data-down="@main">
+        <button class="tab" data-tab="live" data-focusable>TV ao vivo</button>
+        <button class="tab" data-tab="movies" data-focusable>Filmes</button>
+        <button class="tab" data-tab="series" data-focusable>Séries</button>
+        <button class="tab" data-tab="settings" data-focusable>Ajustes</button>
+      </nav>
+      <div id="clock"><span id="clock-date"></span><span id="clock-time"></span></div>
+    </header>
+
+    <!-- ================= Live TV ================= -->
+    <main id="screen-live" class="screen">
+      <aside class="col-cats">
+        <div id="live-cats" class="list" data-zone="live-cats" data-up="tabs" data-right="live-chans"></div>
+      </aside>
+
+      <section class="col-chans">
+        <input id="live-search" class="search" type="text" placeholder="🔍  Buscar canal…" autocomplete="off"
+               data-focusable data-zone-item="live-search" readonly>
+        <div id="live-count" class="count-line"></div>
+        <div id="live-chans" class="list" data-zone="live-chans" data-left="live-cats" data-right="live-quals" data-up="live-search"></div>
+        <p id="live-empty" class="empty hidden">Nenhum canal aqui.</p>
+      </section>
+
+      <section class="col-preview">
+        <div id="preview">
+          <!-- the video shows through this transparent box -->
+          <div id="preview-cover">
+            <div id="preview-spin"></div>
+            <div id="preview-x">✕</div>
+            <img id="preview-logo" alt="">
+            <div id="preview-initial"></div>
+            <p id="preview-hint">OK para pré-visualizar</p>
+          </div>
+          <div id="preview-badge" class="hidden"></div>
+          <button id="preview-btn" data-focusable data-zone-item="live-preview" aria-label="Abrir em tela cheia"></button>
+        </div>
+        <div id="live-info">
+          <div class="info-head">
+            <h2 id="info-name"></h2>
+            <span id="info-fav" class="hidden">★</span>
+          </div>
+          <p id="info-group"></p>
+          <div id="info-quals" class="hidden" data-zone="live-quals" data-dir="row" data-left="live-chans" data-up="live-preview" data-down="live-next"></div>
+          <div id="info-now" class="hidden">
+            <div class="now-row">
+              <span class="pill">AGORA</span>
+              <span id="info-now-time"></span>
+            </div>
+            <h3 id="info-now-title"></h3>
+            <div class="progress"><div id="info-now-bar"></div></div>
+            <p id="info-now-desc"></p>
+          </div>
+          <div id="info-next" class="hidden">
+            <h4>A seguir <span>OK cria lembrete</span></h4>
+            <ul id="info-next-list" data-zone="live-next"></ul>
+          </div>
+          <p id="info-noepg" class="hidden">Sem programação disponível para este canal.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================= Movies / Series ================= -->
+    <main id="screen-vod" class="screen hidden">
+      <aside class="col-cats">
+        <div id="vod-cats" class="list" data-zone="vod-cats" data-up="tabs" data-right="@main"></div>
+      </aside>
+      <section class="col-grid">
+        <div class="grid-head">
+          <input id="vod-search" class="search" type="text" placeholder="🔍  Buscar…" autocomplete="off" readonly
+                 data-focusable data-zone-item="vod-search">
+          <div id="vod-count" class="count-line"></div>
+          <div id="vod-filter" class="hidden" data-zone="vod-filter" data-dir="row" data-up="vod-search" data-down="vod-grid" data-left="vod-cats"></div>
+        </div>
+        <div id="vod-home" class="hidden">
+          <div id="hero">
+            <img id="hero-img" alt="">
+            <div class="hero-text">
+              <h2 id="hero-title"></h2>
+              <p id="hero-meta"></p>
+              <p id="hero-plot"></p>
+            </div>
+          </div>
+          <div id="rails"></div>
+        </div>
+        <div id="vod-grid" class="grid" data-zone="vod-grid" data-cols="7" data-left="vod-cats" data-up="vod-filter"></div>
+        <p id="vod-empty" class="empty hidden">Nada por aqui.</p>
+      </section>
+    </main>
+
+    <!-- ================= Settings ================= -->
+    <main id="screen-settings" class="screen hidden">
+      <div class="settings-wrap">
+        <div id="settings-list" class="list" data-zone="settings" data-up="tabs">
+          <button class="setting" id="set-sort" data-focusable>
+            <span class="s-title">Ordem das listas</span><span class="s-value" id="set-sort-value"></span>
+          </button>
+          <button class="setting" id="set-group" data-focusable>
+            <span class="s-title">Agrupar qualidades (4K, FHD, HD, SD)</span><span class="s-value" id="set-group-value"></span>
+          </button>
+          <button class="setting" id="set-scale" data-focusable>
+            <span class="s-title">Tamanho da interface</span><span class="s-value" id="set-scale-value"></span>
+          </button>
+          <button class="setting" id="set-aspect" data-focusable>
+            <span class="s-title">Formato da tela padrão</span><span class="s-value" id="set-aspect-value"></span>
+          </button>
+          <button class="setting" id="set-ext" data-focusable>
+            <span class="s-title">Formato do stream ao vivo</span><span class="s-value" id="set-ext-value"></span>
+          </button>
+          <button class="setting" id="set-autoprev" data-focusable>
+            <span class="s-title">Pré-visualizar ao parar no canal</span><span class="s-value" id="set-autoprev-value"></span>
+          </button>
+          <button class="setting" id="set-remind" data-focusable>
+            <span class="s-title">Lembretes de programas</span><span class="s-value" id="set-remind-value"></span>
+          </button>
+          <button class="setting" id="set-pin" data-focusable>
+            <span class="s-title">Código de acesso</span><span class="s-value" id="set-pin-value"></span>
+          </button>
+          <button class="setting" id="set-pin-change" data-focusable>
+            <span class="s-title">Trocar código de acesso</span><span class="s-value">••••</span>
+          </button>
+          <button class="setting" id="set-trailer" data-focusable>
+            <span class="s-title">Trailer: jeito de abrir no YouTube</span><span class="s-value" id="set-trailer-value"></span>
+          </button>
+          <button class="setting" id="set-audit" data-focusable>
+            <span class="s-title">Histórico de erros</span><span class="s-value" id="set-audit-value"></span>
+          </button>
+          <button class="setting" id="set-diag" data-focusable>
+            <span class="s-title">Dados do provedor (diagnóstico)</span><span class="s-value">{ }</span>
+          </button>
+          <button class="setting" id="btn-reload" data-focusable>
+            <span class="s-title">Recarregar lista</span><span class="s-value">↻</span>
+          </button>
+          <button class="setting" id="btn-setup" data-focusable>
+            <span class="s-title">Trocar lista</span><span class="s-value">⚙</span>
+          </button>
+        </div>
+        <div id="settings-info">
+          <h2>Sua conta</h2>
+          <p id="account-info">—</p>
+          <h2>Atalhos do controle</h2>
+          <ul class="help">
+            <li><b>OK</b> no canal: pré-visualizar · <b>OK</b> de novo: tela cheia</li>
+            <li><b>Segurar OK</b>: favoritar (canal, filme, série) ou marcar episódio como assistido</li>
+            <li><b>▶</b> no canal: qualidade, quadro de prévia e "a seguir" (<b>OK</b> num programa cria lembrete)</li>
+            <li>Em tela cheia: <b>▲ ▼</b> ou <b>CH + / −</b> trocam de canal · <b>◀</b> volta ao canal anterior · <b>▶</b> abre a lista de canais</li>
+            <li>Em tela cheia, <b>OK</b> abre as opções (qualidade, formato, programação, sinal, áudio)</li>
+            <li>Em filmes e séries, <b>◀ ▶</b> movem o marcador na barra (repetir acelera); <b>OK</b> confirma ou pausa</li>
+            <li><b>Voltar</b>: volta um passo</li>
+          </ul>
+          <p id="version">Mugar IPTV v0.3</p>
+        </div>
+      </div>
+    </main>
+
+  </div>
+
+  <!-- ================= Title page (movie / series) ================= -->
+  <div id="detail" class="layer hidden">
+    <div id="detail-backdrop"></div>
+    <div id="detail-scroll">
+      <div class="detail-top">
+        <div id="detail-poster-wrap"><img id="detail-poster" alt=""></div>
+        <div class="detail-main">
+          <h1 id="detail-title"></h1>
+          <div id="detail-chips"></div>
+          <div id="detail-genres"></div>
+          <div id="detail-versions" class="hidden" data-zone="detail-versions" data-dir="row" data-down="detail-actions"></div>
+          <div id="detail-actions" data-zone="detail-actions" data-dir="row" data-up="detail-versions" data-down="detail-seasons">
+            <button id="detail-play" class="primary" data-focusable>▶ Assistir</button>
+            <button id="detail-restart" class="hidden" data-focusable>↺ Do início</button>
+            <button id="detail-trailer" class="hidden" data-focusable>▶ Trailer</button>
+            <button id="detail-fav" data-focusable>☆ Favoritar</button>
+          </div>
+          <p id="detail-plot"></p>
+        </div>
+      </div>
+      <dl id="detail-facts"></dl>
+      <div id="detail-series" class="hidden">
+        <h3 class="detail-h">Episódios <span>segurar OK marca como assistido</span></h3>
+        <div id="detail-seasons" data-zone="detail-seasons" data-dir="row" data-up="detail-actions" data-down="detail-episodes"></div>
+        <div id="detail-episodes" class="list" data-zone="detail-episodes" data-up="detail-seasons" data-down="detail-similar"></div>
+      </div>
+      <section id="detail-similar-wrap" class="hidden">
+        <h3 class="detail-h">Parecidos</h3>
+        <div id="detail-similar" class="strip" data-zone="detail-similar" data-dir="row" data-up="detail-episodes"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ================= Fullscreen player ================= -->
+  <div id="player-ui" class="layer hidden">
+    <div id="player-top">
+      <div id="player-chan" class="hidden">
+        <img id="player-logo" alt="">
+        <span id="player-chan-name"></span>
+        <span id="player-fav" class="hidden">★</span>
+      </div>
+      <span id="player-clock"></span>
+    </div>
+    <div id="player-panel" class="hidden">
+      <h3 id="panel-title"></h3>
+      <div id="panel-body" class="list" data-zone="panel" data-left="pmenu" data-down="pmenu"></div>
+    </div>
+    <div id="player-bottom">
+      <div id="player-info">
+        <div class="player-text">
+          <p id="player-kicker" class="hidden"><b>AO VIVO</b><span id="player-when"></span></p>
+          <h2 id="player-name"></h2>
+          <p id="player-sub"></p>
+        </div>
+        <div id="player-next" class="hidden">
+          <h4>A seguir</h4>
+          <ul id="player-next-list"></ul>
+        </div>
+      </div>
+      <div id="player-progress">
+        <span id="player-pos"></span>
+        <button id="pbar" class="progress" data-focusable data-zone-item="pbar">
+          <div id="player-bar"></div>
+          <i id="pbar-knob"></i>
+          <b id="pbar-tip" class="hidden"></b>
+        </button>
+        <span id="player-dur"></span>
+      </div>
+      <div id="player-menu" data-zone="pmenu" data-dir="row" data-up="panel"></div>
+    </div>
+  </div>
+  <div id="subtitle" class="hidden"></div>
+  <div id="seek-flash" class="hidden"></div>
+
+  <!-- ================= Source setup ================= -->
+  <div id="setup" class="layer hidden">
+    <div class="setup-card">
+      <h1>Sua lista</h1>
+      <p>Cole a URL da lista do seu provedor (a de <code>get.php?username=…&amp;password=…</code>) ou de um arquivo <code>.m3u</code>/<code>.m3u8</code>. Ela fica salva só nesta TV. Para não digitar com o controle, dá para deixar a URL no arquivo <code>js/config.js</code> antes de instalar o app.</p>
+      <label for="playlist-url">URL da lista</label>
+      <input id="playlist-url" type="url" placeholder="http://provedor.exemplo/get.php?username=…&amp;password=…&amp;type=m3u_plus" autocomplete="off" data-focusable>
+      <label for="playlist-text">Ou cole o conteúdo da lista (opcional)</label>
+      <textarea id="playlist-text" rows="3" placeholder="#EXTM3U&#10;#EXTINF:-1,Canal Exemplo&#10;https://…/index.m3u8" data-focusable></textarea>
+      <div class="setup-actions">
+        <button id="btn-load" class="primary" data-focusable>Carregar lista</button>
+        <button id="btn-demo" data-focusable>Testar com canais de demonstração</button>
+        <button id="btn-cancel-setup" data-focusable>Voltar</button>
+      </div>
+      <p id="setup-error" class="error hidden"></p>
+    </div>
+  </div>
+
+  <!-- ================= Access code ================= -->
+  <div id="pin" class="layer hidden">
+    <div class="pin-card">
+      <h2 id="pin-msg">Digite o código</h2>
+      <div id="pin-dots"><i></i><i></i><i></i><i></i></div>
+      <div id="pinpad" data-zone="pinpad" data-cols="3">
+        <button data-focusable data-digit="1">1</button><button data-focusable data-digit="2">2</button><button data-focusable data-digit="3">3</button>
+        <button data-focusable data-digit="4">4</button><button data-focusable data-digit="5">5</button><button data-focusable data-digit="6">6</button>
+        <button data-focusable data-digit="7">7</button><button data-focusable data-digit="8">8</button><button data-focusable data-digit="9">9</button>
+        <button data-focusable data-digit="del">⌫</button><button data-focusable data-digit="0">0</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Diagnostics / error history ================= -->
+  <div id="diag" class="layer hidden">
+    <h2><b id="diag-title">Dados do provedor</b> <span>▲ ▼ rolam · Voltar fecha · usuário e senha ficam ocultos</span></h2>
+    <pre id="diag-body"></pre>
+  </div>
+
+  <!-- ================= Search (fullscreen, on-screen keyboard) ================= -->
+  <div id="vsearch" class="layer hidden">
+    <aside class="vs-side">
+      <h2 id="vsearch-title">Buscar</h2>
+      <div id="vsearch-query" class="empty"></div>
+      <div id="sact" data-zone="sact" data-dir="row" data-down="skeys" data-right="sres">
+        <button data-focusable data-k="space">Espaço</button>
+        <button data-focusable data-k="del">⌫ Apagar</button>
+        <button data-focusable data-k="clear">Limpar</button>
+      </div>
+      <div id="skeys" data-zone="skeys" data-cols="6" data-up="sact" data-right="sres"></div>
+    </aside>
+    <section class="vs-main">
+      <p id="vsearch-info"></p>
+      <div id="sres"></div>
+    </section>
+  </div>
+
+  <!-- centre-of-screen status in fullscreen (channel opening / failed) -->
+  <div id="full-status" class="hidden">
+    <div class="fs-spin"></div><div class="fs-x">✕</div>
+    <p id="full-status-text"></p><p id="full-status-hint"></p>
+  </div>
+
+  <!-- ================= Splash ================= -->
+  <div id="splash">
+    <img class="sp-logo" src="icon.png" alt="">
+    <h1 class="sp-name">Mugar <span>IPTV</span></h1>
+    <div class="sp-bar"><i></i></div>
+  </div>
+
+  <!-- programme reminder (shown over any screen) -->
+  <div id="reminder" class="hidden">
+    <span class="rem-bell">🔔</span>
+    <div class="rem-text">
+      <p class="rem-k">Começa agora</p>
+      <h3 id="rem-title"></h3>
+      <p id="rem-sub"></p>
+      <p class="rem-keys"><b>OK</b> assistir <b>Voltar</b> dispensar</p>
+    </div>
+  </div>
+
+  <!-- screen saver -->
+  <div id="saver" class="hidden"><div id="saver-box"><b id="saver-time"></b><span id="saver-date"></span></div></div>
+
+  <div id="toast" class="hidden"></div>
+  <div id="loading" class="hidden"><div class="spinner"></div><p id="loading-text">Carregando…</p></div>
+
+  <script src="js/parser.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

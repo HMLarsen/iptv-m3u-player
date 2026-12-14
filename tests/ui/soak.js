@@ -1,0 +1,40 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const API = 'http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const browser = await chromium.launch({ args: ['--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+  const p = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await sleep(2500);
+  const stat = async () => p.evaluate(() => { if (window.gc) { gc(); gc(); } __av.log.length = 0; return { heapMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), nodes: document.getElementsByTagName('*').length, idx: indexCache.length, epg: Object.keys(data.epgCache).length, info: Object.keys(data.infoCache).length, err: ui.lastError || '' }; });
+  await p.evaluate(() => switchTab('movies', true)); await sleep(1500); await p.evaluate(() => switchTab('series', true)); await sleep(1500); await p.evaluate(() => switchTab('live', true)); await sleep(500);
+  console.log('start      ', JSON.stringify(await stat()));
+  const round = async () => {
+    // 150 channel changes in fullscreen
+    await p.evaluate(() => { ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await p.keyboard.press('Enter'); await sleep(200); await p.keyboard.press('Enter'); await sleep(200);
+    for (let i = 0; i < 150; i++) { await p.keyboard.press('ArrowDown'); if (i % 10 === 9) await sleep(450); }
+    await sleep(500); await p.keyboard.press('Escape'); await sleep(200);
+    // scroll the whole channel list and switch category 40 times
+    for (let i = 0; i < 120; i++) await p.keyboard.press('ArrowDown');
+    await p.evaluate(async () => { const cats = buildCats(data.live.items, 'live').map(c => c.name); for (let i = 0; i < 40; i++) { ui.live.cat = cats[i % cats.length]; renderCats('live'); renderLiveList(false); focusZone('live-chans'); await new Promise(r => setTimeout(r, 5)); } });
+    // failures and reconnects
+    await p.evaluate(async () => { RETRY_DELAY = 300; __av.failNext = 40; focusZone('live-chans'); }); await p.keyboard.press('Enter'); await sleep(1500); await p.evaluate(() => { __av.failNext = 0; stopVideo(); RETRY_DELAY = 10000; });
+    // movies: 25 title pages, 15 searches, long scroll
+    await p.evaluate(() => switchTab('movies', true)); await sleep(300);
+    await p.evaluate(async () => { const list = data.movies.items.filter(i => !i.adult); for (let i = 0; i < 25; i++) { openDetail(list[i % list.length]); await new Promise(r => setTimeout(r, 30)); closeDetail(); } for (let i = 0; i < 15; i++) { openSearch('movies'); 'amor'.split('').forEach(searchKey); await new Promise(r => setTimeout(r, 170)); closeSearch(); } ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); });
+    for (let i = 0; i < 40; i++) await p.keyboard.press('ArrowDown');
+    await p.evaluate(() => { ui.vodState.movies.cat = CAT_HOME; renderCats('vod'); renderVod(false); });
+    // series: open title pages
+    await p.evaluate(() => switchTab('series', true)); await sleep(300);
+    await p.evaluate(async () => { const list = data.series.items.filter(i => !i.adult); for (let i = 0; i < 12; i++) { openDetail(list[i % list.length]); await new Promise(r => setTimeout(r, 120)); closeDetail(); } });
+    // catalogue revalidation
+    await p.evaluate(() => { ui.lastRefresh = 0; refreshCatalog(); }); await sleep(1500);
+    await p.evaluate(() => switchTab('live', true)); await sleep(300);
+  };
+  for (let r = 1; r <= 4; r++) { await round(); console.log('after round', r, JSON.stringify(await stat())); }
+  console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors)));
+  await browser.close();
+  if (errs.length) process.exit(1);
+})();

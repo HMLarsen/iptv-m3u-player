@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2000);
+  await p.evaluate(() => { stopVideo(); const it = data.live.items.filter(i => !i.adult); it[0].cat = 'Canais | Filmes e Séries Especiais 24 horas'; it[0].cats = null; it[1].name = 'Canal com um nome realmente muito comprido para caber na linha da lista HD'; indexCache = []; ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); });
+  const state = sel => p.evaluate((sel) => { const e = document.querySelector(sel); return e ? JSON.stringify({ mq: e.classList.contains('mq'), text: e.textContent, anim: e.firstElementChild ? getComputedStyle(e.firstElementChild).animationName + ' ' + e.firstElementChild.style.getPropertyValue('--mq') + ' ' + e.firstElementChild.style.animationDuration : '-' }) : 'none'; }, sel);
+  await p.evaluate(() => { const btn = [...document.querySelectorAll('#live-cats .cat')].find(c => /Especiais/.test(c.textContent)); btn.focus(); btn.id = 'longcat'; });
+  await sleep(150); console.log('cat at 150ms :', await state('#longcat .c-name'));
+  await sleep(500); console.log('cat at 650ms :', await state('#longcat .c-name')); await p.screenshot({ path: __dirname + '/out/marquee-19-mq.jpg', type: 'jpeg', quality: 75, clip: { x: 0, y: 80, width: 700, height: 500 } });
+  await p.keyboard.press('ArrowUp'); await sleep(100); console.log('after leaving:', await state('#longcat .c-name'));
+  await p.evaluate(() => { const row = ensureLiveRendered(data.live.items.find(i => /realmente/.test(i.name))); row.id = 'longchan'; row.focus(); }); await sleep(650);
+  console.log('channel row  :', await state('#longchan .name')); console.log('info title   :', await state('#info-name'));
+  await p.evaluate(() => { switchTab('movies', true); }); await sleep(1300);
+  await p.evaluate(() => { const it = data.movies.items.find(i => !i.adult); it.name = 'Um Título de Filme Extremamente Longo Que Não Cabe Em Duas Linhas De Jeito Nenhum Parte 2'; ui.vodState.movies.cat = CAT_ALL; indexCache = []; renderCats('vod'); renderVod(false); const target = data.movies.items.find(i => /Extremamente/.test(i.name)); while (ui.vod.rendered <= ui.vod.list.indexOf(target)) appendVod(); const el = findRow(document.getElementById('vod-grid'), target.key); el.id = 'longposter'; el.focus(); }); await sleep(700);
+  console.log('poster title :', await state('#longposter .title'), await p.evaluate(() => document.querySelector('#longposter .title').classList.contains('mq-one')));
+  await p.keyboard.press('ArrowRight'); await sleep(100); console.log('poster left  :', await state('#longposter .title'), await p.evaluate(() => document.querySelector('#longposter .title').classList.contains('mq-one')));
+  await p.keyboard.press('ArrowLeft'); await p.keyboard.press('Enter'); await sleep(600); console.log('opens detail :', await p.evaluate(() => ui.detail && ui.detail.item.name.slice(0, 20)));
+  console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
+  await b.close();
+  if (errs.length) process.exit(1);
+})();

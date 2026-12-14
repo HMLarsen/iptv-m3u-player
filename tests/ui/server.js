@@ -1,0 +1,75 @@
+// Test server: serves the app files plus a fake Xtream Codes API.
+const http = require('http'), fs = require('fs'), path = require('path'), url = require('url');
+const ROOT = process.argv[2] || path.join(__dirname, '..', '..', 'app');
+const PORT = +process.env.PORT || 8765;
+const b64 = s => Buffer.from(s, 'utf8').toString('base64');
+const liveCats = [{category_id:'9',category_name:'Canais | Adultos +18'},{category_id:'1',category_name:'Abertos'},{category_id:'2',category_name:'Esportes'},{category_id:'3',category_name:'Filmes e Séries'},{category_id:'4',category_name:'Notícias'}];
+const names = ['Globo','SBT','Record','Band','RedeTV','Cultura','ESPN','SporTV','Premiere','Combate','HBO','Telecine','Megapix','TNT','Space','CNN Brasil','GloboNews','BandNews','Jovem Pan','Record News'];
+const live = [];
+for (let i = 0; i < 320; i++) {
+  const base = names[i % names.length];
+  live.push({num:i+1,name: (i<20? base : base+' '+(Math.floor(i/20)+1))+(i%3===0?' HD':''),stream_type:'live',stream_id:1000+i,stream_icon: i%4===0?'':'/img/'+encodeURIComponent(base)+'.svg',epg_channel_id:'c'+i,category_id:String(1+(i%4))});
+}
+[['Telecine Action 4K','3'],['Telecine Action FHD','3'],['Telecine Action FHD H265','3'],['Telecine Action HD','3'],['Telecine Action SD','3'],['Telecine Premium FHD','3'],['Telecine Premium HD\u00b2','3'],['Telecine Premium HD','1'],['AXN [FHD]','3']].forEach(([n,c],i)=>live.push({num:900+i,name:n,stream_type:'live',stream_id:3000+i,stream_icon:'/img/Tele.svg',epg_channel_id:'t'+i,category_id:c}));
+[['Telecine Cult FHD','3'],['Telecine Cult HD','3'],['Globo NSC Blumenau FHD','1'],['Globo NSC Blumenau HD','1'],['Globo NSC Florianópolis HD','1'],['TNT Sports HD','2'],['Cinemax FHD','3']].forEach(([n,c],i)=>live.push({num:950+i,name:n,stream_type:'live',stream_id:3500+i,stream_icon:'/img/X.svg',epg_channel_id:'',category_id:c}));
+[['Telecine Action FHD [LEG]','3'],['Telecine Action HD [LEG]','3'],['Telecine Action SD [LEG]','3'],['Telecine Premium FHD [LEG]','3']].forEach(([n,c],i)=>live.push({num:970+i,name:n,stream_type:'live',stream_id:3700+i,stream_icon:'/img/X.svg',epg_channel_id:'',category_id:c}));
+live.push({num:990,name:'Canal Vermelho',stream_type:'live',stream_id:4000,stream_icon:'',epg_channel_id:'',category_id:'9'});live.push({num:991,name:'Discreto TV',stream_type:'live',stream_id:4001,stream_icon:'',epg_channel_id:'',category_id:'1',is_adult:'1'});
+live.reverse(); // deliberately not in alphabetical order
+const vodCats = [{category_id:'19',category_name:'XXX'},{category_id:'18',category_name:'Lançamentos 2026'},{category_id:'10',category_name:'Ação'},{category_id:'11',category_name:'Comédia'},{category_id:'12',category_name:'Drama'}];
+const movies = [];
+for (let i = 0; i < 150; i++) movies.push({num:i+1,name:['Zona de Risco','Amor em Jogo','O Último Trem','Bravura','Céu Aberto'][i%5]+' '+(i+1)+' ('+(1990+i%35)+')',stream_type:'movie',stream_id:5000+i,stream_icon:'/img/poster'+(i%7)+'.svg',rating:String(5+(i%5)),category_id: i<4 ? '19' : (i<10 ? '18' : String(10+(i%3))),added:String(1700000000+ (i*7919)%100000),container_extension:'mp4'});
+[['O Assobiador','11',111],['O Assobiador [L]','11',111],['Duna (2021) 4K','10',0],['Duna (2021)','10',0],['Duna (2021) [L]','12',0],['Duna (1984)','10',0],['Titulo Diferente A','10',1],['Titulo Diferente B','10',1],['Titulo Diferente C','10',1],['Titulo Diferente D','10',1],['Nome Antigo','10',222],['Nome Novo - 2020','10',222]].forEach(([n,c,t],i)=>movies.push({num:800+i,name:n,stream_type:'movie',stream_id:6000+i,stream_icon:'/img/poster'+(i%7)+'.svg',rating:'7',category_id:c,added:String(1700200000+i),tmdb:t?String(t):'',container_extension:'mkv'}));
+[['Wicked','11','https://image.tmdb.org/t/p/w600_and_h900_bestv2/abcDEF123456789xyz.jpg','2024'],['Wicked [L]','10','https://image.tmdb.org/t/p/w600_and_h900_bestv2/abcDEF123456789xyz.jpg','2024'],['Gladiador II','10','https://image.tmdb.org/t/p/w600_and_h900_bestv2/posterDUB00000001.jpg','2024'],['Gladiador II [L]','10','https://image.tmdb.org/t/p/w600_and_h900_bestv2/posterLEG00000002.jpg','2024'],['Rei Leão','10','https://image.tmdb.org/t/p/w600/leao1994aaaaaaaa.jpg','1994'],['Rei Leão','10','https://image.tmdb.org/t/p/w600/leao2019bbbbbbbb.jpg','2019']].forEach(([n,c,icon,y],i)=>movies.push({num:850+i,name:n,title:n,year:y,stream_type:'movie',stream_id:6500+i,stream_icon:icon,rating:7.1,category_id:c,category_ids:[+c,12],added:String(1700400000+i),container_extension:'mp4'}));
+const serCats = [{category_id:'20',category_name:'Séries Drama'},{category_id:'21',category_name:'Séries Comédia'}];
+const series = [];
+for (let i = 0; i < 24; i++) series.push({num:i+1,name:'Série '+String.fromCharCode(65+i)+' — O Mistério',series_id:7000+i,cover:'/img/poster'+(i%7)+'.svg',plot:'Uma história sobre '+i+' pessoas tentando resolver um mistério numa cidade pequena.',cast:'Fulano, Beltrana',genre:'Drama',releaseDate:'2021-03-0'+(1+i%9),rating:'8',last_modified:String(1700000000+i*1000),category_id:String(20+(i%2))});
+series.push({num:90,name:'Dark',youtube_trailer:'ScKdFRBJhyY',series_id:7500,cover:'/img/poster1.svg',plot:'p',genre:'Drama',releaseDate:'2017-01-01',rating:'9',tmdb:'70523',last_modified:'1700300000',category_id:'20'});series.push({num:91,name:'Dark [L]',series_id:7501,cover:'/img/poster1.svg',plot:'p',genre:'Drama',releaseDate:'2017-01-01',rating:'9',tmdb:'70523',last_modified:'1700300001',category_id:'21'});
+series.push({num:95,name:'Our Last Crusade',year:'2020',series_id:7600,cover:'https://image.tmdb.org/t/p/w600/samePosterAAAAAAAA.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:96,name:'The Gorilla God',year:'2025',series_id:7601,cover:'https://image.tmdb.org/t/p/w600/samePosterAAAAAAAA.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:97,name:'A Couple of Cuckoos',year:'2022',series_id:7602,cover:'https://image.tmdb.org/t/p/w600/cuckooPosterBBBB.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:98,name:'Kakkou no Iinazuke',year:'2022',series_id:7603,cover:'https://image.tmdb.org/t/p/w600/cuckooPosterBBBB.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});
+function svg(label, w, h, hue) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="hsl(${hue},55%,35%)"/><text x="50%" y="52%" font-family="Arial" font-size="${Math.round(w/7)}" fill="#fff" text-anchor="middle">${label}</text></svg>`;
+}
+http.createServer((req, res) => {
+  const u = url.parse(req.url, true);
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  // Never serve the real config.js (it holds the credentialed list URL); tests use ?url= with the mock provider.
+  if (u.pathname === '/js/config.js') { res.setHeader('Content-Type', 'application/javascript'); res.end("window.MUGAR_CONFIG = { playlistUrl: '' };"); return; }
+  if (u.pathname === '/player_api.php') {
+    const q = u.query; let out;
+    if (q.username !== 'teste' || q.password !== 'segredo') out = {user_info:{auth:0}};
+    else switch (q.action) {
+      case undefined: case '': out = {user_info:{auth:1,status:'Active',exp_date:String(Math.floor(Date.now()/1000)+86400*40),max_connections:'2'},server_info:{}}; break;
+      case 'get_live_categories': out = liveCats; break;
+      case 'get_live_streams': out = live; break;
+      case 'get_vod_categories': out = vodCats; break;
+      case 'get_vod_streams': out = movies; break;
+      case 'get_series_categories': out = serCats; break;
+      case 'get_series': out = series; break;
+      case 'get_vod_info': out = {info:{plot:'Um agente aposentado é chamado para uma última missão que muda tudo o que ele sabia sobre o passado.',genre:'Ação, Suspense',cast:'Ana Silva, João Souza, Carla Dias, Pedro Lima, Marta Rocha, Luís Prado',director:'M. Diretor',youtube_trailer:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',releasedate:'2019-05-02',duration:'01:52:10',rating:'7.4',country:'Brasil',age:'14',bitrate:4210,video:{width:1920,height:1080,codec_name:'h264'},audio:{codec_name:'aac',channels:6},backdrop_path:['/img/backdrop.svg']},movie_data:{stream_id:+q.vod_id}}; break;
+      case 'get_series_info': {
+        const eps = {};
+        for (let s = 1; s <= 3; s++) { eps[s] = []; for (let e = 1; e <= 8; e++) eps[s].push({id:String(900000+ (+q.series_id)*100 + s*10+e),episode_num:e,title:'Capítulo '+e,container_extension:'mp4',info:{duration:'00:4'+e+':00'}}); }
+        out = {info:{name:'x',plot:'Sinopse completa da série, vinda da API.',cast:'Fulano, Beltrana',genre:'Drama',releaseDate:'2021-03-01',rating:'8.1',backdrop_path:['/img/backdrop.svg']},episodes:eps}; break; }
+      case 'get_short_epg': {
+        const now = Math.floor(Date.now()/1000), start = now - 1500, id = +q.stream_id;
+        if (id % 5 === 0) { out = {epg_listings:[]}; break; }
+        const t = ['Jornal da Manhã','Sessão de Cinema: Ação Total','Futebol ao Vivo','Novela das Oito','Programa de Auditório','Documentário Selvagem'];
+        out = {epg_listings: t.map((title,i)=>({title:b64(title+' ['+id+']'),description:b64('Descrição do programa '+title+', com convidados especiais e muita informação para você.'),start_timestamp:String(start+i*3600),stop_timestamp:String(start+(i+1)*3600)}))}; break; }
+      default: out = [];
+    }
+    res.setHeader('Content-Type','application/json'); res.end(JSON.stringify(out)); return;
+  }
+  if (u.pathname.startsWith('/img/')) {
+    const n = decodeURIComponent(u.pathname.slice(5)).replace('.svg','');
+    const isPoster = n.startsWith('poster'), isBack = n === 'backdrop';
+    res.setHeader('Content-Type','image/svg+xml');
+    res.end(isBack ? svg('', 1280, 720, 280) : isPoster ? svg(n, 300, 450, (parseInt(n.slice(6))||0)*50) : svg(n.slice(0,6), 300, 200, n.length*37)); return;
+  }
+  if (u.pathname.startsWith('/live/') || u.pathname.startsWith('/movie/') || u.pathname.startsWith('/series/')) { res.statusCode = 404; res.end('no video in test'); return; }
+  let file = path.join(ROOT, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.statusCode = 404; res.end('nf'); return; }
+    const ext = path.extname(file);
+    res.setHeader('Content-Type', {'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'}[ext] || 'application/octet-stream');
+    res.end(buf);
+  });
+}).listen(PORT, () => console.log('mock provider at http://localhost:' + PORT));

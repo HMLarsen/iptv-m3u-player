@@ -1,0 +1,37 @@
+# UI tests
+
+Each script opens the app in headless Chromium against a **mock provider**
+(`server.js`, a fake Xtream Codes API) and a **fake AVPlay** (`avmock.js`),
+and drives it the way the remote control would.
+
+They never touch your list: the test server answers an empty `config.js` and
+the scripts point at the mock provider (`teste` / `segredo`).
+
+```bash
+npm install                      # once (installs Playwright)
+npx playwright install chromium  # once
+npm run test:ui                  # everything
+node tests/ui/run.js search reminders   # only some scripts
+VERBOSE=1 npm run test:ui        # print what each script observed
+```
+
+A script fails when the page throws, when the fake AVPlay is called in the
+wrong state, or when the app records an internal error. Screenshots go to
+`tests/ui/out/` (git-ignored).
+
+| Script | Covers |
+|---|---|
+| `windowed-lists` | virtual lists in the grid and the channel list (down, up, jump) |
+| `fullscreen` | previous channel, channel strip, auto-retry time limit |
+| `failures-and-fullscreen` | subtitled variants, open timeout, failure state in fullscreen |
+| `reconnect` | dropped channel coming back, stall detection, cancellation |
+| `single-connection` | fast channel changes open one connection; catalogue revalidation |
+| `search` | unified search (channels, movies, series) and search by programme |
+| `reminders` | creating, firing, accepting and dismissing reminders |
+| `titles-and-filters` | grid filters, title page, similar titles, watched episodes, skip intro |
+| `settings` | measured resolution, error history, access code change, screen saver |
+| `marquee` | sliding text for single-line labels |
+| `soak` | repeated heavy use while watching memory and DOM size |
+
+What these tests **cannot** prove: the behaviour of the real TV player, of a
+real provider, or performance on the device.

@@ -1,0 +1,33 @@
+// Strict fake AVPlay: records an error whenever a method is called in the wrong state.
+(() => {
+  const log = [], errors = [];
+  let state = 'NONE', listener = {}, timer = null, pos = 0, dur = 0, url = '';
+  const need = (name, ok) => { if (!ok.includes(state)) { const m = name + ' em estado ' + state; errors.push(m); const e = new Error(m); e.name = 'InvalidStateError'; throw e; } };
+  const rec = (name, args) => log.push({ name, args: args === undefined ? [] : args, state });
+  const tick = () => { clearInterval(timer); timer = setInterval(() => { if (state === 'PLAYING') { pos += 500; listener.oncurrentplaytime && listener.oncurrentplaytime(pos); if (dur && pos >= dur) { clearInterval(timer); listener.onstreamcompleted && listener.onstreamcompleted(); } } }, 500); };
+  window.__av = { log, errors, get state() { return state; }, get url() { return url; }, failNext: 0, setPos(p) { pos = p; }, drop(t) { listener.onerror && listener.onerror(t || 'PLAYER_ERROR_CONNECTION_FAILED'); }, stall() { listener.onbufferingstart && listener.onbufferingstart(); }, opens() { return log.filter(l => l.name === 'open').length; }, live() { return log.filter(l => l.name === 'open').length - log.filter(l => l.name === 'close' && l.state !== 'NONE').length; } };
+  window.__launch = [];
+  window.tizen = { ApplicationControl: function (op, uri, mime, cat, data) { this.operation = op; this.uri = uri || null; this.data = data || []; }, ApplicationControlData: function (key, value) { this.key = key; this.value = value; }, application: { launchAppControl: function (c, id, ok) { window.__launch.push({ op: c.operation, uri: c.uri, data: c.data.map(function (d) { return d.key + '=' + d.value.join(','); }), id: id }); ok && ok(); }, getCurrentApplication: function () { return { exit: function () {} }; } } };
+  window.webapis = { productinfo: { isUdPanelSupported: () => true }, avinfo: { isHdrTvSupport: () => true }, avplay: {
+    getState: () => state,
+    open(u) { need('open', ['NONE', 'IDLE']); rec('open', [u]); url = u; state = 'IDLE'; pos = 0; dur = /\/(movie|series)\//.test(u) ? 6000000 : 0; },
+    close() { rec('close'); clearInterval(timer); state = 'NONE'; },
+    stop() { need('stop', ['IDLE', 'READY', 'PLAYING', 'PAUSED']); rec('stop'); clearInterval(timer); state = 'IDLE'; },
+    setListener(l) { rec('setListener'); listener = l || {}; },
+    getCurrentStreamInfo() { need('getCurrentStreamInfo', ['READY', 'PLAYING', 'PAUSED']); return [{ index: 0, type: 'VIDEO', extra_info: '{"fourCC":"HEVC","Width":"3840","Height":"2160","Bit_rate":"14500000"}' }, { index: 1, type: 'AUDIO', extra_info: '{"language":"por","channels":"6","sample_rate":"48000","bit_rate":"384000","fourCC":"AC3"}' }]; },
+    setStreamingProperty(k, v) { need('setStreamingProperty', ['IDLE']); rec('setStreamingProperty', [k, v]); },
+    setDisplayRect(x, y, w, h) { need('setDisplayRect', ['IDLE', 'READY', 'PLAYING', 'PAUSED']); rec('setDisplayRect', [x, y, w, h]); },
+    setDisplayMethod(m) { need('setDisplayMethod', ['IDLE', 'READY', 'PLAYING', 'PAUSED']); rec('setDisplayMethod', [m]); },
+    prepareAsync(ok, fail) { need('prepareAsync', ['IDLE']); rec('prepareAsync'); const mine = url;
+      setTimeout(() => { if (url !== mine || state !== 'IDLE') return; if (window.__av.failNext > 0) { window.__av.failNext--; listener.onerror ? listener.onerror('PLAYER_ERROR_CONNECTION_FAILED') : fail && fail({ name: 'x' }); return; } state = 'READY'; ok && ok(); }, 60); },
+    play() { need('play', ['READY', 'PLAYING', 'PAUSED']); rec('play'); state = 'PLAYING'; tick(); },
+    pause() { need('pause', ['PLAYING']); rec('pause'); state = 'PAUSED'; },
+    getDuration() { need('getDuration', ['READY', 'PLAYING', 'PAUSED']); return dur; },
+    seekTo(ms, ok) { need('seekTo', ['IDLE', 'READY', 'PLAYING', 'PAUSED']); rec('seekTo', [ms]); pos = ms; setTimeout(() => ok && ok(), 10); },
+    getTotalTrackInfo() { need('getTotalTrackInfo', ['READY', 'PLAYING', 'PAUSED']); return [{ index: 0, type: 'VIDEO', extra_info: '{}' }, { index: 1, type: 'AUDIO', extra_info: '{"language":"por"}' }, { index: 2, type: 'AUDIO', extra_info: '{"language":"eng"}' }, { index: 3, type: 'TEXT', extra_info: '{"track_lang":"por"}' }]; },
+    setSelectTrack(t, i) { need('setSelectTrack', ['PLAYING', 'PAUSED']); rec('setSelectTrack', [t, i]); },
+    setSilentSubtitle(v) { rec('setSilentSubtitle', [v]); }
+  } };
+})();
+// An internal error swallowed by the app (ui.lastError) is rethrown as a page error so the scripts can see it.
+setInterval(function () { if (window.ui && ui.lastError && !window.__lastErrorSeen) { window.__lastErrorSeen = true; throw new Error('LASTERROR ' + ui.lastError); } }, 250);

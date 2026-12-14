@@ -1,0 +1,32 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2000);
+  const key = async (k, n = 1, d = 90) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
+  const cur = () => p.evaluate(() => (player.item ? player.item.name : '-') + ' [' + __av.state + '] prev=' + ((liveByKey(ui.prevLive) || {}).name || '-'));
+  await p.evaluate(() => { stopVideo(); ui.prevLive = ''; player.lastLiveKey = ''; ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); });
+  await key('Enter'); await sleep(400); await key('Enter'); await sleep(500); console.log('A        :', await cur());
+  await key('ArrowLeft'); await sleep(300); console.log('◀ no prev:', await cur(), '| toast:', await p.evaluate(() => document.getElementById('toast').textContent));
+  await key('ArrowDown', 4, 80); await sleep(900); console.log('zap x4   :', await cur());
+  await key('ArrowLeft'); await sleep(600); console.log('◀        :', await cur());
+  await key('ArrowLeft'); await sleep(600); console.log('◀ again  :', await cur());
+  await key('ArrowRight'); await sleep(400);
+  console.log('▶ panel  :', await p.evaluate(() => document.getElementById('panel-title').textContent + ' | items ' + document.querySelectorAll('#panel-body .chan-pick').length + ' | focus ' + document.activeElement.textContent.slice(0, 30) + ' | active=' + document.activeElement.classList.contains('active')));
+  await p.screenshot({ path: __dirname + '/out/fullscreen-22-chanpanel.jpg', type: 'jpeg', quality: 70 });
+  await key('ArrowDown', 2); const want = await p.evaluate(() => document.activeElement.querySelector('.n').textContent); await key('Enter'); await sleep(700);
+  console.log('pick     :', want, '->', await cur(), '| panel closed', await p.evaluate(() => document.getElementById('player-panel').classList.contains('hidden')));
+  await key('ArrowRight'); await sleep(300); await key('Escape'); await sleep(200); console.log('panel esc:', await p.evaluate(() => 'full=' + player.full + ' panelHidden=' + document.getElementById('player-panel').classList.contains('hidden')));
+  // give up after the limit
+  await p.evaluate(() => { RETRY_DELAY = 300; RETRY_SLOW = 300; RETRY_GIVE_UP = 1500; __av.failNext = 9999; __av.drop(); }); await sleep(800);
+  console.log('dropped  :', await p.evaluate(() => document.getElementById('full-status-text').textContent + ' / ' + document.getElementById('full-status-hint').textContent));
+  await sleep(3500); const o1 = await p.evaluate(() => __av.opens()); await sleep(1500);
+  console.log('gave up  :', await p.evaluate(() => document.getElementById('full-status-text').textContent + ' / ' + document.getElementById('full-status-hint').textContent), '| still opening?', (await p.evaluate(() => __av.opens())) - o1);
+  await p.evaluate(() => { __av.failNext = 0; }); await key('Enter'); await sleep(700); console.log('OK retry :', await cur());
+  console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors) + (ui.lastError || '')));
+  await b.close();
+  if (errs.length) process.exit(1);
+})();
