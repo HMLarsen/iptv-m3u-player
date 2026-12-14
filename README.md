@@ -47,11 +47,27 @@ arrows, OK and Back; there are no colour-button functions.
   Each field appears only when the provider sends it.
 - **Watched episodes** are ticked; the main button opens the episode in
   progress or the next unseen one. Long-press OK toggles the mark.
-- Auto-play of the next episode, **skip intro** (a floating button during the first 1 min 30 s; OK jumps to that point), trailer in
+- Auto-play of the next episode, **skip intro** (a floating button during the first 1 min 30 s; OK jumps to that point; can be turned off in settings), trailer in
   the TV's YouTube app when the provider supplies one.
+- **Up next:** over the last 25 seconds a card counts down to the next
+  episode (OK starts it at once, Back sends the card away). At the end of
+  a film the card offers a similar title and never starts it by itself.
+- **Watched films** get a tick on the cover (set at 90 % or by hand on the
+  title page) and can be hidden with a grid filter.
+- **New since your last visit:** titles the provider added after you last
+  opened Films or Series carry a "Novo" tag, with a count on the home
+  screen and a dot on the tab.
+- **Recent channels:** the last 12 channels watched for at least 20
+  seconds, as a category under Favourites.
+- **Backup:** favourites, progress, watched marks, recent channels,
+  reminders and settings are copied to the TV's storage by themselves and
+  come back on a fresh install; settings can also save the copy to a USB
+  stick and restore it on another TV. See [Backup](#backup).
 - Seek bar with accelerating steps: OK applies, Back cancels.
 
 **Everywhere**
+- Moving the focus, changing tab and opening a layer are instant: there
+  are no transitions on navigation.
 - Lists never cut an item: the channel list and the poster grid show whole
   rows and scroll row by row. Down on the last channel returns to the first.
 - Switching tabs returns to the channel or title that was selected.
@@ -84,6 +100,27 @@ arrows, OK and Back; there are no colour-button functions.
 | Favourites, resume points, watched episodes, reminders, settings, last channel, chosen quality/version, error history | localStorage | permanent (size-capped) | User actions and normal use. |
 
 The cache holds no username or password; lists are told apart by a hash.
+
+## Backup
+
+What the user builds up in the app lives in localStorage, which goes away
+when the app is uninstalled. To survive that, the app keeps a copy in
+`documents/mugar-iptv-backup.json` (the TV's own storage):
+
+- written at most once every 10 minutes after something changed, and when
+  the app goes to the background; never while nothing changed;
+- read by itself on a start with no saved data (a fresh install), after
+  which the app starts again with everything in place;
+- **Settings → Salvar cópia no pendrive** writes the same file to the
+  first USB stick; **Restaurar cópia** reads it from the stick (or, with
+  no stick, from the TV's copy) after a second OK to confirm.
+
+The file holds favourites, resume points, watched episodes and films,
+recent channels, reminders, settings and the chosen quality per channel.
+It never holds the list address (which carries the provider login) or the
+access code. A restore accepts only the known keys with the expected
+shape, so a damaged or foreign file changes nothing. Needs the
+`filesystem.read` and `filesystem.write` privileges in `config.xml`.
 Stream URLs are built at play time and never stored.
 
 Revalidation is cheap when nothing changed: the provider's raw answer is
@@ -114,6 +151,8 @@ slow, so the rule is that the interface must always be able to react:
   everything that comes from the provider goes through `escapeHtml`.
   `tests/ui/hostile.js` feeds markup through every provider field and
   checks that none of it is rendered or run.
+- The backup file never contains the list address, the provider login or
+  the access code, and a restore ignores anything it does not know.
 - No inline script or inline event handlers; the content security policy
   in `config.xml` allows scripts from the package only.
 - `npm run lint` runs ESLint with security rules and must report nothing;

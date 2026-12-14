@@ -7,7 +7,26 @@
   const tick = () => { clearInterval(timer); timer = setInterval(() => { if (state === 'PLAYING') { pos += 500; listener.oncurrentplaytime && listener.oncurrentplaytime(pos); if (dur && pos >= dur) { clearInterval(timer); listener.onstreamcompleted && listener.onstreamcompleted(); } } }, 500); };
   window.__av = { log, errors, get state() { return state; }, get url() { return url; }, failNext: 0, setPos(p) { pos = p; }, drop(t) { listener.onerror && listener.onerror(t || 'PLAYER_ERROR_CONNECTION_FAILED'); }, stall() { listener.onbufferingstart && listener.onbufferingstart(); }, opens() { return log.filter(l => l.name === 'open').length; }, live() { return log.filter(l => l.name === 'open').length - log.filter(l => l.name === 'close' && l.state !== 'NONE').length; } };
   window.__launch = [];
-  window.tizen = { ApplicationControl: function (op, uri, mime, cat, data) { this.operation = op; this.uri = uri || null; this.data = data || []; }, ApplicationControlData: function (key, value) { this.key = key; this.value = value; }, application: { launchAppControl: function (c, id, ok) { window.__launch.push({ op: c.operation, uri: c.uri, data: c.data.map(function (d) { return d.key + '=' + d.value.join(','); }), id: id }); ok && ok(); }, getCurrentApplication: function () { return { exit: function () {} }; } } };
+  // In-memory stand-in for tizen.filesystem (kept in localStorage so it survives a reload). A USB stick is "plugged" with __fs.usb(true).
+  const fsGet = () => { try { return JSON.parse(localStorage.getItem('__fs') || '{}'); } catch (e) { return {}; } };
+  const fsSet = d => localStorage.setItem('__fs', JSON.stringify(d));
+  const usbOn = () => localStorage.getItem('__usb') === '1';
+  const fsCheck = path => { if (path.indexOf('removable_') === 0 && !usbOn()) { const e = new Error('no such storage'); e.name = 'NotFoundError'; throw e; } };
+  window.__fs = { files: fsGet, put(path, text) { const d = fsGet(); d[path] = text; fsSet(d); }, usb(on) { localStorage.setItem('__usb', on ? '1' : '0'); }, writes: 0 };
+  const filesystem = {
+    pathExists(path) { fsCheck(path); return Object.prototype.hasOwnProperty.call(fsGet(), path); },
+    openFile(path, mode) {
+      fsCheck(path);
+      if (mode === 'r' && !filesystem.pathExists(path)) { const e = new Error('not found'); e.name = 'NotFoundError'; throw e; }
+      return {
+        writeStringNonBlocking(text, ok) { window.__fs.put(path, text); window.__fs.writes++; setTimeout(() => ok && ok(text.length), 5); },
+        readStringNonBlocking(ok) { const text = fsGet()[path]; setTimeout(() => ok(text), 5); },
+        close() {}
+      };
+    },
+    listStorages(ok) { setTimeout(() => ok([{ label: 'internal0', type: 'INTERNAL', state: 'MOUNTED' }].concat(usbOn() ? [{ label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }] : [])), 5); }
+  };
+  window.tizen = { filesystem, ApplicationControl: function (op, uri, mime, cat, data) { this.operation = op; this.uri = uri || null; this.data = data || []; }, ApplicationControlData: function (key, value) { this.key = key; this.value = value; }, application: { launchAppControl: function (c, id, ok) { window.__launch.push({ op: c.operation, uri: c.uri, data: c.data.map(function (d) { return d.key + '=' + d.value.join(','); }), id: id }); ok && ok(); }, getCurrentApplication: function () { return { exit: function () {} }; } } };
   window.webapis = { productinfo: { isUdPanelSupported: () => true }, avinfo: { isHdrTvSupport: () => true }, avplay: {
     getState: () => state,
     open(u) { need('open', ['NONE', 'IDLE']); rec('open', [u]); url = u; state = 'IDLE'; pos = 0; dur = /\/(movie|series)\//.test(u) ? 6000000 : 0; },
