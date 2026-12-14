@@ -15,7 +15,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-var VERSION = '2.1.0';
+var VERSION = '2.2.0';
 var ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 var REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
 var RETRY_SLOW = 30000;   // retry interval after 3 failed rounds
@@ -241,12 +241,11 @@ function refreshFavMarks(item) {
 
       var at = ui.live.list.indexOf(item);
       var hadFocus = zoneOf(document.activeElement) && zoneName(zoneOf(document.activeElement)) === 'live-chans';
-      var top = $('live-chans').scrollTop;
+      var top = $('live-chans').__win ? $('live-chans').__win.top : 0;
       renderLiveList(true);
       var near = at === -1 ? null : (ui.live.list[at] || ui.live.list[at - 1] || null);
-      var row = near && ensureLiveRendered(near);
-      $('live-chans').scrollTop = top;
-      if (row && hadFocus) { row.focus(); row.scrollIntoView({ block: 'nearest' }); }
+      var row = near && ensureLiveRendered(near, top);
+      if (row && hadFocus) row.focus();
       else if (!row && hadFocus) focusZone('live-cats');
     }
   } else {
@@ -782,7 +781,6 @@ function afterLoad(message) {
     var lastRow = ensureLiveRendered(lastItem);
     if (lastRow) {
       lastRow.focus();
-      lastRow.scrollIntoView({ block: 'center' });
 
       setTimeout(function () {
         if (ui.tab === 'live' && !player.item && ui.focusedLive === lastItem && $('setup').classList.contains('hidden')) {
@@ -1369,10 +1367,16 @@ function searchItems(pool, q) {
 
 /* ---------- live TV: channel list ---------- */
 
+// imgur answers a deleted logo with a 161x81 "removed" picture instead of an error
+function logoGone(img) { return img.naturalWidth === 161 && img.naturalHeight === 81; }
+function logoImg(url, attr) {
+  return '<img decoding="async" ' + attr + '="' + escapeHtml(url) + '" alt="" onerror="this.remove()"' +
+    (/imgur\.com/i.test(url) ? ' onload="if(logoGone(this))this.remove()"' : '') + '>';
+}
 function chanHtml(item) {
   return '<button class="chan' + (player.item === item ? ' playing' : '') + '" data-focusable data-key="' + escapeHtml(item.key) + '">' +
     '<span class="logo">' + escapeHtml(initialOf(item.name)) +
-    (item.logo ? '<img decoding="async" src="' + escapeHtml(item.logo) + '" alt="" onerror="this.remove()">' : '') + '</span>' +
+    (item.logo ? logoImg(item.logo, 'src') : '') + '</span>' +
     '<span class="name">' + escapeHtml(item.name) + '</span>' +
     (player.item === item ? '<span class="live-dot"></span>' : '') +
     (item.variants ? '<span class="q">' + escapeHtml(variantLabel(item)) + '</span>' : '') +
@@ -1384,7 +1388,8 @@ function renderLiveList(keepFocus) {
   var hadFocus = keepFocus && document.activeElement && document.activeElement.parentNode === box;
   var focusedKey = hadFocus ? document.activeElement.getAttribute('data-key') : null;
   ui.live.list = filterItems(data.live.items, ui.live.cat, ui.live.query, 'live');
-  winSetup(box, ui.live.list, chanHtml, 86);
+  var oldTop = box.__win ? box.__win.top : 0;
+  winSetup(box, ui.live.list, chanHtml, { rowH: 86 });
   ui.live.rendered = box.__win.end;
   var n = ui.live.list.length;
   // category on the left, how many on the right
@@ -1395,43 +1400,73 @@ function renderLiveList(keepFocus) {
   $('live-empty').textContent = ui.live.cat === CAT_FAV && !ui.live.query
     ? 'Nenhum favorito ainda. Segure OK em um canal para favoritar.' : 'Nenhum canal aqui.';
   if (hadFocus) {
-    var again = focusedKey && ensureLiveRendered(liveByKey(focusedKey));
+    var again = focusedKey && ensureLiveRendered(liveByKey(focusedKey), oldTop);
     if (!again) again = box.querySelector('.chan');
     if (again) again.focus(); else focusZone('live-cats');
   }
 }
 
 /*
- * Windowed ("virtual") list. Only the rows around the visible area stay in the
- * DOM. Sizes come from how many rows fit on screen (w.vis): rows are added and
- * removed half a screen at a time and at most three screens are kept. Rows
- * removed above are replaced by a ::before spacer of the same height (--win-h).
- * Padding on the scroll box must not be used for that: a flex item never
- * shrinks below its own padding, so the box would outgrow the screen.
+ * Windowed ("virtual") list with fixed rows. The box always shows a whole number
+ * of rows: its height is split into `rows` equal rows (--row-h) and it only
+ * ever scrolls by whole rows (w.top), so no item is cut in half. Only about
+ * three screens of items stay in the DOM; the rows removed above are replaced
+ * by a ::before spacer (--win-h). Padding on the scroll box must not be used
+ * for that: a flex item never shrinks below its own padding, so the box would
+ * outgrow the screen.
+ *   want.rows  fixed number of rows (poster grid; the columns follow from it)
+ *   want.rowH  approximate row height (lists; the number of rows follows)
  */
-function winSetup(box, list, html, rowH) {
+var INTRO_END = 90 * 1000;   // "Skip intro" is offered before this point of an episode and jumps to it
+var WIN_BOTTOM = 14;     // space kept between the last row and the bottom of the screen
+var POSTER_EXTRA = 58;   // height a poster needs besides its cover: margins and the title line
+function winSetup(box, list, html, want) {
   var cols = +box.getAttribute('data-cols') || 1;
-  var w = box.__win = { list: list, html: html, cols: cols, rowH: rowH, gap: 0, vis: 0, chunk: cols * 2, max: cols * 12, start: 0, end: 0, pad: 0 };
+  var room = Math.floor((box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / uiScale()) - WIN_BOTTOM;
+  if (!(room > 100)) room = 900;
+  var rows = want.rows || Math.max(1, Math.round(room / want.rowH));
+  var pitch = Math.floor(room / rows);
+  if (want.rows && box.clientWidth > 300) {
+    // as many columns as keep the covers close to 2:3
+    var gap = 18, coverW = (pitch - POSTER_EXTRA) * 2 / 3;
+    cols = Math.max(3, Math.round((box.clientWidth - 16 + gap) / (coverW + gap)));
+    box.setAttribute('data-cols', cols);
+    box.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+  }
+  box.style.setProperty('--row-h', pitch + 'px');
+  box.style.height = list.length ? (pitch * rows) + 'px' : '0px';
+  var half = Math.ceil((rows + 1) / 2) * cols;
+  var w = box.__win = { list: list, html: html, cols: cols, rows: rows, pitch: pitch, chunk: half, max: half * 6, start: 0, end: 0, top: 0 };
   box.innerHTML = '';
   box.__last = null;
   winPad(box);
   box.scrollTop = 0;
-  winAppend(box);
-  var kids = box.children;
-  if (kids.length > cols) { var h = kids[cols].offsetTop - kids[0].offsetTop; if (h > 0) w.rowH = h; }
-  if (kids.length) w.gap = parseFloat(getComputedStyle(box).rowGap) || 0;
-  // height the box can take: from its top to the bottom of its column (its own height still depends on the content)
-  var room = (box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / uiScale();
-  w.vis = Math.max(2, Math.ceil((room > 0 ? room : 920) / w.rowH) + 1);
-  w.chunk = Math.ceil(w.vis / 2) * cols;
-  w.max = w.chunk * 6;
+  if (!box.__snap) { box.__snap = true; box.addEventListener('scroll', function () { winSnap(box); }); }
   while (w.end - w.start < w.chunk * 4 && winAppend(box)) {}
-  loadCovers(box, 0, w.vis * cols);
+  loadCovers(box, 0, (rows + 1) * cols);
 }
 function winPad(box) {
   var w = box.__win;
-  if (w && w.pad > 0) { box.style.setProperty('--win-h', Math.max(0, Math.round(w.pad - w.gap)) + 'px'); box.classList.add('win-on'); }
+  if (w && w.start > 0) { box.style.setProperty('--win-h', (w.start / w.cols * w.pitch) + 'px'); box.classList.add('win-on'); }
   else box.classList.remove('win-on');
+}
+// Keeps the box on a whole row, whatever else tried to scroll it.
+function winSnap(box) {
+  var w = box.__win;
+  if (!w) return;
+  var y = w.top * w.pitch;
+  if (box.scrollTop !== y) box.scrollTop = y;
+}
+// Scrolls by whole rows so the item at `index` is visible; a far jump centres it.
+function winScroll(box, index) {
+  var w = box.__win;
+  var row = Math.floor(index / w.cols), top = w.top;
+  if (row < top - 1 || row > top + w.rows) top = row - Math.floor((w.rows - 1) / 2);
+  else if (row < top) top = row;
+  else if (row > top + w.rows - 1) top = row - w.rows + 1;
+  var last = Math.max(0, Math.ceil(w.list.length / w.cols) - w.rows);
+  w.top = Math.max(0, Math.min(last, top));
+  box.scrollTop = w.top * w.pitch;
 }
 function winAppend(box) {
   var w = box.__win;
@@ -1440,12 +1475,8 @@ function winAppend(box) {
   box.insertAdjacentHTML('beforeend', slice.map(w.html).join(''));
   w.end += slice.length;
   if (w.end - w.start > w.max) {
-    var n = w.chunk, keep = box.children[n], first = box.children[0];
-    if (keep && first) {
-      var h = keep.offsetTop - first.offsetTop;
-      for (var i = 0; i < n; i++) box.removeChild(box.firstChild);
-      w.start += n; w.pad += h; winPad(box);
-    }
+    for (var i = 0; i < w.chunk; i++) box.removeChild(box.firstChild);
+    w.start += w.chunk; winPad(box);
   }
   return true;
 }
@@ -1453,14 +1484,12 @@ function winPrepend(box) {
   var w = box.__win;
   if (!w || !w.start) return false;
   var n = Math.min(w.chunk, w.start);
-  var anchor = box.firstElementChild, top0 = anchor ? anchor.offsetTop : 0;
   box.insertAdjacentHTML('afterbegin', w.list.slice(w.start - n, w.start).map(w.html).join(''));
-  var h = anchor ? anchor.offsetTop - top0 : 0;
   w.start -= n;
-  w.pad = w.start ? Math.max(0, w.pad - h) : 0;
   winPad(box);
   if (w.end - w.start > w.max) {
     var drop = Math.min(w.chunk, w.end - w.start - w.chunk);
+    drop -= drop % w.cols;
     for (var i = 0; i < drop; i++) box.removeChild(box.lastChild);
     w.end -= drop;
   }
@@ -1475,15 +1504,25 @@ function winEnsure(box, index) {
   if (index >= w.end && index < w.end + w.chunk * 2) { while (w.end <= index && winAppend(box)) {} return; }
   if (index < w.start && index >= w.start - w.chunk) { winPrepend(box); return; }
 
-  var edge = w.vis * w.cols;
+  var edge = (w.rows + 1) * w.cols;
   var start = Math.max(0, Math.floor((index - edge) / w.chunk) * w.chunk);
   box.innerHTML = '';
   box.__last = null;
   w.start = w.end = start;
-  w.pad = (start / w.cols) * w.rowH;
   winPad(box);
   var until = Math.min(w.list.length, index + edge + 1);
   while (w.end < until && winAppend(box)) {}
+}
+// Brings an item into the DOM and into view. `top` keeps the previous scroll row when the item is still visible from it.
+function winShow(box, index, top) {
+  var w = box.__win;
+  if (!w || index < 0) return;
+  winEnsure(box, index);
+  if (top != null) w.top = top;
+  winScroll(box, index);
+  var pos = index - w.start, edge = (w.rows + 1) * w.cols;
+  if (w.end < w.list.length && pos >= (w.end - w.start) - edge) winAppend(box);
+  loadCovers(box, index - w.start - edge, index - w.start + edge + w.cols);
 }
 
 function winOnFocus(box, el) {
@@ -1491,10 +1530,19 @@ function winOnFocus(box, el) {
   if (!w) return;
   var pos = Array.prototype.indexOf.call(box.children, el);
   if (pos === -1) return;
-  var edge = w.vis * w.cols;
-  if (w.end < w.list.length && pos >= (w.end - w.start) - edge) winAppend(box);
+  var edge = (w.rows + 1) * w.cols;
+  if (w.end < w.list.length && pos >= (w.end - w.start) - edge) { winAppend(box); pos = Array.prototype.indexOf.call(box.children, el); }
   else if (w.start > 0 && pos < edge) { winPrepend(box); pos = Array.prototype.indexOf.call(box.children, el); }
   loadCovers(box, pos - edge, pos + edge + w.cols);
+  winScroll(box, w.start + pos);
+}
+// Down on the last item of a list goes back to its first one.
+function winWrap(box) {
+  var w = box.__win;
+  if (!w || w.list.length <= w.rows * w.cols) return false;
+  winEnsure(box, 0);
+  w.top = 0;
+  return focusEl(box.firstElementChild);
 }
 
 /*
@@ -1523,10 +1571,10 @@ function appendLive() {
 }
 function findRow(box, key) { return box.querySelector('[data-key="' + cssEscape(key) + '"]'); }
 function liveByKey(key) { return getIndex(data.live.items).byKey[key] || null; }
-function ensureLiveRendered(item) {
+function ensureLiveRendered(item, top) {
   var index = ui.live.list.indexOf(item);
   if (index === -1) return null;
-  winEnsure($('live-chans'), index);
+  winShow($('live-chans'), index, top);
   ui.live.rendered = $('live-chans').__win.end;
   return findRow($('live-chans'), item.key);
 }
@@ -1781,7 +1829,7 @@ function gotoChannel(item, full) {
   if (!row) { ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); row = ensureLiveRendered(item); }
   var catBtn = $('live-cats').querySelector('.cat.active');
   if (catBtn) catBtn.scrollIntoView({ block: 'nearest' });
-  if (row && !player.full) { row.focus(); row.scrollIntoView({ block: 'center' }); }
+  if (row && !player.full) row.focus();
   else if (row) { $('live-chans').__last = row; ui.focusedLive = item; }
   saveLast();
   if (player.item !== item) playItem(item, { full: !!full, list: ui.live.list });
@@ -1819,7 +1867,10 @@ function showPreviewCover(item) {
     logo.removeAttribute('src');
     initial.style.display = url ? 'none' : '';
     if (url) {
-      logo.onload = function () { if (logo.getAttribute('data-for') === url) logo.style.display = ''; };
+      logo.onload = function () {
+        if (logo.getAttribute('data-for') !== url) return;
+        if (logoGone(logo)) initial.style.display = ''; else logo.style.display = '';
+      };
       logo.onerror = function () { if (logo.getAttribute('data-for') === url) { logo.style.display = 'none'; initial.style.display = ''; } };
       logo.src = url;
     }
@@ -1867,7 +1918,8 @@ function renderVodGrid(keepFocus) {
   var hadFocus = keepFocus && document.activeElement && document.activeElement.parentNode === box;
   var focusedKey = hadFocus ? document.activeElement.getAttribute('data-key') : null;
   ui.vod.list = applyVodFilter(filterItems(data[kind].items, st.cat, st.query, kind), kind);
-  winSetup(box, ui.vod.list, posterHtml, 420);
+  var oldTop = box.__win ? box.__win.top : 0;
+  winSetup(box, ui.vod.list, posterHtml, { rows: 3 });
   ui.vod.rendered = box.__win.end;
   var n = ui.vod.list.length;
   var noun = kind === 'movies' ? (n === 1 ? ' filme' : ' filmes') : (n === 1 ? ' série' : ' séries');
@@ -1878,7 +1930,7 @@ function renderVodGrid(keepFocus) {
     ? (kind === 'movies' ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.')
     : (filterActive(vodFilter(kind)) ? 'Nenhum título com esses filtros. Use ✕ Limpar acima.' : (st.cat === CAT_FAV && !st.query ? 'Nenhum favorito ainda. Segure OK em uma capa para favoritar.' : 'Nada por aqui.'));
   if (hadFocus) {
-    var again = (focusedKey && ensureVodRendered(vodByKey(focusedKey))) || box.querySelector('.poster');
+    var again = (focusedKey && ensureVodRendered(vodByKey(focusedKey), oldTop)) || box.querySelector('.poster');
     if (again) again.focus(); else focusZone('vod-cats');
   }
 }
@@ -2113,10 +2165,10 @@ function appendVod() {
   winAppend($('vod-grid'));
   ui.vod.rendered = $('vod-grid').__win ? $('vod-grid').__win.end : 0;
 }
-function ensureVodRendered(item) {
+function ensureVodRendered(item, top) {
   var index = ui.vod.list.indexOf(item);
   if (index === -1) return null;
-  winEnsure($('vod-grid'), index);
+  winShow($('vod-grid'), index, top);
   ui.vod.rendered = $('vod-grid').__win.end;
   return findRow($('vod-grid'), item.key);
 }
@@ -2141,6 +2193,9 @@ function switchTab(tab, focusContent) {
   if (tab === 'live') {
     renderCats('live');
     renderLiveList(false);
+    // back on the channel that was selected (the list is rebuilt, only its position is kept)
+    var liveRow = ui.focusedLive && ensureLiveRendered(ui.focusedLive);
+    if (liveRow) $('live-chans').__last = liveRow;
     if (!ui.focusedLive) showPreviewCover(null);
     if (focusContent) { if (!focusZone('live-chans')) focusZone('live-cats'); }
   } else if (isVod) {
@@ -2153,6 +2208,10 @@ function switchTab(tab, focusContent) {
       if (data[tab].pending && !ui.detail && !player.item) { applyVod(tab, data[tab].pending); data[tab].pending = null; }
       renderCats('vod');
       renderVod(false);
+      // back on the title that was selected in this section
+      var st = ui.vodState[tab], lastItem = !vodHomeActive() && st.last && vodByKey(st.last);
+      var lastEl = lastItem && ensureVodRendered(lastItem);
+      if (lastEl) $('vod-grid').__last = lastEl;
       if (focusContent) focusVodContent();
     };
     if (data[tab].loaded) showVod(); else loadVod(tab).then(showVod);
@@ -3134,7 +3193,7 @@ function leaveFullscreenUi() {
   if (ui.tab === 'live') {
     var item = player.item || ui.focusedLive;
     var row = item && ensureLiveRendered(item);
-    if (row) { row.focus(); row.scrollIntoView({ block: 'center' }); }
+    if (row) row.focus();
     else if (!focusZone('live-chans')) focusZone('live-cats');
   }
 }
@@ -3171,7 +3230,7 @@ function menuButtons() {
   if (!item) return [];
   var list = [];
   if (item.kind !== 'live') list.push({ id: 'pause', label: player.paused ? '▶ Continuar' : '⏸ Pausar' });
-  if (item.kind === 'episode' && player.started && player.pos < 5 * 60 * 1000 && (!player.dur || player.dur > 8 * 60 * 1000)) list.push({ id: 'skip', label: '⏩ Pular abertura' });
+  if (item.kind === 'episode' && player.started && player.pos < INTRO_END - 5000 && (!player.dur || player.dur > 8 * 60 * 1000)) list.push({ id: 'skip', label: '⏩ Pular abertura' });
   if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', label: '⏭ Próximo episódio' });
   if (item.kind !== 'episode') list.push({ id: 'fav', label: isFav(item) ? '★ Remover favorito' : '☆ Favoritar' });
   if (item.kind === 'live' && item.variants) list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item) });
@@ -3424,9 +3483,10 @@ function menuAction(id) {
       break;
     case 'skip':
 
-      player.seekPending = Math.min((player.dur || Infinity) - 5000, player.pos + 85000);
+      if (player.pos >= INTRO_END - 5000) { hideOverlay(); break; }
+      player.seekPending = INTRO_END;
       commitSeek();
-      toast('Abertura pulada (+1 min 25 s). ◀ volta.');
+      toast('Abertura pulada. ◀ volta.');
       hideOverlay();
       break;
     case 'signal':
@@ -3523,7 +3583,8 @@ function zoneItems(zone) {
 function focusEl(el) {
   if (!el) return false;
   el.focus();
-  if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (el.parentNode && el.parentNode.__win) winSnap(el.parentNode);   // windowed lists scroll by whole rows (winOnFocus)
+  else if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   return true;
 }
 function focusZone(name) {
@@ -3577,7 +3638,9 @@ function move(dir) {
       else if (Math.floor(i / cols) < Math.floor((n - 1) / cols)) target = items[n - 1];
     }
   }
-  if (target) focusEl(target); else exitZone(zone, dir);
+  if (target) focusEl(target);
+  else if (dir === 'down' && zoneName(zone) === 'live-chans' && i === n - 1 && zone.__win && zone.__win.end >= zone.__win.list.length && winWrap(zone)) return;
+  else exitZone(zone, dir);
 }
 
 function focusDefault() {
@@ -3673,12 +3736,11 @@ function onFocusIn(event) {
   if (name === 'live-chans') {
     var item = liveByKey(el.getAttribute('data-key'));
     if (item) showLiveInfo(item);
-    var rows = zone.children;
     winOnFocus(zone, el); ui.live.rendered = zone.__win ? zone.__win.end : 0;
   } else if (name.indexOf('rail-') === 0) {
     onRailFocus(zone, el);
   } else if (name === 'vod-grid') {
-    var cards = zone.children;
+    ui.vodState[ui.vod.kind].last = el.getAttribute('data-key');
     winOnFocus(zone, el); ui.vod.rendered = zone.__win ? zone.__win.end : 0;
   } else if (name.indexOf('sr-') === 0) {
     onSearchRowFocus(zone, el);
@@ -3868,6 +3930,7 @@ var SEARCH_TITLES = { all: 'Buscar', live: 'Buscar canais', movies: 'Buscar film
 function openSearch(scope) {
   if (!SEARCH_TITLES[scope]) scope = 'all';
   var order = scope === 'all' ? ['live', 'movies', 'series'] : [scope];
+  if (player.item && !player.full) stopVideo();
   ui.search = { scope: scope, order: order, query: '', rows: [] };
   $('vsearch-title').textContent = SEARCH_TITLES[scope];
   var keys = $('skeys');
@@ -3958,7 +4021,7 @@ function chanCardHtml(entry) {
   var item = entry.item;
   return '<button class="poster chan-card" data-focusable data-kind="live" data-key="' + escapeHtml(item.key) + '">' +
     '<span class="cover">' + escapeHtml(initialOf(item.name)) +
-    (item.logo ? '<img decoding="async" data-src="' + escapeHtml(item.logo) + '" alt="" onerror="this.remove()">' : '') +
+    (item.logo ? logoImg(item.logo, 'data-src') : '') +
     (isFav(item) ? '<span class="star">★</span>' : '') + '</span>' +
     '<span class="title">' + escapeHtml(item.name) + '</span>' +
     (entry.prog ? '<span class="prog">' + escapeHtml(entry.prog) + '</span>' : '') + '</button>';
@@ -4313,11 +4376,13 @@ function goBack() {
   if ((name === 'live-quals' || name === 'live-preview' || name === 'live-next') && focusZone('live-chans')) return;
   if (name === 'live-chans' || name === 'live-search') {
     if (ui.live.query) { ui.live.query = ''; $('live-search').value = ''; renderLiveList(false); focusZone('live-chans'); return; }
+    if (name === 'live-chans') { $('live-search').focus(); return; }
     if (focusZone('live-cats')) return;
   }
-  if (name === 'vod-grid' || name === 'vod-search' || name.indexOf('rail-') === 0) {
+  if (name === 'vod-grid' || name === 'vod-search' || name === 'vod-filter' || name.indexOf('rail-') === 0) {
     var st = ui.vodState[ui.vod.kind];
     if (st.query) { st.query = ''; $('vod-search').value = ''; renderVod(false); focusVodContent(); return; }
+    if (name === 'vod-grid' || name.indexOf('rail-') === 0) { $('vod-search').focus(); return; }
     if (ui.vodFromHome && st.cat !== CAT_HOME) {
       ui.vodFromHome = false;
       st.cat = CAT_HOME; renderCats('vod'); renderVod(false); focusVodContent();

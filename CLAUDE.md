@@ -79,10 +79,16 @@ playback:
   items, items per category and a key map. Nothing else should scan the
   whole catalogue.
 - **Windowed lists:** `winSetup/winAppend/winPrepend/winEnsure/winOnFocus`
-  keep about three screens of items in the DOM, sized from what fits on
-  screen; removed rows become a `::before` spacer (never padding on the
-  scroll box: a flex item cannot shrink below its padding and the page
-  would scroll). Any new long list must use them.
+  keep about three screens of items in the DOM. Rows have a fixed height
+  (`--row-h`): the box shows a whole number of rows (3 poster rows; the
+  columns follow) and scrolls only by whole rows (`w.top`, `winScroll`),
+  so nothing is ever cut. Never call `scrollIntoView` on these rows.
+  Removed rows become a `::before` spacer (never padding on the scroll
+  box: a flex item cannot shrink below its padding and the page would
+  scroll). Any new long list must use them.
+- **Tabs:** `switchTab` rebuilds the screen and returns to the channel or
+  title that was selected (`ui.focusedLive`, `ui.vodState[kind].last`);
+  no hidden DOM is kept for the other tabs.
 - **Covers:** posters are written with `data-src`; `loadCovers` /
   `loadStripCovers` set `src` for the visible items plus the next row.
 - **Grouping:** channels by `parseQuality` (`rebuildLive`); movies and

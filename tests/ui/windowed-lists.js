@@ -13,16 +13,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const g = () => p.evaluate(() => { const box = document.getElementById('vod-grid'), w = box.__win, el = document.activeElement; const idx = ui.vod.list.findIndex(i => i.key === el.getAttribute('data-key')); const r = el.getBoundingClientRect(); return JSON.stringify({ total: w.list.length, dom: box.children.length, start: w.start, end: w.end, pad: Math.round(w.pad), focusIdx: idx, onScreen: r.top >= 0 && r.bottom <= 1080, scrollTop: Math.round(box.scrollTop) }); });
   console.log('grid start   ', await g());
   let ok = true, last = 0;
-  for (let i = 0; i < 150; i++) { await key('ArrowDown'); const idx = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))); if (idx !== last + 7) { ok = false; console.log('  broke at row', i, 'idx', idx, 'expected', last + 7); break; } last = idx; }
+  const C = await p.evaluate(() => +document.getElementById('vod-grid').getAttribute('data-cols'));   // columns follow from the three fixed rows
+  for (let i = 0; i < 150; i++) { await key('ArrowDown'); const idx = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))); if (idx !== last + C) { ok = false; console.log('  broke at row', i, 'idx', idx, 'expected', last + C); break; } last = idx; }
   await sleep(100); console.log('150 rows down', await g(), 'sequence ok:', ok);
   await p.screenshot({ path: __dirname + '/out/windowed-lists-21-grid-deep.jpg', type: 'jpeg', quality: 60 });
   ok = true;
-  for (let i = 0; i < 150; i++) { await key('ArrowUp'); const idx = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))); if (idx !== last - 7) { ok = false; console.log('  broke going up at', i, 'idx', idx, 'expected', last - 7); break; } last = idx; }
+  for (let i = 0; i < 150; i++) { await key('ArrowUp'); const idx = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))); if (idx !== last - C) { ok = false; console.log('  broke going up at', i, 'idx', idx, 'expected', last - C); break; } last = idx; }
   await sleep(100); console.log('150 rows up  ', await g(), 'sequence ok:', ok);
   // jump: open and close a title far down the list
   console.log('jump far     ', await p.evaluate(() => { const it = ui.vod.list[5003]; const el = ensureVodRendered(it); el.focus(); el.scrollIntoView({ block: 'center' }); const w = document.getElementById('vod-grid').__win; return JSON.stringify({ found: !!el, start: w.start, end: w.end, dom: document.getElementById('vod-grid').children.length, pad: Math.round(w.pad) }); }));
   await key('ArrowDown', 3); await key('ArrowRight'); const before = await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key')));
   await key('Enter'); await sleep(500); await key('Escape'); await sleep(300); console.log('detail round trip idx', before, '->', await p.evaluate(() => ui.vod.list.findIndex(x => x.key === document.activeElement.getAttribute('data-key'))), await g());
+  const cut = await p.evaluate(() => ['vod-grid'].map(id => { const box = document.getElementById(id), r = box.getBoundingClientRect(); const vis = [...box.children].map(k => k.getBoundingClientRect()).filter(k => k.bottom > r.top + 1 && k.top < r.bottom - 1); return id + ': rows=' + box.__win.rows + ' visible=' + vis.length + ' cut=' + vis.filter(k => k.top < r.top - 1 || k.bottom > r.bottom + 1).length; }).join(' '));
+  console.log('whole rows   ', cut); if (!/cut=0/.test(cut)) console.log('LASTERROR an item is cut by the scroll');
   // the page itself must never scroll, however deep the grid goes
   await p.evaluate(() => { const it = ui.vod.list[9000]; const el = ensureVodRendered(it); el.focus(); el.scrollIntoView({ block: 'center' }); }); await key('ArrowDown', 40);
   const page = await p.evaluate(() => JSON.stringify({ topbar: Math.round(document.getElementById('topbar').getBoundingClientRect().top), gridH: document.getElementById('vod-grid').clientHeight, appScroll: document.getElementById('app').scrollTop, dom: document.getElementById('vod-grid').children.length }));

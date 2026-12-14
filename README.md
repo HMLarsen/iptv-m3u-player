@@ -47,11 +47,15 @@ arrows, OK and Back; there are no colour-button functions.
   Each field appears only when the provider sends it.
 - **Watched episodes** are ticked; the main button opens the episode in
   progress or the next unseen one. Long-press OK toggles the mark.
-- Auto-play of the next episode, **skip intro** (+1 min 25 s), trailer in
+- Auto-play of the next episode, **skip intro** (offered in the first 1 min 30 s, jumps to that point), trailer in
   the TV's YouTube app when the provider supplies one.
 - Seek bar with accelerating steps: OK applies, Back cancels.
 
 **Everywhere**
+- Lists never cut an item: the channel list and the poster grid show whole
+  rows and scroll row by row. Down on the last channel returns to the first.
+- Switching tabs returns to the channel or title that was selected.
+- **Back** in a list jumps to its search box, then to the categories.
 - **Search:** a fullscreen layer with its own on-screen keyboard. The
   **Buscar** button in the top bar searches everything, one row each for
   channels, movies and series; the search field inside a section searches

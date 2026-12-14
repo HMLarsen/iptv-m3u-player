@@ -487,7 +487,9 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 #vsearch-query::after { content: "▏"; color: var(--accent); }
-#vsearch-query.empty::before { content: "Digite o nome…"; color: var(--muted); font-weight: 400; }
+/* empty: the cursor sits where typing starts, before the placeholder */
+#vsearch-query.empty::before { content: "▏"; color: var(--accent); }
+#vsearch-query.empty::after { content: "Digite o nome…"; color: var(--muted); font-weight: 400; }
 #sact { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 20px 0 10px; }
 #skeys { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
 #sact button, #skeys button {
@@ -736,3 +738,15 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
 #saver-time { font-size: 110px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
 #saver-date { font-size: 30px; }
 
+/* ---------- fixed rows (windowed lists, see winSetup) ----------
+   The box height is a whole number of rows of --row-h and it scrolls row by row. */
+#live-chans { gap: 0; padding: 0 6px; flex: 0 0 auto; }
+#live-chans .chan { height: calc(var(--row-h, 86px) - 8px); flex: 0 0 auto; margin: 4px 0; content-visibility: visible; }
+#vod-grid { grid-auto-rows: var(--row-h, 300px); gap: 0 18px; padding: 0 8px; flex: 0 0 auto; }
+#vod-grid.win-on { grid-template-rows: var(--win-h, 0); }   /* the spacer gets a row of its own height */
+#vod-grid .poster { display: flex; flex-direction: column; margin: 8px 0; min-width: 0; min-height: 0; }
+#vod-grid .poster .cover { aspect-ratio: auto; flex: 1 1 0; min-height: 0; }
+#vod-grid .poster .title {
+  flex: 0 0 auto; display: block; height: 26px; line-height: 26px; margin-top: 6px; font-size: 19px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset;
+}
