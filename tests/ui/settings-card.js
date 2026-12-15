@@ -27,9 +27,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         let over = 0, wide = 0;
         card.querySelectorAll('*').forEach(el => { if (el.closest('#set-actions') && el.id !== 'set-actions') return; const q = el.getBoundingClientRect(); if (!q.width) return; over = Math.max(over, q.bottom - cr.bottom); wide = Math.max(wide, q.right - cr.right); });
         const t = document.getElementById(i).querySelector('.s-title');
-        return { hint: /sc-how|Agora:/.test(card.innerHTML), title: card.querySelector('.sc-t').textContent, text: card.querySelectorAll('.sc-p').length, over: Math.round(over), wide: Math.round(wide), cardBottom: Math.round(cr.bottom), rowCut: row.top < list.top - 1 || row.bottom > list.bottom + 1, clipped: t.scrollWidth > t.clientWidth + 1 };
+        return { hint: /sc-how|Agora:/.test(card.innerHTML), title: card.querySelector('.sc-t').textContent, text: card.querySelectorAll('.sc-p').length, over: Math.round(over), wide: Math.round(wide), cardBottom: Math.round(cr.bottom), rowCut: row.top < list.top - 1 || row.bottom > list.bottom + 1, halfTop: [...document.getElementById('settings-list').children].some(n => { const q = n.getBoundingClientRect(); return q.top < list.top - 1 && q.bottom > list.top + 1; }), clipped: t.scrollWidth > t.clientWidth + 1 };
       }, id);
-      if (!r.title || r.over > 0 || r.wide > 0 || r.rowCut || r.clipped || r.cardBottom > 1080 || r.hint) bad.push(id + ' ' + JSON.stringify(r));
+      if (!r.title || r.over > 0 || r.wide > 0 || r.rowCut || r.clipped || r.cardBottom > 1080 || r.hint || r.halfTop) bad.push(id + ' ' + JSON.stringify(r));
       if (shots.includes(id) || shots.includes('all')) await p.screenshot({ path: __dirname + '/out/setcard-' + scale + '-' + id + '.jpg', type: 'jpeg', quality: 72 });
     }
     check('size ' + scale + ': ' + ids.length + ' options, each with its card inside the screen', ids.length >= 18 && bad.length === 0, bad.join(' || '));
@@ -69,6 +69,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('second OK deletes all and returns to the option', await p.evaluate(() => reminders.length === 0 && document.activeElement.id === 'set-remind' && /Nenhum lembrete/.test(document.getElementById('set-card').textContent)));
   await p.keyboard.press('ArrowRight'); await sleep(100);
   check('nothing to enter when there are no reminders', await p.evaluate(() => document.activeElement.id === 'set-remind'));
+  // the saved list address (it carries the login) is never shown again
+  await p.evaluate(() => document.getElementById('btn-setup').click()); await sleep(300);
+  const setup = await p.evaluate(() => ({ field: document.getElementById('playlist-url').value, note: document.getElementById('setup-current').textContent, all: document.getElementById('setup').innerText }));
+  check('set-up screen hides the saved address', setup.field === '' && /localhost/.test(setup.note) && !/segredo|username=teste|localhost:8765\//.test(setup.note + setup.all), setup.note);
+  await p.evaluate(() => { window.__opened = null; const o = openSource; openSource = u => { window.__opened = u; }; document.getElementById('btn-load').click(); openSource = o; });
+  check('empty field keeps the current list', await p.evaluate(() => /segredo/.test(window.__opened || '')));
+  await p.evaluate(() => hideSetup());
   check('no page errors', errs.length === 0, errs.join(' / '));
   await b.close();
 })();

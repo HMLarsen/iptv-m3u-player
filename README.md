@@ -165,6 +165,8 @@ slow, so the rule is that the interface must always be able to react:
 - `npm run check:repo` fails if `config.js`, build output or a list
   address with a real login is tracked, or if the version differs between
   `app.js`, `config.xml` and `package.json`. CI runs it on every push.
+- `npm run sweep [0|1|2]` photographs every screen and state into
+  `tests/sweep/out/`, to be looked at by eye (see `REVIEW.md`).
 - `npm run lint` runs ESLint with security rules and must report nothing;
   `npm run audit` checks the development dependencies. On GitHub, CI runs
   both plus the tests, CodeQL scans the code and Dependabot proposes

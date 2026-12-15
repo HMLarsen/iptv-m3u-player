@@ -65,8 +65,24 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    the versions of the GitHub Actions in `.github/workflows/`.
 7. **Layout.** `tests/ui/layout.js` at the three interface sizes; look at a
    few of its screenshots.
-8. **Everything green:** `npm run check`, `npm run test:ui`, `npm run perf`.
-9. **Write up.** Update `README.md`, `CLAUDE.md` and the section below.
+8. **Screen sweep.** Run `npm run sweep` (standard size) and
+   `npm run sweep 2` (enlarged). It photographs every screen and state
+   into `tests/sweep/out/` (about 65 shots per size). Look at all of them,
+   a few at a time, as a user would on the TV, and note:
+   - text cut, overlapping or misaligned; rows cut in half; empty boxes
+     much larger than their content;
+   - notices or panels covering controls;
+   - anything private on screen (list address, login, access code);
+   - labels that do not say what the thing does; states with no feedback
+     (loading, empty, failed);
+   - screens the script does not reach yet: add them to
+     `tests/sweep/screens.js`.
+   Fix what is clearly a defect, with a test where one fits, and list the
+   rest for the owner to decide: design choices are his. The sweep uses
+   the mock catalogue and a fake player in desktop Chromium, so it finds
+   layout, wording and flow problems, not video or Tizen-only ones.
+9. **Everything green:** `npm run check`, `npm run test:ui`, `npm run perf`.
+10. **Write up.** Update `README.md`, `CLAUDE.md` and the section below.
    Bump `VERSION` (`app/js/app.js`) and `version` (`app/config.xml`).
    Tell the owner what changed, what was measured, what could not be
    verified, and what to check on the TV.
@@ -118,6 +134,9 @@ Checked, nothing to do:
 - ESLint with security rules: 0 findings. Markup still goes only through
   `setHtml` / `addHtml`.
 - `tizen_web_project.yaml` lists every file under `app/`; nothing to add.
+- Screen sweep (added in 3.3.5): 42 screens looked at; four defects fixed
+  (saved list address shown on the set-up screen, oversized player panels,
+  notices over the fullscreen menu, half rows in settings).
 - Layout tests at the three interface sizes pass, including the new
   settings card and toolbar.
 

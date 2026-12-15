@@ -22,4 +22,5 @@ app/.tizen-rds/
 Thumbs.db
 node_modules/
 tests/ui/out/
+tests/sweep/out/
 *.log

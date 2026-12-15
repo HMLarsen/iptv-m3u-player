@@ -1,0 +1,80 @@
+// Screen sweep: opens the app against the mock provider and photographs every screen and state,
+// so they can be looked at one by one for layout defects, cut text, leaked data and rough edges.
+// Usage: npm run sweep [0|1|2]   (interface size: 0 standard, 1 reduced, 2 enlarged). Shots go to tests/sweep/out/.
+// It asserts nothing; the review is done by eye. See REVIEW.md, step "Screen sweep".
+const { spawn } = require('child_process');
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path');
+const UI = path.join(__dirname, '..', 'ui');
+const OUT = path.join(__dirname, 'out');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const scale = +process.argv[2] || 0;
+fs.mkdirSync(OUT, { recursive: true });
+
+(async () => {
+  const server = spawn(process.execPath, [path.join(UI, 'server.js')], { stdio: 'ignore' });
+  await sleep(800);
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.addInitScript(fs.readFileSync(path.join(UI, 'avmock.js'), 'utf8'));
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
+  await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(3500);
+  let n = 0; const names = [];
+  const shot = async name => { await sleep(450); const file = 's' + scale + '-' + String(++n).padStart(2, '0') + '-' + name + '.jpg'; names.push(file); await p.screenshot({ path: path.join(OUT, file), type: 'jpeg', quality: 80 }); };
+  const key = async (k, times = 1) => { for (let i = 0; i < times; i++) { await p.keyboard.press(k); await sleep(90); } };
+  const ev = (f, a) => p.evaluate(f, a);
+  await ev(sc => { settings.uiScale = sc; applyUiScale(); }, scale);
+
+  // ---- live TV
+  await ev(() => { switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await key('ArrowDown', 3); await sleep(900); await shot('live-list');
+  await key('Enter'); await sleep(1000); await shot('live-preview-playing');
+  await key('ArrowRight'); await shot('live-sheet-focus'); await key('ArrowDown'); await shot('live-next-programme'); await key('Enter'); await shot('live-reminder-created');
+  await ev(() => focusZone('live-cats')); await key('ArrowDown', 2); await shot('live-categories');
+  await ev(() => { onPlaybackError('teste de falha', false); }); await shot('live-channel-failed');
+  await ev(() => { stopVideo(); const keep = Object.assign({}, favs.live); window.__keep = keep; Object.keys(favs.live).forEach(k => delete favs.live[k]); ui.live.cat = CAT_FAV; renderCats('live'); renderLiveList(false); }); await shot('live-no-favourites');
+  await ev(() => { Object.assign(favs.live, window.__keep); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); });
+  // ---- live TV, fullscreen
+  await ev(() => { const it = ui.live.list.filter(i => i.variants)[0] || ui.live.list[0]; playItem(it, { full: true, list: ui.live.list }); }); await sleep(1300);
+  await ev(() => showOverlay('bar')); await shot('full-overlay'); await ev(() => showOverlay('menu')); await shot('full-menu');
+  for (const id of ['quality', 'guide', 'signal', 'audio']) { await ev(a => menuAction(a), id); await sleep(500); await shot('full-panel-' + id); await key('Escape'); }
+  await ev(() => hideOverlay()); await key('ArrowRight'); await sleep(500); await shot('full-channel-strip'); await key('Escape');
+  await ev(() => { reminders.forEach(r => { r.start = Date.now() + 60000; }); saveReminders(); tick(); }); await shot('full-reminder-notice'); await key('Escape');
+  await ev(() => { exitFullscreen(); stopVideo(); });
+  // ---- films
+  await ev(() => switchTab('movies', true)); await sleep(900); await shot('films-home');
+  await ev(() => { ui.vodState.movies.cat = CAT_ALL; renderCats('movies'); renderVod(false); focusVodContent(); }); await key('ArrowDown'); await shot('films-grid');
+  await ev(() => { const f = vodFilter('movies'); f.sort = 1; f.year = 2; f.unseen = 1; renderVod(false); focusZone('vod-filter'); }); await shot('films-filters-on');
+  await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page');
+  await key('ArrowDown', 2); await shot('film-page-similar');
+  await ev(() => document.getElementById('detail-play').click()); await sleep(1200); await ev(() => { __av.setPos(1500000); showOverlay('bar'); }); await shot('film-overlay');
+  await key('ArrowRight', 4); await shot('film-seeking'); await key('Enter'); await sleep(300); await ev(() => showOverlay('menu')); await shot('film-menu');
+  await ev(() => menuAction('about')); await shot('film-panel-about'); await key('Escape'); await ev(() => menuAction('subs')); await shot('film-panel-subtitles'); await key('Escape');
+  await ev(() => menuAction('pause')); await shot('film-paused'); await ev(() => { menuAction('pause'); hideOverlay(); });
+  await ev(() => { __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('film-up-next'); await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('film-page-resume');
+  await ev(() => closeDetail());
+  // ---- series
+  await ev(() => switchTab('series', true)); await sleep(900); await shot('series-home');
+  await ev(() => { openDetail(getIndex(data.series.items).visible.filter(s => /Mist/.test(s.name))[0] || getIndex(data.series.items).visible[0]); });
+  for (let i = 0; i < 30 && !(await ev(() => !!(ui.detail && ui.detail.seasons && ui.detail.seasonKeys.length))); i++) await sleep(200);
+  await shot('series-page'); await key('ArrowDown', 3); await shot('series-episodes');
+  await ev(() => { playEpisode(ui.detail.seasonKeys[0], 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900); await shot('episode-skip-intro');
+  await ev(() => showOverlay('menu')); await shot('episode-menu'); await ev(() => { hideOverlay(); __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('episode-up-next');
+  await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('series-page-after-watching'); await ev(() => closeDetail());
+  // ---- search
+  await ev(() => openSearch('all')); await shot('search-empty'); await p.keyboard.press('a'); await sleep(600); await shot('search-results'); await key('ArrowRight', 6); await key('ArrowDown', 2); await shot('search-results-lower');
+  await key('Escape'); await key('Escape'); await ev(() => { switchTab('live', true); openSearch('live'); }); await p.keyboard.press('a'); await sleep(600); await shot('search-channels'); await key('Escape'); await key('Escape');
+  await ev(() => { switchTab('movies', true); openSearch('movies'); }); await p.keyboard.press('z'); await p.keyboard.press('q'); await sleep(500); await shot('search-nothing-found'); await key('Escape'); await key('Escape');
+  // ---- settings: every option with its card
+  await ev(() => switchTab('settings', true)); await sleep(300);
+  for (const id of await ev(() => [...document.querySelectorAll('#settings-list .setting')].filter(isVisible).map(e => e.id))) { await ev(i => focusEl(document.getElementById(i)), id); await shot('settings-' + id); }
+  await ev(() => focusEl(document.getElementById('set-remind'))); await key('ArrowRight'); await shot('settings-reminder-actions'); await key('Escape');
+  await ev(() => focusEl(document.getElementById('set-pin'))); await key('Enter'); await shot('dialog-access-code'); await key('Escape');
+  await ev(() => document.getElementById('set-audit').click()); await shot('dialog-error-history'); await key('Escape');
+  await ev(() => openDiag()); await shot('dialog-provider-data'); await key('Escape');
+  await ev(() => document.getElementById('btn-setup').click()); await shot('dialog-change-list');
+
+  console.log(names.length + ' screens at size ' + scale + ' in ' + OUT);
+  console.log('page errors: ' + (errs.join(' | ') || 'none') + ' · last app error: ' + ((await ev(() => ui.lastError || '')) || 'none'));
+  await b.close(); server.kill();
+  process.exit(errs.length ? 1 : 0);
+})();

@@ -167,6 +167,9 @@ playback:
   on focus, `setCardAct` runs card actions (zone `set-card`). A new
   option needs an entry there. Values in the list stay short; detail goes
   in the card.
+- **Screen sweep:** `npm run sweep` shoots every screen
+  (`tests/sweep/screens.js`). A new screen or state gets a shot there.
+  The set-up screen never shows the saved list address again.
 - **Category names:** `catPlain` drops the provider's "Canais |",
   "Filmes |", "Séries |" prefix on screen only; keys keep the full name.
 - **Fullscreen menu:** `menuButtons`; entries with `side` are anchored to

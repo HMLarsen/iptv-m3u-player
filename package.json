@@ -9,7 +9,8 @@
     "audit": "npm audit --audit-level=low",
     "check:repo": "node tests/repo-check.js",
     "check": "npm run lint && npm test && npm run check:repo && npm run audit",
-    "perf": "node tests/perf/load.js"
+    "perf": "node tests/perf/load.js",
+    "sweep": "node tests/sweep/screens.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
@@ -20,7 +21,7 @@
     "playwright": "^1.66.0"
   },
   "license": "Unlicense",
-  "version": "3.3.3",
+  "version": "3.3.5",
   "engines": {
     "node": ">=20"
   }

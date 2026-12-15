@@ -99,6 +99,8 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.screenshot({ path: __dirname + '/out/extras-new.jpg', type: 'jpeg', quality: 70 });
   const tagBox = await p.evaluate(() => { const t = document.querySelector('#rails .new-tag'), c = t.parentNode.getBoundingClientRect(), r = t.getBoundingClientRect(); return r.left >= c.left && r.right <= c.right && r.top >= c.top; });
   check('new tag inside the cover', tagBox);
+  const tagTops = await p.evaluate(() => { const tops = {}; let versions = 0, hidden = 0; document.querySelectorAll('#rails .poster').forEach(el => { const t = el.querySelector('.new-tag'), v = el.querySelector('.vers'), c = el.querySelector('.cover').getBoundingClientRect(); if (t) tops[Math.round(t.getBoundingClientRect().top - c.top)] = 1; if (v) { versions++; const r = v.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const strip = el.parentNode.getBoundingClientRect(); if (r.bottom <= innerHeight && r.right <= Math.min(innerWidth, strip.right) && r.left >= strip.left && top !== v) hidden++; if (t && r.top < t.getBoundingClientRect().bottom) hidden++; } }); return { tops: Object.keys(tops), versions, hidden }; });
+  check('new tag at the same height on every cover; versions badge visible and apart', tagTops.tops.length === 1 && tagTops.versions > 0 && tagTops.hidden === 0, JSON.stringify(tagTops));
 
   // ---- up next: episode
   await p.evaluate(() => { switchTab('series', true); }); await sleep(500);

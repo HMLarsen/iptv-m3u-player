@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.3.3';
+const VERSION = '3.3.5';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2836,6 +2836,23 @@ function showSetCard(id) {
     (opts.length ? '<dl class="sc-opts">' + opts.map(o => '<div' + (o[2] ? ' class="on"' : '') + '><dt>' + o[0] + '</dt><dd>' + o[1] + '</dd></div>').join('') + '</dl>' : '') +
     (info.actions ? '<div id="set-actions" class="list" data-zone="set-card" data-left="settings">' + info.actions() + '</div>' : ''));
 }
+// Never leaves a row cut in half at the top of the settings list: the cut one is scrolled out whole.
+function settingsSnap(list, focused) {
+  focused.scrollIntoView({ block: 'nearest' });
+  const top = list.getBoundingClientRect().top;
+  for (let node = list.firstElementChild; node; node = node.nextElementSibling) {
+    const r = node.getBoundingClientRect();
+    if (r.bottom <= top + 1) continue;
+    if (r.top < top - 1) {
+      const k = uiScale(), atEnd = list.scrollTop >= list.scrollHeight - list.clientHeight - 1;
+      const back = (top - r.top) / k + 12;   // scrolling back shows the cut row whole
+      const roomBelow = (list.getBoundingClientRect().bottom - focused.getBoundingClientRect().bottom) / k;
+      if (node === focused || atEnd || node.nextElementSibling === focused) { if (roomBelow >= back || node === focused) list.scrollTop -= back; }
+      else list.scrollTop += (r.bottom - top) / k + 10;
+    }
+    break;
+  }
+}
 // Redraws the card for the option it is showing, unless the cursor is inside it.
 function refreshSetCard() {
   const card = $('set-card');
@@ -4246,6 +4263,8 @@ function openPanel(id, title, html) {
   $('panel-title').textContent = title;
   setHtml($('panel-body'), html);
   $('panel-body').__last = null;
+  // long lists fill the panel; short ones (signal, about, audio, quality) take the height of what they hold
+  $('player-panel').classList.toggle('fit', id !== 'guide' && id !== 'chans');
   $('player-panel').classList.remove('hidden');
   const first = $('panel-body').querySelector('[data-focusable]');
   if (first) first.focus();
@@ -4591,6 +4610,7 @@ function onFocusIn(event) {
     // keep the section heading above the first option of a group in view
     const head = el.previousElementSibling;
     if (head && head.classList.contains('s-sec')) head.scrollIntoView({ block: 'nearest' });
+    settingsSnap(zone, el);
   }
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
@@ -5006,7 +5026,14 @@ function showSetup() {
   hideSplash();
   $('setup').classList.remove('hidden');
   $('setup-error').classList.add('hidden');
-  $('playlist-url').value = localStorage.getItem(LS_URL) || '';
+  // the saved address carries the provider login: it is never put back on screen
+  const saved = localStorage.getItem(LS_URL) || '';
+  let host = '';
+  try { host = saved ? new URL(saved).hostname : ''; } catch (e) {}
+  $('playlist-url').value = '';
+  const current = $('setup-current');
+  current.classList.toggle('hidden', !saved);
+  current.textContent = saved ? 'Lista atual: ' + (host || 'endereço salvo') + ' (login oculto). Deixe o campo vazio para continuar com ela.' : '';
   setTimeout(() => { $('btn-load').focus(); }, 50);
 }
 function hideSetup() {
@@ -5434,6 +5461,7 @@ function bindUi() {
         hideSetup();
       } catch (err) { showSetupError(err.message); }
     } else if (url) openSource(url);
+    else if (localStorage.getItem(LS_URL)) openSource(localStorage.getItem(LS_URL));
     else showSetupError('Cole a URL da lista ou o conteúdo dela para continuar.');
   });
   $('btn-demo').addEventListener('click', () => {
