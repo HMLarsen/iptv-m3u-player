@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.3.1';
+const VERSION = '3.3.3';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -246,7 +246,13 @@ function formatDuration(ms) {
   const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
   return (h ? h + ':' + pad2(m) : m) + ':' + pad2(s);
 }
-function initialOf(name) { return (String(name || '?').trim().charAt(0) || '?').toUpperCase(); }
+// First letter or digit of the name, past tags such as "[24H]" (so the placeholder is not a bracket).
+function initialOf(name) {
+  let text = String(name || '').trim();
+  while (text.charAt(0) === '[' && text.indexOf(']') !== -1) text = text.slice(text.indexOf(']') + 1).trim();
+  const hit = /[0-9A-Za-zÀ-ÿ]/.exec(text) || /[0-9A-Za-zÀ-ÿ]/.exec(String(name || ''));
+  return hit ? hit[0].toUpperCase() : '?';
+}
 
 function toast(message, ms) {
   const el = $('toast');
@@ -1884,10 +1890,6 @@ function loadCovers(box, from, to) {
 const STRIP_AHEAD = 11;   // covers loaded in a strip: the ones on screen plus a few ahead
 function loadStripCovers(strip, pos) { loadCovers(strip, pos - 3, pos + STRIP_AHEAD); }
 
-function appendLive() {
-  winAppend($('live-chans'));
-  ui.live.rendered = $('live-chans').__win ? $('live-chans').__win.end : 0;
-}
 function findRow(box, key) { return box.querySelector('[data-key="' + cssEscape(key) + '"]'); }
 function liveByKey(key) { return getIndex(data.live.items).byKey[key] || null; }
 function ensureLiveRendered(item, top) {
@@ -3180,7 +3182,7 @@ function closeDetail() {
   if (ui.search) {
 
     if (from && document.body.contains(from) && isVisible(from)) from.focus();
-    else if (!(ui.search.rows[0] && focusZone('sr-' + ui.search.rows[0].kind))) focusZone('skeys');
+    else if (!(ui.search.rows[0] && focusZone('sr-' + ui.search.rows[0].id))) focusZone('skeys');
     return;
   }
   if (vodHomeActive()) {
@@ -4907,7 +4909,14 @@ function renderSearch() {
       list = filterItems(data[kind].items, q ? CAT_ALL : CAT_NEW, q, kind);
       if (!q) label = kind === 'movies' ? 'Filmes adicionados recentemente' : 'Séries adicionadas recentemente';
     }
-    if (list.length) st.rows.push({ kind, label, list, shown: Math.min(SR_BATCH, list.length) });
+    if (kind === 'live' && q) {
+      // channels found by their name, then channels found by what they are showing: two sections, never mixed
+      const named = list.filter(entry => !entry.prog), showing = list.filter(entry => entry.prog);
+      if (named.length) st.rows.push({ kind, id: 'live', label, list: named, shown: Math.min(SR_BATCH, named.length) });
+      if (showing.length) st.rows.push({ kind, id: 'now', label: 'Passando agora ou em seguida', list: showing, shown: Math.min(SR_BATCH, showing.length) });
+      return;
+    }
+    if (list.length) st.rows.push({ kind, id: kind, label, list, shown: Math.min(SR_BATCH, list.length) });
   });
   const box = $('sres');
   const grid = st.scope !== 'all';
@@ -4915,14 +4924,14 @@ function renderSearch() {
   setHtml(box, st.rows.map((row, n) => {
     if (grid) row.shown = Math.min(SR_COLS[row.kind] * 4, row.list.length);
     return '<section class="srow"><h3>' + escapeHtml(row.label) + '<span>' + fmt(row.list.length) + '</span></h3>' +
-      '<div class="' + (grid ? 'sgrid" data-cols="' + SR_COLS[row.kind] + '"' : 'strip" data-dir="row"') + ' data-zone="sr-' + row.kind + '" data-left="skeys"' +
-      (n > 0 ? ' data-up="sr-' + st.rows[n - 1].kind + '"' : '') +
-      (n < st.rows.length - 1 ? ' data-down="sr-' + st.rows[n + 1].kind + '"' : '') + '>' +
+      '<div class="' + (grid ? 'sgrid" data-cols="' + SR_COLS[row.kind] + '"' : 'strip" data-dir="row"') + ' data-zone="sr-' + row.id + '" data-left="skeys"' +
+      (n > 0 ? ' data-up="sr-' + st.rows[n - 1].id + '"' : '') +
+      (n < st.rows.length - 1 ? ' data-down="sr-' + st.rows[n + 1].id + '"' : '') + '>' +
       row.list.slice(0, row.shown).map(searchCardHtml(row.kind)).join('') + '</div></section>';
   }).join(''));
   const strips = box.querySelectorAll('.strip, .sgrid');
   for (let i = 0; i < strips.length; i++) loadCovers(strips[i], 0, grid ? SR_COLS[st.rows[i].kind] * 3 : STRIP_AHEAD);
-  const first = st.rows.length ? 'sr-' + st.rows[0].kind : '';
+  const first = st.rows.length ? 'sr-' + st.rows[0].id : '';
   $('skeys').setAttribute('data-right', first); $('sact').setAttribute('data-right', first);
   const total = st.rows.reduce((sum, r) => sum + r.list.length, 0);
   $('vsearch-query').textContent = st.query;
@@ -4931,9 +4940,9 @@ function renderSearch() {
     : (total ? fmt(total) + (total === 1 ? ' resultado' : ' resultados') : 'Nada encontrado para "' + st.query.trim() + '"');
 }
 function searchRowOf(strip) {
-  const kind = zoneName(strip).slice(3);
+  const id = zoneName(strip).slice(3);
   const rows = ui.search ? ui.search.rows : [];
-  for (let i = 0; i < rows.length; i++) if (rows[i].kind === kind) return rows[i];
+  for (let i = 0; i < rows.length; i++) if (rows[i].id === id) return rows[i];
   return null;
 }
 function onSearchRowFocus(strip, el) {
@@ -4962,11 +4971,6 @@ function searchItemOf(el) {
 function isTyping() {
   const el = document.activeElement;
   return !!(el && /INPUT|TEXTAREA/.test(el.tagName) && !el.readOnly);
-}
-function startTyping(input) {
-
-  input.blur();
-  setTimeout(() => { input.readOnly = false; input.focus(); }, 30);
 }
 function stopTyping(input, goToResults) {
   input.readOnly = true;
@@ -5228,11 +5232,6 @@ function openChannelPanel() {
   const cur = $('panel-body').querySelector('.active');
   if (cur) { cur.focus(); cur.scrollIntoView({ block: 'center' }); }
 }
-function quickQuality() {
-  showOverlay('menu');
-  if (player.item && player.item.variants) { openQualityPanel(); }
-}
-
 function goBack() {
   if (ui.detail) { closeDetail(); return; }
   if (ui.search) { searchBack(); return; }

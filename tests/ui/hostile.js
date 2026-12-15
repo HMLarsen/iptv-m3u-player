@@ -34,6 +34,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => { reminders.forEach(r => { r.start = Date.now() + 60000; }); saveReminders(); tick(); }); await sleep(400); await check('reminder notice'); await key('Escape'); await sleep(200);
   await p.evaluate(() => { exitFullscreen(); switchTab('settings', true); }); await sleep(400); await check('settings');
   await p.evaluate(() => openDiag()); await sleep(500); await check('provider data panel'); await key('Escape');
+  // screens added since the last review: settings card (account, reminder list), recent channels, up-next card
+  await p.evaluate(() => { const it = getIndex(data.live.items).visible[0]; reminders = [{ k: it.key, name: it.name, title: '<img src=x onerror="window.__xss=1"><b class="xss">t</b>', start: Date.now() + 7200000 }]; saveReminders(); noteRecent(it); switchTab('settings', true); focusEl(document.getElementById('set-account')); }); await check('settings account card');
+  await p.evaluate(() => { focusEl(document.getElementById('set-remind')); }); await key('ArrowRight'); await check('settings reminder card'); await key('Escape');
+  await p.evaluate(() => { switchTab('live', true); ui.live.cat = CAT_RECENT; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await sleep(500); await check('recent channels');
+  await p.evaluate(() => { stopVideo(); switchTab('series', true); }); await sleep(600); await p.evaluate(() => { openDetail(getIndex(data.series.items).visible[0]); });
+  for (let i = 0; i < 30 && !(await p.evaluate(() => !!(ui.detail && ui.detail.seasons && ui.detail.seasonKeys.length))); i++) await sleep(200);
+  await p.evaluate(() => { const d = ui.detail; playEpisode(d.seasonKeys[0], 0, 0); }); await sleep(1200); await p.evaluate(() => { __av.setPos(player.dur - 15000); }); await sleep(1200);
+  console.log('up-next shown         ', await p.evaluate(() => !document.getElementById('up-next').classList.contains('hidden') + ' ' + document.getElementById('un-title').textContent.slice(0, 40))); await check('up-next card');
+  await p.evaluate(() => { exitFullscreen(); stopVideo(); closeDetail(); });
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   if (errs.length) console.log('LASTERROR ' + errs.join(' | '));
   if (!bad) console.log('no provider markup rendered');

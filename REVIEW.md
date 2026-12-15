@@ -73,40 +73,65 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
-**Version 3.0.0, December 2026.** Numbers from `npm run perf` (mock
+**Version 3.3.2, December 2026** (reviewed code; later versions add features only). Numbers from `npm run perf` (mock
 catalogue of 20,000 films, 6,000 series and 1,800 channels; CPU slowed 6×;
-a sandbox, not the TV):
+a sandbox, not the TV). Two runs of the same code differ by up to a third,
+so small differences mean nothing.
 
-| | Before | After |
-|---|---|---|
-| Start from cache: longest freeze | 816 ms | about 190 ms |
-| Start from cache: total time frozen | 3.0 s | about 0.7 s |
-| First visit to Films | 645 ms | about 85 ms |
-| Opening the general search | 378 ms | about 135 ms |
-| Hourly refresh with nothing new: total time frozen | 1.4 s | about 0.5 s |
-| Memory after loading everything | 18 MB | 20 MB |
+| | 3.0.0 | 3.3.1 (start of this review) | 3.3.2 |
+|---|---|---|---|
+| Start from cache: longest freeze | about 190 ms | 153 ms | 149 ms |
+| Start from cache: total time frozen | about 0.7 s | 0.58 s | 0.64 s |
+| First visit to Films | about 85 ms | 91 ms | 68 ms |
+| Opening the general search | about 135 ms | 167 ms | 93 ms |
+| 40 rows down the films grid: freezes | 16 (before 3.1) | 0 | 0 |
+| Hourly refresh with nothing new: total time frozen | about 0.5 s | 0.39 s | 0.37 s |
+| Memory after loading everything | 20 MB | 20 MB | 20 MB |
+| Memory across 4 rounds of `soak.js` | | 2.6 → 2.8 MB, 790 nodes, flat | |
+
+Outcome: the features added since 3.0 (settings card, backup, new and
+watched marks, recent channels, up-next card, one-line toolbar) cost nothing
+measurable at start-up, in the lists or in memory. No speed change was kept
+in this review, because none held up when measured.
 
 What changed:
 
-- Catalogue pipeline rewritten: time-sliced processing, raw-answer
-  signatures, text cache in parts, background index.
-- No scripts from a CDN at start-up; pako removed (native gzip); hls.js
-  on demand with integrity, desktop only.
-- Inline event handlers removed; content security policy allows package
-  scripts only.
-- Markup sinks reduced to two functions; two unescaped values fixed;
-  provider names capped at 200 characters.
-- Code converted to ES2020 syntax; ESLint with security rules at zero
-  findings; lockfile and `npm audit` at zero vulnerabilities; CI, CodeQL
-  and Dependabot added.
-- New tests: `cache`, `hostile`; new `npm run perf`.
+- Hostile-data test extended to the screens added since 3.0 (settings
+  account and reminder cards, recent channels, up-next card): nothing from
+  the provider is rendered as markup.
+- Dead code removed: three unused functions and eight unused style rules.
+- Repository guard added to `npm run check` and CI (`tests/repo-check.js`):
+  no private file or list address with a login tracked, one version
+  everywhere.
+
+Tried and dropped:
+
+- `contain: layout` on the two list boxes: four alternating profiles showed
+  no consistent gain (455–552 ms against 465–468 ms for 30 grid rows).
+
+Checked, nothing to do:
+
+- Platform table: 2024 TVs are still Tizen 8.0 / M108; the newest row is
+  2026, Tizen 10.0 / M130. Syntax stays at ES2020.
+- Dependencies: every dev dependency at its latest version, `npm audit`
+  0 vulnerabilities, hls.js 1.7.5 still the latest.
+- ESLint with security rules: 0 findings. Markup still goes only through
+  `setHtml` / `addHtml`.
+- `tizen_web_project.yaml` lists every file under `app/`; nothing to add.
+- Layout tests at the three interface sizes pass, including the new
+  settings card and toolbar.
 
 Not verified, or left for next time:
 
-- Nothing in this list was run on a real TV.
-- CodeQL only runs on GitHub; its first results have not been seen.
+- Nothing since 3.0 was run on a real TV. First things to confirm there:
+  the backup file (does `documents` survive a reinstall, is the USB stick
+  found), the settings card, the one-line toolbar.
+- CodeQL only runs on GitHub; its results have not been seen.
 - The desktop hls.js path could not be exercised in the sandbox.
-- The hourly refresh still downloads the full answer to hash it; doing
-  that in a worker would take the remaining cost off the main thread.
+- The largest remaining freeze at start (about 140 ms, throttled) is the
+  background refresh hashing the provider's answer on the main thread. A
+  worker would remove it; the owner chose to leave the refresh as it is.
+- `style.css` has grown by appended override blocks; folding them into the
+  original rules would make it easier to read, with no speed to gain.
 - `required_version` in `config.xml` is still 3.0 although the code needs
   Tizen 7.0 or later.

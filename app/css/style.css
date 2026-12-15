@@ -288,7 +288,6 @@ button {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, var(--bg) 18%, rgba(21, 10, 38, .55) 70%, rgba(21, 10, 38, .35));
 }
-.detail-body { position: relative; z-index: 1; display: flex; gap: 56px; height: 100%; padding: 70px 80px 50px; }
 #detail-poster-wrap {
   width: 380px; height: 570px; flex: 0 0 380px; border-radius: 20px; overflow: hidden;
   background: linear-gradient(160deg, #3a2270, #1e0f38); box-shadow: 0 30px 80px rgba(0, 0, 0, .65);
@@ -296,12 +295,10 @@ button {
 #detail-poster { width: 100%; height: 100%; object-fit: cover; }
 .detail-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 #detail-title { font-size: 56px; line-height: 1.1; }
-#detail-meta { font-size: 25px; color: var(--accent); margin-top: 12px; }
 #detail-plot {
   font-size: 25px; line-height: 1.45; color: #dcd4f5; margin-top: 18px;
   display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
 }
-#detail-cast { font-size: 21px; color: var(--muted); margin-top: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #detail-actions { display: flex; gap: 16px; margin-top: 26px; padding: 4px; }
 #detail-actions button, .setup-actions button, #player-menu button { font-size: 25px; padding: 15px 28px; }
 #detail-actions button:focus, .setup-actions button:focus, #player-menu button:focus, .season:focus {
@@ -328,7 +325,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 .setting .s-value { color: var(--accent); font-size: 25px; }
 #settings-info { flex: 1; }
 #settings-info h2 { font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin: 14px 0 10px; }
-#account-info { font-size: 24px; line-height: 1.5; margin-bottom: 26px; }
 .help { list-style: none; font-size: 23px; line-height: 1.75; color: #dcd4f5; }
 .help b { color: var(--accent); }
 #version { margin-top: 30px; font-size: 20px; color: var(--muted); }
@@ -493,7 +489,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 }
 #sact button { font-size: 21px; }
 #sact button:focus, #skeys button:focus { background: var(--accent); color: #1a1030; border-color: var(--accent); }
-.vs-hint { margin-top: 22px; font-size: 19px; color: var(--muted); }
 .vs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 #vsearch-info { font-size: 24px; color: var(--muted); margin: 6px 8px 14px; height: 32px; }
 #sres { grid-template-columns: repeat(5, 1fr); flex: 1; }
@@ -539,7 +534,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #rails { padding-bottom: 260px; }
 .settings-wrap { gap: 48px; padding-top: 6px; }
 #settings-list { width: 860px; flex-basis: 860px; }
-.detail-body { padding: 56px 64px 40px; gap: 48px; }
 #vsearch { padding: var(--edge) var(--edge) 0; gap: 36px; }
 #sres { padding-bottom: 36px; }
 #diag { padding: var(--edge) 48px; }
@@ -886,9 +880,7 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
 .sc-now { margin-top: 10px; font-size: 20px; color: var(--muted); }
 .sc-now b { margin-left: 6px; padding: 3px 12px; border-radius: 999px; font-weight: 700; color: var(--accent); background: rgba(255, 215, 94, .14); }
 .sc-p { margin-top: 14px; font-size: 22px; line-height: 31px; color: #e9e2ff; }
-.sc-how { margin-top: 18px; font-size: 19px; color: var(--muted); }
-.sc-how b, .sc-keys b { display: inline-block; padding: 2px 10px; border-radius: 8px; font-size: 16px; font-weight: 800; color: #1a1206; background: var(--accent); }
-.sc-how b { margin-right: 4px; }
+.sc-keys b { display: inline-block; padding: 2px 10px; border-radius: 8px; font-size: 16px; font-weight: 800; color: #1a1206; background: var(--accent); }
 .sc-demo { margin-top: 20px; }
 .sc-demo.row { display: flex; gap: 22px; }
 .d-item { flex: 0 1 290px; min-width: 0; display: flex; flex-direction: column; gap: 8px; text-align: center; font-size: 18px; color: var(--muted); }
