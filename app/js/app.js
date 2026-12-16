@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.2';
+const VERSION = '3.4.3';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3550,6 +3550,7 @@ function playItem(item, opts) {
   player.forceExt = keepExt;
   player.startMs = opts.startMs || 0;
   player.url = streamUrl(item);
+  player.openAt = Date.now(); player.openMs = 0;   // how long this stream takes to show its first picture
   player.usingAv = hasAvPlay();
 
   document.body.classList.toggle('fullscreen', player.full);
@@ -3573,6 +3574,11 @@ function onPlaybackStarted() {
   if (!player.item) return;
   player.started = true;
   player.startedAt = Date.now();
+  if (player.openAt) {
+    player.openMs = player.startedAt - player.openAt;
+    const stat = ui.openStat || (ui.openStat = { n: 0, sum: 0 });   // two numbers for the whole session
+    stat.n++; stat.sum += player.openMs;
+  }
   // a reconnection in place is already one line in the history ("Reconectou na mesma qualidade")
   if (player.autoCycle && !player.rejoin) { const back = auditPlayback('voltou', player.item, ''); back.ran = 0; }
   player.rejoin = false;
@@ -4383,6 +4389,9 @@ function signalHtml() {
     });
   } catch (e) {}
   if (!rows.length) rows.push('<p class="panel-text">A TV não informou os dados deste sinal.</p>');
+  const secs = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
+  if (player.openMs) add('Abriu em', secs(player.openMs));
+  if (ui.openStat && ui.openStat.n > 1) add('Média desta sessão', secs(ui.openStat.sum / ui.openStat.n) + '  ·  ' + fmt(ui.openStat.n) + ' aberturas');
   try { add('TV com painel 4K', webapis.productinfo.isUdPanelSupported() ? 'sim' : 'não'); } catch (e2) {}
   try { add('TV com HDR', webapis.avinfo.isHdrTvSupport() ? 'sim' : 'não'); } catch (e3) {}
   return rows.join('');

@@ -21,6 +21,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const a = await st();
   check('playing the best quality', a.started && a.av === 'PLAYING', JSON.stringify(a));
   single('playing: nothing in the middle of the screen', await centre());
+  // the signal panel says how long the channel took to open
+  await p.evaluate(() => { __av.prepDelay = 900; const it = player.item; playItem(it, { full: true, list: player.list }); }); await sleep(1700);
+  const sig = await p.evaluate(() => { __av.prepDelay = 0; showOverlay('menu'); menuAction('signal'); const rows = [...document.querySelectorAll('#panel-body .panel-item')].map(r => r.textContent); closePanel && closePanel(); hideOverlay(); return { open: rows.filter(r => /^Abriu em/.test(r))[0] || '', avg: rows.filter(r => /^Média desta sessão/.test(r))[0] || '', ms: player.openMs }; });
+  check('signal panel shows the opening time', /Abriu em\s*\d,\d s/.test(sig.open) && sig.ms >= 850 && sig.ms < 1600 && /2 aberturas/.test(sig.avg), JSON.stringify(sig));
+  const base = (await st()).opens;
   // 1) the provider ends the stream: same quality again, one connection, no notice about another quality
   await p.evaluate(() => { hideOverlay(); __av.prepDelay = 700; __av.end(); }); await sleep(250);
   const mid = await centre();
@@ -31,14 +36,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   single('after reconnecting: clean screen', await centre());
   check('no leftover loading timer', await p.evaluate(() => document.getElementById('loading').classList.contains('hidden')));
   const b1 = await st();
-  check('stream ended: reconnected in the same quality', b1.q === a.q && b1.last === a.last && b1.started && b1.av === 'PLAYING' && b1.opens === a.opens + 1 && !b1.failed && b1.full, JSON.stringify(b1));
+  check('stream ended: reconnected in the same quality', b1.q === a.q && b1.last === a.last && b1.started && b1.av === 'PLAYING' && b1.opens === base + 1 && !b1.failed && b1.full, JSON.stringify(b1));
   check('one connection only', await p.evaluate(() => __av.errors.length === 0), await p.evaluate(() => __av.errors.join(' / ')));
   const log1 = await p.evaluate(() => auditLog.map(e => e.k + ':' + (e.q || '') + ':' + (e.act || '')).join(' | '));
   check('history says what happened, in one line', /^queda:[^|]*:Reconectou na mesma qualidade$/.test(log1), log1);
   // again and again, as when another screen keeps taking the connection: always the same quality
   for (let i = 0; i < 3; i++) { await sleep(900); await p.evaluate(() => __av.end()); await sleep(1300); }
   const b2 = await st();
-  check('repeated ends keep the quality', b2.q === a.q && b2.started && b2.opens === a.opens + 4, JSON.stringify(b2));
+  check('repeated ends keep the quality', b2.q === a.q && b2.started && b2.opens === base + 4, JSON.stringify(b2));
   // 2) the reconnection itself fails: then, and only then, the next quality is tried
   await sleep(800); await p.evaluate(() => { __av.failNext = 2; __av.end(); }); await sleep(2200);   // same format, then the other format: both fail
   single('after a failed reconnection: one indicator at most', await centre());
