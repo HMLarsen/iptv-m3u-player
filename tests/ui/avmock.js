@@ -38,7 +38,7 @@
     setDisplayRect(x, y, w, h) { need('setDisplayRect', ['IDLE', 'READY', 'PLAYING', 'PAUSED']); rec('setDisplayRect', [x, y, w, h]); },
     setDisplayMethod(m) { need('setDisplayMethod', ['IDLE', 'READY', 'PLAYING', 'PAUSED']); rec('setDisplayMethod', [m]); },
     prepareAsync(ok, fail) { need('prepareAsync', ['IDLE']); rec('prepareAsync'); const mine = url;
-      setTimeout(() => { if (url !== mine || state !== 'IDLE') return; if (window.__av.failNext > 0) { window.__av.failNext--; listener.onerror ? listener.onerror('PLAYER_ERROR_CONNECTION_FAILED') : fail && fail({ name: 'x' }); return; } state = 'READY'; ok && ok(); }, 60); },
+      setTimeout(() => { if (url !== mine || state !== 'IDLE') return; if (window.__av.failNext > 0) { window.__av.failNext--; listener.onerror ? listener.onerror('PLAYER_ERROR_CONNECTION_FAILED') : fail && fail({ name: 'x' }); return; } state = 'READY'; ok && ok(); }, window.__av.prepDelay || 60); },
     play() { need('play', ['READY', 'PLAYING', 'PAUSED']); rec('play'); state = 'PLAYING'; tick(); },
     pause() { need('pause', ['PLAYING']); rec('pause'); state = 'PAUSED'; },
     getDuration() { need('getDuration', ['READY', 'PLAYING', 'PAUSED']); return dur; },

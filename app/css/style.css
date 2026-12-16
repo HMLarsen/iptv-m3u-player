@@ -1002,3 +1002,6 @@ body.fullscreen #toast { bottom: auto; top: 110px; }
 .au-kind.k-falha, .au-kind.k-demora { background: #ffb86b; }
 .au-kind.k-voltou { background: #86e0a8; }
 .au-kind.k-desistiu { background: #ff8f8f; }
+
+/* 3.4.1: the fullscreen status of a live channel and the general loading indicator never show together */
+#full-status:not(.hidden) ~ #loading { display: none; }

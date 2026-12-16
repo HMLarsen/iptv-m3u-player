@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.0';
+const VERSION = '3.4.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -364,7 +364,7 @@ if (!Array.isArray(auditLog)) auditLog = [];
 function audit(kind, text, more) {
   const entry = Object.assign({ t: Date.now(), k: kind, m: String(text || '').slice(0, 160) }, more || {});
   auditLog.push(entry);
-  if (auditLog.length > 150) auditLog.splice(0, auditLog.length - 150);
+  if (auditLog.length > 300) auditLog.splice(0, auditLog.length - 300);
   if (!timers.audit) timers.audit = setTimeout(() => { timers.audit = null; saveJson(LS_AUDIT, auditLog); }, 10000);
   return entry;
 }
@@ -412,7 +412,7 @@ function openAudit() {
   const worst = Object.keys(perChannel).sort((a, b) => perChannel[b] - perChannel[a])[0];
   const card = (label, value) => '<div><dt>' + label + '</dt><dd>' + escapeHtml(String(value)) + '</dd></div>';
   let html = '<dl class="au-sum">' + card('Quedas hoje', fmt(count(/^queda$/))) + card('Não abriu hoje', fmt(count(/^(falha|demora)$/))) +
-    card('Voltou sozinho', fmt(count(/^voltou$/))) + card('Canal com mais ocorrências', worst ? worst + ' (' + fmt(perChannel[worst]) + ')' : '—') + '</dl>';
+    card('Voltou sozinho', fmt(count(/^voltou$/) + today.filter(e => /^Reconectou/.test(e.act || '')).length)) + card('Canal com mais ocorrências', worst ? worst + ' (' + fmt(perChannel[worst]) + ')' : '—') + '</dl>';
   const pattern = auditPattern(today);
   if (pattern) html += '<p class="au-hint">' + escapeHtml(pattern) + '</p>';
   if (!list.length) html += '<p class="au-empty">Nenhuma ocorrência registrada.</p>';
@@ -3528,7 +3528,7 @@ function playItem(item, opts) {
   opts = opts || {};
   const keepExt = opts.retryExt || '';
   const tried = opts.tried || {};
-  if (!player.item || player.item.key !== item.key) { ui.skipDone = false; ui.nextOff = false; }
+  if (!player.item || player.item.key !== item.key) { ui.skipDone = false; ui.nextOff = false; ui.endedFast = 0; }
   stopVideo(true);
   player.tried = tried;
   player.failed = false;
@@ -3536,6 +3536,7 @@ function playItem(item, opts) {
   clearTimeout(timers.autoRetry); clearInterval(timers.retryTick); clearTimeout(timers.zap);
   if (player.everStarted !== item.key) { player.everStarted = ''; ui.retryCount = 0; }
   player.autoCycle = !!opts.auto;
+  player.rejoin = !!opts.rejoin;   // reopening the same quality after the provider closed the stream
   player.firstSel = opts.firstSel != null ? opts.firstSel : (item.variants ? item.sel : 0);
   player.extTried = !!opts.extTried || !!keepExt;
   if (item.variants) tried[currentVariant(item).key] = 1;
@@ -3554,7 +3555,8 @@ function playItem(item, opts) {
   document.body.classList.toggle('fullscreen', player.full);
   $('preview').classList.remove('playing');
   if (item.kind === 'live') { ui.liveFailed = ''; markPlayingRow(); updatePreviewBadge(); saveLast(); showPreviewCover(ui.focusedLive); }
-  if (player.full) { showOverlay('brief'); if (item.kind !== 'live') setLoading(true, 'Abrindo…'); }
+  // a live channel in fullscreen reports through #full-status alone; #loading is for films and episodes
+  if (player.full) { if (!player.rejoin) showOverlay('brief'); if (item.kind !== 'live') setLoading(true, 'Abrindo…'); else setLoading(false); }
   updateFullStatus();
 
   clearTimeout(player.openTimer);
@@ -3571,7 +3573,9 @@ function onPlaybackStarted() {
   if (!player.item) return;
   player.started = true;
   player.startedAt = Date.now();
-  if (player.autoCycle) { const back = auditPlayback('voltou', player.item, ''); back.ran = 0; }
+  // a reconnection in place is already one line in the history ("Reconectou na mesma qualidade")
+  if (player.autoCycle && !player.rejoin) { const back = auditPlayback('voltou', player.item, ''); back.ran = 0; }
+  player.rejoin = false;
   player.everStarted = player.item.key;
   if (player.item.kind === 'live') {
     const good = { key: player.item.key, v: currentVariant(player.item).key };
@@ -3672,8 +3676,7 @@ function onLiveEnded() {
   const entry = auditPlayback('queda', item, 'transmissão encerrada');
   entry.act = 'Reconectou na mesma qualidade';
   clearTimeout(player.openTimer);
-  playItem(item, { full: player.full, list: player.list, firstSel: player.firstSel, auto: true, retryExt: player.forceExt || '' });
-  if (player.full) setLoading(true, 'Reconectando…');
+  playItem(item, { full: player.full, list: player.list, firstSel: player.firstSel, auto: true, rejoin: true, retryExt: player.forceExt || '' });
 }
 
 // Dropped channel: retry from the best quality down, every 10 s (then 30 s), for up to RETRY_GIVE_UP.
@@ -3733,7 +3736,7 @@ function updateFullStatus() {
   box.classList.toggle('failed', !!player.failed);
   const label = item.variants ? ' · ' + variantLabel(item) : '';
   const wait = player.failed ? retryCountdown(item) : '';
-  $('full-status-text').textContent = player.failed ? (wait ? item.name + ' caiu' : 'Não foi possível abrir ' + item.name) : 'Abrindo ' + item.name + label + '…';
+  $('full-status-text').textContent = player.failed ? (wait ? item.name + ' caiu' : 'Não foi possível abrir ' + item.name) : (player.rejoin ? 'Reconectando ' : 'Abrindo ') + item.name + label + '…';
   $('full-status-hint').textContent = player.failed ? (wait ? wait + '  ·  ' : '') + 'OK tenta agora  ·  ▲▼ outro canal  ·  Voltar sai' : '';
 }
 

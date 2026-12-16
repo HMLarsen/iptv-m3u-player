@@ -9,28 +9,46 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2500);
   const check = (name, ok, detail) => console.log((ok ? 'ok   ' : 'LASTERROR ') + name + (detail === undefined ? '' : ' :: ' + detail));
+  // what is drawn in the middle of the screen: never two indicators, never two texts on top of each other
+  const centre = () => p.evaluate(() => { const vis = el => { if (!el) return false; const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden'; };
+    const spinners = [...document.querySelectorAll('.fs-spin, #loading .spinner, #preview .spinner, .fs-x')].filter(vis).filter(el => !el.closest('#preview') || !document.body.classList.contains('fullscreen'));
+    const texts = [document.getElementById('full-status-text'), document.getElementById('loading-text'), document.getElementById('toast')].filter(vis).filter(el => el.textContent.trim());
+    let overlap = 0; for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) { const a = texts[i].getBoundingClientRect(), b = texts[j].getBoundingClientRect(); if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap++; }
+    return { spinners: spinners.length, overlap, status: vis(document.getElementById('full-status')) ? document.getElementById('full-status-text').textContent : '', loading: vis(document.getElementById('loading')), bar: ui.overlay || '' }; });
+  const single = (name, c, re) => check(name, c.spinners <= 1 && c.overlap === 0 && !c.loading && (!re || re.test(c.status)), JSON.stringify(c));
   const st = () => p.evaluate(() => ({ q: player.item ? variantLabel(player.item) : '-', av: __av.state, started: player.started, failed: !!player.failed, full: player.full, opens: __av.opens(), last: __av.log.filter(l => l.name === 'open').map(l => l.args[0].split('/').pop()).slice(-1)[0] }));
   await p.evaluate(() => { auditLog.length = 0; RETRY_DELAY = 2000; QUICK_END = 600; const list = getIndex(data.live.items).visible; const it = list.filter(i => i.variants && i.variants.length > 1)[0]; it.sel = 0; playItem(it, { full: true, list }); }); await sleep(1500);
   const a = await st();
   check('playing the best quality', a.started && a.av === 'PLAYING', JSON.stringify(a));
+  single('playing: nothing in the middle of the screen', await centre());
   // 1) the provider ends the stream: same quality again, one connection, no notice about another quality
-  await p.evaluate(() => __av.end()); await sleep(1500);
+  await p.evaluate(() => { hideOverlay(); __av.prepDelay = 700; __av.end(); }); await sleep(250);
+  const mid = await centre();
+  single('while reconnecting: one indicator, one text', mid, /^Reconectando /);
+  check('reconnecting does not bring the programme bar up', mid.bar === 'none', JSON.stringify(mid.bar));
+  await p.screenshot({ path: __dirname + '/out/history-reconnecting.jpg', type: 'jpeg', quality: 80 });
+  await sleep(1300); await p.evaluate(() => { __av.prepDelay = 0; });
+  single('after reconnecting: clean screen', await centre());
+  check('no leftover loading timer', await p.evaluate(() => document.getElementById('loading').classList.contains('hidden')));
   const b1 = await st();
   check('stream ended: reconnected in the same quality', b1.q === a.q && b1.last === a.last && b1.started && b1.av === 'PLAYING' && b1.opens === a.opens + 1 && !b1.failed && b1.full, JSON.stringify(b1));
   check('one connection only', await p.evaluate(() => __av.errors.length === 0), await p.evaluate(() => __av.errors.join(' / ')));
   const log1 = await p.evaluate(() => auditLog.map(e => e.k + ':' + (e.q || '') + ':' + (e.act || '')).join(' | '));
-  check('history says what happened', /queda:[^|]*:Reconectou na mesma qualidade \| voltou/.test(log1), log1);
+  check('history says what happened, in one line', /^queda:[^|]*:Reconectou na mesma qualidade$/.test(log1), log1);
   // again and again, as when another screen keeps taking the connection: always the same quality
   for (let i = 0; i < 3; i++) { await sleep(900); await p.evaluate(() => __av.end()); await sleep(1300); }
   const b2 = await st();
   check('repeated ends keep the quality', b2.q === a.q && b2.started && b2.opens === a.opens + 4, JSON.stringify(b2));
   // 2) the reconnection itself fails: then, and only then, the next quality is tried
   await sleep(800); await p.evaluate(() => { __av.failNext = 2; __av.end(); }); await sleep(2200);   // same format, then the other format: both fail
+  single('after a failed reconnection: one indicator at most', await centre());
   const c = await st();
   check('failed reconnection moves to the next quality', c.q !== a.q && c.started && c.av === 'PLAYING', a.q + ' -> ' + c.q);
   // 3) an ordinary connection error still moves on at once
   await p.evaluate(() => { const it = player.item; it.sel = 0; playItem(it, { full: true, list: player.list }); }); await sleep(1300);
-  await p.evaluate(() => { __av.failNext = 1; __av.drop(); }); await sleep(1800);
+  await p.evaluate(() => { __av.prepDelay = 600; __av.failNext = 1; __av.drop(); }); await sleep(900);
+  single('while changing quality: one indicator, one text', await centre(), /^Abrindo /);
+  await sleep(1500); await p.evaluate(() => { __av.prepDelay = 0; });
   const d = await st();
   check('connection error: next quality, as before', d.q !== a.q && d.started, a.q + ' -> ' + d.q);
   // 4) a stream that ends the moment it starts, three times in a row, is a failure, not a reconnection loop
@@ -39,7 +57,30 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < 3; i++) { await p.evaluate(() => __av.end()); await sleep(1100); }
   const e = await st();
   check('ends right after starting: gives up on that quality', e.q !== a.q && e.opens <= before + 4, JSON.stringify(e));
+  // 5) nothing opens at all: the X with its countdown, alone
+  await p.evaluate(() => { const it = player.item; it.sel = 0; playItem(it, { full: true, list: player.list }); }); await sleep(1300);
+  await p.evaluate(() => { __av.failNext = 999; __av.drop(); }); await sleep(1500);
+  const dead = await centre();
+  check('nothing opens: one mark, one text', dead.spinners === 1 && dead.overlap === 0 && !dead.loading && / caiu$/.test(dead.status), JSON.stringify(dead));
+  await p.evaluate(() => { __av.failNext = 0; });
+  // 6) the channel changes while a reconnection is under way: the new one says "Abrindo", once
+  await sleep(2600); await p.evaluate(() => { __av.prepDelay = 700; __av.end(); }); await sleep(200);
+  await p.keyboard.press('ArrowDown'); await sleep(450);
+  single('zapping during a reconnection', await centre(), /^Abrindo /);
+  await sleep(1200); await p.evaluate(() => { __av.prepDelay = 0; });
+  check('one connection only, all along', await p.evaluate(() => __av.errors.length === 0), await p.evaluate(() => __av.errors.join(' / ')));
   await p.evaluate(() => { exitFullscreen(); stopVideo(); });
+  // 7) in the preview box (not fullscreen) a closed stream also comes back in the same quality
+  await p.evaluate(() => { switchTab('live', true); const list = getIndex(data.live.items).visible; const it = list.filter(i => i.variants && i.variants.length > 1)[0]; it.sel = 0; QUICK_END = 600; playItem(it, { full: false, list }); }); await sleep(1500);
+  const pv = await st(); await p.evaluate(() => __av.end()); await sleep(1300); const pv2 = await st();
+  check('preview: same quality again', pv2.q === pv.q && pv2.started && !pv2.full && pv2.opens === pv.opens + 1, JSON.stringify(pv2));
+  check('preview: no fullscreen status, no loading', await p.evaluate(() => document.getElementById('full-status').classList.contains('hidden') && document.getElementById('loading').classList.contains('hidden')));
+  // 8) a film still uses the general loading indicator, alone
+  await p.evaluate(() => { stopVideo(); __av.prepDelay = 700; switchTab('movies', true); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(600);
+  await p.evaluate(() => document.getElementById('detail-play').click()); await sleep(300);
+  const film = await centre();
+  check('film opening: the loading indicator alone', film.spinners === 1 && film.overlap === 0 && !film.status, JSON.stringify(film));
+  await sleep(1300); await p.evaluate(() => { __av.prepDelay = 0; exitFullscreen(); closeDetail(); stopVideo(); });
 
   // ---- the history screen
   await p.evaluate(() => {
@@ -52,7 +93,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const view = await p.evaluate(() => { const box = document.getElementById('audit-body'), r = box.getBoundingClientRect(); let wide = 0; box.querySelectorAll('.au-row').forEach(x => { wide = Math.max(wide, x.getBoundingClientRect().right - r.right); });
     return { rows: box.querySelectorAll('.au-row:not(.au-head)').length, days: [...box.querySelectorAll('.au-day')].map(x => x.textContent).join(' | '), cards: [...box.querySelectorAll('.au-sum dd')].map(x => x.textContent).join(' | '), hint: (box.querySelector('.au-hint') || {}).textContent || '', injected: box.querySelectorAll('.xss').length, legacy: [...box.querySelectorAll('.au-row')].filter(x => /Megapix/.test(x.textContent))[0].textContent, wide: Math.round(wide), pre: document.getElementById('diag-body').classList.contains('hidden') }; });
   check('table with one row per occurrence, grouped by day', view.rows === 5 && /Hoje/.test(view.days) && /Ontem/.test(view.days) && view.pre, view.rows + ' rows · ' + view.days);
-  check('summary cards', /\d/.test(view.cards), view.cards);
+  check('summary cards count reconnections as coming back', /^3 \| 0 \| 3 \|/.test(view.cards), view.cards);
+  check('history is capped', await p.evaluate(() => { const keep = auditLog.slice(); for (let i = 0; i < 400; i++) audit('rede', 'enchimento ' + i); const n = auditLog.length; auditLog.length = 0; keep.forEach(e => auditLog.push(e)); return n === 300; }));
   check('steady drops are explained', /a cada 1 min 02 s/.test(view.hint), view.hint);
   check('old plain-text entries still fill the columns', /Megapix 4K/.test(view.legacy) && /CONNECTION_FAILED/.test(view.legacy), view.legacy);
   check('names shown as text, table inside the panel', view.injected === 0 && view.wide <= 0, JSON.stringify({ injected: view.injected, wide: view.wide }));
