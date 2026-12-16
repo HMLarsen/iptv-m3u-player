@@ -979,3 +979,26 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
 #player-panel.fit #panel-body { flex: 0 1 auto; }
 /* in fullscreen a notice goes to the top, clear of the menu and the programme line */
 body.fullscreen #toast { bottom: auto; top: 110px; }
+
+/* ---------- 3.4: error history as a table ---------- */
+#audit-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; background: var(--panel); border-radius: 16px; padding: 22px 26px 30px; }
+#audit-body::-webkit-scrollbar { display: none; }
+#audit-body.hidden, #diag-body.hidden { display: none; }
+.au-sum { display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 14px; margin: 0; }
+.au-sum div { padding: 12px 18px; border-radius: 12px; background: rgba(14, 6, 28, .42); min-width: 0; }
+.au-sum dt { font-size: 15px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.au-sum dd { margin: 3px 0 0; font-size: 27px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.au-hint { margin-top: 14px; padding: 13px 18px; border-radius: 12px; border-left: 4px solid var(--accent); background: rgba(255, 215, 94, .1); font-size: 21px; line-height: 29px; }
+.au-empty { margin-top: 26px; font-size: 23px; color: var(--muted); }
+.au-row { display: grid; grid-template-columns: 118px 138px minmax(0, 2.1fr) minmax(0, 1fr) 132px minmax(0, 1.7fr) minmax(0, 2fr); gap: 16px; align-items: center; padding: 10px 12px; font-size: 21px; line-height: 28px; border-radius: 10px; }
+.au-row:nth-child(even) { background: rgba(14, 6, 28, .28); }
+.au-row span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.au-row.plain { grid-template-columns: 118px 138px minmax(0, 1fr); }
+.au-head { margin-top: 20px; padding-bottom: 8px; font-size: 15px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); background: none !important; }
+.au-day { margin: 14px 0 4px; padding: 0 12px; font-size: 17px; font-weight: 700; letter-spacing: 1px; color: var(--accent); }
+.au-time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.au-kind { display: inline-block; padding: 1px 11px; border-radius: 999px; font-size: 17px; font-weight: 700; color: #1a1206; background: #b9a7e6; }
+.au-kind.k-queda { background: #ff8f8f; }
+.au-kind.k-falha, .au-kind.k-demora { background: #ffb86b; }
+.au-kind.k-voltou { background: #86e0a8; }
+.au-kind.k-desistiu { background: #ff8f8f; }

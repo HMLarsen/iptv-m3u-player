@@ -34,6 +34,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `titles-and-filters` | grid filters, title page, similar titles, watched episodes, skip intro |
 | `extras` | recent channels, watched films, new marks, up-next card, backup and restore |
 | `settings-card` | settings sections, explained card at the three sizes, reminder actions |
+| `history` | closed stream reconnects in the same quality; other failures change quality; history table |
 | `settings` | measured resolution, error history, access code change, screen saver |
 | `marquee` | sliding text for single-line labels |
 | `soak` | repeated heavy use while watching memory and DOM size |

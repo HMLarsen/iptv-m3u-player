@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.3.5';
+const VERSION = '3.4.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -87,6 +87,7 @@ const SS_RESTORED = 'mugarIptv.restored';
 const RECENT_MAX = 12;
 let RECENT_AFTER = 20000;     // a channel counts as watched after playing this long
 const NEW_KEEP = 12 * 3600;   // "new" marks survive this long after a visit in the same session (s)
+let QUICK_END = 8000;          // a live stream that ends sooner than this after starting did not really play
 const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end
 // What a backup carries. Never the list address (it holds the provider login) nor the access code.
 const BACKUP_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', LS_SEEN, LS_WATCHED, LS_RECENT, 'mugarIptv.settings',
@@ -358,24 +359,82 @@ const LS_AUDIT = 'mugarIptv.audit';
 let auditLog = loadJson(LS_AUDIT, []);
 if (!Array.isArray(auditLog)) auditLog = [];
 // Error history: a small in-memory ring buffer, persisted lazily. Never log stream URLs or credentials.
-function audit(kind, text) {
-  auditLog.push({ t: Date.now(), k: kind, m: String(text || '').slice(0, 160) });
+// One line of history. `more` carries the parts shown in their own columns (channel, quality, format,
+// reason, how long it had played, what the app did next); `m` keeps a plain-text form of the same line.
+function audit(kind, text, more) {
+  const entry = Object.assign({ t: Date.now(), k: kind, m: String(text || '').slice(0, 160) }, more || {});
+  auditLog.push(entry);
   if (auditLog.length > 150) auditLog.splice(0, auditLog.length - 150);
   if (!timers.audit) timers.audit = setTimeout(() => { timers.audit = null; saveJson(LS_AUDIT, auditLog); }, 10000);
+  return entry;
+}
+function auditPlayback(kind, item, detail) {
+  const quality = item.variants ? variantLabel(item) : '';
+  const ext = player.forceExt || (item.kind === 'live' ? liveExt() : item.ext || '');
+  return audit(kind, item.name + (quality ? ' ' + quality : '') + ' · ' + ext + (detail ? ' · ' + detail : ''), {
+    ch: String(item.name || '').slice(0, 80), q: quality, x: ext, why: String(detail || '').slice(0, 80),
+    ran: player.started && player.startedAt ? Math.round((Date.now() - player.startedAt) / 1000) : 0, full: player.full ? 1 : 0
+  });
+}
+const AUDIT_KINDS = { queda: 'Queda', falha: 'Não abriu', demora: 'Demorou', voltou: 'Voltou', desistiu: 'Desistiu', rede: 'Rede', interno: 'Interno' };
+// Entries written before the columns existed only have the text: "name · format · reason".
+function auditParts(e) {
+  if (e.ch !== undefined) return e;
+  const bits = String(e.m || '').split(' · ');
+  if (!/^(queda|falha|demora)$/.test(e.k) || bits.length < 2) return { t: e.t, k: e.k, ch: e.m, q: '', x: '', why: '', ran: 0, act: '', plain: true };
+  return { t: e.t, k: e.k, ch: bits[0], q: '', x: bits[1], why: bits.slice(2).join(' · '), ran: 0, act: '' };
+}
+function spanText(secs) {
+  if (!secs) return '';
+  if (secs < 60) return secs + ' s';
+  if (secs < 3600) return Math.floor(secs / 60) + ' min ' + pad2(secs % 60) + ' s';
+  return Math.floor(secs / 3600) + ' h ' + pad2(Math.floor(secs % 3600 / 60)) + ' min';
+}
+// Drops that come at a steady pace usually have one cause outside the TV.
+function auditPattern(today) {
+  const ended = today.filter(e => e.k === 'queda' && /encerrada/.test(e.why)).slice(0, 6);
+  if (ended.length < 3) return '';
+  const gaps = [];
+  for (let i = 0; i < ended.length - 1; i++) gaps.push((ended[i].t - ended[i + 1].t) / 1000);
+  const avg = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  if (avg > 600 || Math.max.apply(null, gaps) - Math.min.apply(null, gaps) > Math.max(10, avg * 0.25)) return '';
+  return 'As últimas quedas vieram a cada ' + spanText(Math.round(avg)) + ', sempre com a transmissão encerrada pelo provedor. ' +
+    'Isso costuma acontecer quando outra tela usa a mesma assinatura ao mesmo tempo.';
 }
 function openAudit() {
-  const lines = [];
-  if (!auditLog.length) lines.push('Nenhum erro registrado.');
-  let last = '';
-  for (let i = auditLog.length - 1; i >= 0; i--) {
-    const e = auditLog[i], d = new Date(e.t);
-    const day = pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1);
-    if (day !== last) { lines.push('', '── ' + day + ' ──'); last = day; }
-    lines.push(pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) + '  ' + (e.k + '          ').slice(0, 10) + ' ' + e.m);
+  const list = auditLog.map(auditParts).reverse();   // newest first
+  const dayOf = t => { const d = new Date(t); return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1); };
+  const todayKey = dayOf(Date.now()), yesterdayKey = dayOf(Date.now() - 86400000);
+  const today = list.filter(e => dayOf(e.t) === todayKey);
+  const count = re => today.filter(e => re.test(e.k)).length;
+  const perChannel = {};
+  today.forEach(e => { if (/^(queda|falha|demora)$/.test(e.k) && e.ch) perChannel[e.ch] = (perChannel[e.ch] || 0) + 1; });
+  const worst = Object.keys(perChannel).sort((a, b) => perChannel[b] - perChannel[a])[0];
+  const card = (label, value) => '<div><dt>' + label + '</dt><dd>' + escapeHtml(String(value)) + '</dd></div>';
+  let html = '<dl class="au-sum">' + card('Quedas hoje', fmt(count(/^queda$/))) + card('Não abriu hoje', fmt(count(/^(falha|demora)$/))) +
+    card('Voltou sozinho', fmt(count(/^voltou$/))) + card('Canal com mais ocorrências', worst ? worst + ' (' + fmt(perChannel[worst]) + ')' : '—') + '</dl>';
+  const pattern = auditPattern(today);
+  if (pattern) html += '<p class="au-hint">' + escapeHtml(pattern) + '</p>';
+  if (!list.length) html += '<p class="au-empty">Nenhuma ocorrência registrada.</p>';
+  else {
+    html += '<div class="au-row au-head"><span>Hora</span><span>Ocorrência</span><span>Canal ou título</span><span>Qualidade</span><span>Tocou por</span><span>Motivo</span><span>O que o app fez</span></div>';
+    let last = '';
+    list.forEach(e => {
+      const day = dayOf(e.t), d = new Date(e.t);
+      if (day !== last) { last = day; html += '<div class="au-day">' + (day === todayKey ? 'Hoje · ' : day === yesterdayKey ? 'Ontem · ' : '') + day + '</div>'; }
+      const cell = text => '<span>' + escapeHtml(text || '') + '</span>';
+      html += '<div class="au-row' + (e.plain ? ' plain' : '') + '"><span class="au-time">' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds()) + '</span>' +
+        '<span><b class="au-kind k-' + escapeHtml(e.k) + '">' + escapeHtml(AUDIT_KINDS[e.k] || e.k) + '</b></span>' + cell(e.ch) +
+        (e.plain ? '' : cell([e.q, e.x].filter(Boolean).join(' · ')) + cell(spanText(e.ran)) + cell(e.why) + cell(e.act)) + '</div>';
+    });
   }
   $('diag-title').textContent = 'Histórico de erros';
-  $('diag-body').textContent = lines.join('\n').replace(/^\n/, '');
-  $('diag-body').scrollTop = 0;
+  $('diag-hint').textContent = '▲ ▼ rolam · Voltar fecha';
+  $('diag-body').classList.add('hidden');
+  const box = $('audit-body');
+  setHtml(box, html);
+  box.classList.remove('hidden');
+  box.scrollTop = 0;
   $('diag').classList.remove('hidden');
 }
 
@@ -1321,6 +1380,9 @@ function openDiag() {
     if (data.sample[pair[0]]) { lines.push('── exemplo: ' + pair[1] + ' ──'); lines.push(redact(data.sample[pair[0]])); lines.push(''); }
   });
   $('diag-title').textContent = 'Dados do provedor';
+  $('diag-hint').textContent = '▲ ▼ rolam · Voltar fecha · usuário e senha ficam ocultos';
+  $('audit-body').classList.add('hidden');
+  $('diag-body').classList.remove('hidden');
   $('diag-body').textContent = lines.join('\n');
   $('diag-body').scrollTop = 0;
   $('diag').classList.remove('hidden');
@@ -3508,7 +3570,8 @@ function playItem(item, opts) {
 function onPlaybackStarted() {
   if (!player.item) return;
   player.started = true;
-  if (player.autoCycle) audit('voltou', player.item.name + (player.item.variants ? ' ' + variantLabel(player.item) : ''));
+  player.startedAt = Date.now();
+  if (player.autoCycle) { const back = auditPlayback('voltou', player.item, ''); back.ran = 0; }
   player.everStarted = player.item.key;
   if (player.item.kind === 'live') {
     const good = { key: player.item.key, v: currentVariant(player.item).key };
@@ -3538,11 +3601,12 @@ function onPlaybackStarted() {
 function onPlaybackError(detail, timedOut) {
   const item = player.item;
   if (!item || player.failed) return;
-  audit(player.started ? 'queda' : (timedOut ? 'demora' : 'falha'), item.name + (item.variants ? ' ' + variantLabel(item) : '') + ' · ' + (player.forceExt || (item.kind === 'live' ? liveExt() : item.ext || '')) + (detail ? ' · ' + detail : ''));
+  const entry = auditPlayback(player.started ? 'queda' : (timedOut ? 'demora' : 'falha'), item, detail);
   clearTimeout(player.openTimer);
 
   if (item.kind === 'live' && !timedOut && !currentVariant(item).url && !player.extTried) {
     const other = liveExt() === 'm3u8' ? 'ts' : 'm3u8';
+    entry.act = 'Tentou o formato ' + other;
     playItem(item, { full: player.full, list: player.list, retryExt: other, tried: player.tried, firstSel: player.firstSel, auto: player.autoCycle });
     return;
   }
@@ -3555,6 +3619,7 @@ function onPlaybackError(detail, timedOut) {
         item.sel = v;
         if (!player.autoCycle) toast(item.name + ' ' + failed + ' não abriu; tentando ' + variantLabel(item) + '…');
         refreshQualityUi(item);
+        entry.act = 'Tentou ' + variantLabel(item);
         playItem(item, { full: player.full, list: player.list, tried: player.tried, extTried: true, firstSel: player.firstSel, auto: player.autoCycle });
         return;
       }
@@ -3567,6 +3632,7 @@ function onPlaybackError(detail, timedOut) {
   const isLeg = item.variants && item.variants[item.sel].audio === 'leg';
   const insist = item.kind === 'live' && player.everStarted === item.key;
   const quiet = player.autoCycle;
+  entry.act = insist ? 'Nova tentativa automática' : (item.kind === 'live' ? 'Parou e avisou na tela' : 'Fechou o vídeo');
   if (!quiet) toast('Não consegui tocar "' + item.name + (isLeg ? ' (legendado)' : '') + '"' + (detail ? ' (' + detail + ')' : '') +
     (isLeg ? '. As versões legendadas deste canal não abriram; a dublada não foi tentada.' : '. Pode estar fora do ar ou em formato que a TV não suporta.'), 5000);
   if (item.kind === 'live') {
@@ -3589,6 +3655,25 @@ function onPlaybackError(detail, timedOut) {
     stopVideo();
     leaveFullscreenUi();
   }
+}
+
+/*
+ * The provider closed a live stream that was playing. Nothing was wrong with
+ * that quality, so the same one is opened again at once; the quality only
+ * changes if the reconnection itself fails (onPlaybackError then takes over).
+ * A stream that keeps ending right after it starts is treated as a failure.
+ */
+function onLiveEnded() {
+  const item = player.item;
+  if (!item || player.failed) return;
+  const ran = player.started && player.startedAt ? Date.now() - player.startedAt : 0;
+  if (ran < QUICK_END) ui.endedFast = (ui.endedFast || 0) + 1; else ui.endedFast = 0;
+  if (!player.started || ui.endedFast >= 3) { ui.endedFast = 0; onPlaybackError('transmissão encerrada', true); return; }
+  const entry = auditPlayback('queda', item, 'transmissão encerrada');
+  entry.act = 'Reconectou na mesma qualidade';
+  clearTimeout(player.openTimer);
+  playItem(item, { full: player.full, list: player.list, firstSel: player.firstSel, auto: true, retryExt: player.forceExt || '' });
+  if (player.full) setLoading(true, 'Reconectando…');
 }
 
 // Dropped channel: retry from the best quality down, every 10 s (then 30 s), for up to RETRY_GIVE_UP.
@@ -3826,7 +3911,7 @@ function startAvPlay() {
       oncurrentplaytime: function (ms) { if (player.token === token) onTime(ms); },
       onstreamcompleted: function () {
         if (player.token !== token) return;
-        if (item.kind === 'live') onPlaybackError('transmissão encerrada', true); else onPlaybackEnded();
+        if (item.kind === 'live') onLiveEnded(); else onPlaybackEnded();
       },
       onsubtitlechange: function (duration, text) { if (player.token === token) showSubtitle(text, +duration); },
       onerror: function (type) { if (player.token === token) onPlaybackError(String(type || '').replace('PLAYER_ERROR_', '')); }
@@ -5132,8 +5217,9 @@ function onKeyDown(event) {
 
   if (!$('diag').classList.contains('hidden')) {
     event.preventDefault();
-    if (code === KEY.UP) $('diag-body').scrollTop -= 240;
-    else if (code === KEY.DOWN) $('diag-body').scrollTop += 240;
+    const box = $('diag-body').classList.contains('hidden') ? $('audit-body') : $('diag-body');
+    if (code === KEY.UP) box.scrollTop -= 240;
+    else if (code === KEY.DOWN) box.scrollTop += 240;
     else if (code === KEY.BACK || code === KEY.ESC) closeDiag();
     return;
   }

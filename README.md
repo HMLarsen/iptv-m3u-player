@@ -93,7 +93,14 @@ arrows, OK and Back; there are no colour-button functions.
   the background.
 - Splash screen (up to 3 s), UI size (default, reduced, enlarged), screen
   saver after 10 idle minutes on a menu.
-- Error history and provider diagnostics in settings.
+- A live stream that the provider closes while it is playing (typical when
+  another screen uses the same subscription) is reopened at once **in the
+  same quality**. Only a reconnection that fails, or a stream that keeps
+  ending right after it starts, moves to the next quality.
+- Error history in settings, as a table: time, kind, channel, quality and
+  format, how long it had played, the reason and what the app did next,
+  with today's totals and a note when drops come at a steady pace.
+  Provider diagnostics beside it.
 
 ## Caching
 

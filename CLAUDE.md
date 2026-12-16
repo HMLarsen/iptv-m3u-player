@@ -170,6 +170,15 @@ playback:
 - **Screen sweep:** `npm run sweep` shoots every screen
   (`tests/sweep/screens.js`). A new screen or state gets a shot there.
   The set-up screen never shows the saved list address again.
+- **Stream closed by the provider:** `onLiveEnded` reopens the same
+  quality (`QUICK_END` guards against a stream that ends as soon as it
+  starts). Every other failure goes through `onPlaybackError`, which
+  moves to the other format and then the next quality. Do not merge the
+  two: the owner wants the quality kept when the stream was merely closed.
+- **History entries:** `auditPlayback` writes the columns (`ch`, `q`,
+  `x`, `why`, `ran`, `act`); set `act` on the returned entry once the app
+  has decided what to do. `openAudit` draws the table and still reads old
+  text-only entries (`auditParts`).
 - **Category names:** `catPlain` drops the provider's "Canais |",
   "Filmes |", "Séries |" prefix on screen only; keys keep the full name.
 - **Fullscreen menu:** `menuButtons`; entries with `side` are anchored to
