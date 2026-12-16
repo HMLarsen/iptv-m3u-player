@@ -38,6 +38,8 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => showOverlay('bar')); await shot('full-overlay'); await ev(() => showOverlay('menu')); await shot('full-menu');
   for (const id of ['quality', 'guide', 'signal', 'audio']) { await ev(a => menuAction(a), id); await sleep(500); await shot('full-panel-' + id); await key('Escape'); }
   await ev(() => hideOverlay()); await key('ArrowRight'); await sleep(500); await shot('full-channel-strip'); await key('Escape');
+  await ev(() => { hideOverlay(); __av.prepDelay = 1500; __av.end(); }); await sleep(200); await shot('full-reconnecting'); await sleep(1500); await ev(() => { __av.prepDelay = 0; });
+  await ev(() => { __av.failNext = 999; __av.drop(); }); await sleep(1200); await shot('full-dropped-countdown'); await ev(() => { __av.failNext = 0; }); await sleep(2600);
   await ev(() => { reminders.forEach(r => { r.start = Date.now() + 60000; }); saveReminders(); tick(); }); await shot('full-reminder-notice'); await key('Escape');
   await ev(() => { exitFullscreen(); stopVideo(); });
   // ---- films

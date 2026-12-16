@@ -1005,3 +1005,13 @@ body.fullscreen #toast { bottom: auto; top: 110px; }
 
 /* 3.4.1: the fullscreen status of a live channel and the general loading indicator never show together */
 #full-status:not(.hidden) ~ #loading { display: none; }
+
+/* ---------- 3.4.2: findings of the review's screen sweep ---------- */
+/* fullscreen notices keep to the left, clear of the reminder card in the top-right corner */
+body.fullscreen #toast { left: 60px; transform: none; max-width: 860px; text-align: left; }
+/* menu buttons never wrap or squeeze; at the enlarged size they get tighter instead */
+#player-menu { gap: 12px; }
+#player-menu button { flex: 0 0 auto; white-space: nowrap; padding-left: 22px; padding-right: 22px; }
+#player-menu button .ico { flex: 0 0 auto; }
+/* history: the reason and what the app did are read in full */
+.au-row:not(.au-head) span:nth-child(n+6) { white-space: normal; }

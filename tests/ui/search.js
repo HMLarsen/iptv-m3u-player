@@ -38,6 +38,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       headings: [...document.querySelectorAll('#sres .srow h3')].map(h => h.firstChild.textContent).join(' | '), dom: [...document.querySelectorAll('[data-zone="sr-live"] .prog')].filter(e => e.textContent).length + '/' + [...document.querySelectorAll('[data-zone="sr-now"] .chan-card')].length };
   });
   console.log('split        :', JSON.stringify(split));
+  // every card on screen in a result grid has its picture (or its initial), not an empty frame
+  await key('Escape'); await key('Escape'); await p.evaluate(() => { switchTab('live', true); openSearch('live'); searchKey('a'); }); await sleep(900);
+  const blank = await p.evaluate(() => [...document.querySelectorAll('#sres .chan-card')].filter(c => { const r = c.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }).filter(c => { const img = c.querySelector('img'); return img && img.hasAttribute('data-src') && !img.getAttribute('src'); }).length);
+  console.log('grid covers  : cards on screen without a picture =', blank); if (blank) console.log('LASTERROR result grid shows cards whose picture was never asked for');
+  await key('Escape'); await key('Escape'); await p.evaluate(() => { openSearch('all'); });
   if (!/live:\d+,now:\d+/.test(split.ids) || !split.named || !split.showing || split.dom.split('/')[0] !== '0' || split.dom.split('/')[1] === '0') console.log('LASTERROR channel search mixes name and programme matches');
   await key('ArrowRight', 6); await key('ArrowDown'); console.log('into 2nd sec :', await p.evaluate(() => zoneName(zoneOf(document.activeElement))));
   await p.screenshot({ path: __dirname + '/out/search-split.jpg', type: 'jpeg', quality: 70 });

@@ -43,6 +43,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => { const d = ui.detail; playEpisode(d.seasonKeys[0], 0, 0); }); await sleep(1200); await p.evaluate(() => { __av.setPos(player.dur - 15000); }); await sleep(1200);
   console.log('up-next shown         ', await p.evaluate(() => !document.getElementById('up-next').classList.contains('hidden') + ' ' + document.getElementById('un-title').textContent.slice(0, 40))); await check('up-next card');
   await p.evaluate(() => { exitFullscreen(); stopVideo(); closeDetail(); });
+  // error history table: channel names and reasons come from the list
+  await p.evaluate(() => { const it = getIndex(data.live.items).visible[0]; playItem(it, { full: false, list: [it] }); }); await sleep(900);
+  await p.evaluate(() => { __av.failNext = 999; __av.drop('<img src=x onerror="window.__xss=1">'); }); await sleep(1200);
+  await p.evaluate(() => { __av.failNext = 0; stopVideo(); openAudit(); }); await sleep(400);
+  console.log('history rows          ', await p.evaluate(() => document.querySelectorAll('#audit-body .au-row').length)); await check('error history table'); await key('Escape');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   if (errs.length) console.log('LASTERROR ' + errs.join(' | '));
   if (!bad) console.log('no provider markup rendered');

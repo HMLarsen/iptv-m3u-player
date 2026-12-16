@@ -100,9 +100,36 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('names shown as text, table inside the panel', view.injected === 0 && view.wide <= 0, JSON.stringify({ injected: view.injected, wide: view.wide }));
   for (const sc of [1, 2]) { const fit = await p.evaluate(async s => { settings.uiScale = s; applyUiScale(); openAudit(); await new Promise(r => setTimeout(r, 200)); const box = document.getElementById('audit-body').getBoundingClientRect(); let wide = 0; document.querySelectorAll('#audit-body .au-row, #audit-body .au-sum').forEach(x => { wide = Math.max(wide, x.getBoundingClientRect().right - box.right); }); return Math.round(wide); }, sc); check('fits at interface size ' + sc, fit <= 0, fit); if (sc === 2) await p.screenshot({ path: __dirname + '/out/history-large.jpg', type: 'jpeg', quality: 80 }); }
   await p.keyboard.press('ArrowDown'); await p.keyboard.press('Escape'); await sleep(200);
+  const cut = await p.evaluate(() => [...document.querySelectorAll('#audit-body .au-row:not(.au-head) span:nth-child(7)')].filter(x => x.scrollWidth > x.clientWidth + 1).length);
+  check('what the app did is never cut, even enlarged', cut === 0, cut);
   check('Back closes it', await p.evaluate(() => document.getElementById('diag').classList.contains('hidden')));
   await p.evaluate(() => { settings.uiScale = 0; applyUiScale(); openDiag(); }); await sleep(300);
   check('provider data still shown as text', await p.evaluate(() => !document.getElementById('diag-body').classList.contains('hidden') && document.getElementById('audit-body').classList.contains('hidden') && document.getElementById('diag-body').textContent.length > 50));
+  // fullscreen at the three sizes: menu buttons on one line each, inside the screen; a notice never under the reminder card
+  for (const sc of [0, 1, 2]) {
+    const m = await p.evaluate(async s => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      closeDiag(); settings.uiScale = s; applyUiScale(); switchTab('series', true); await wait(300);
+      openDetail(getIndex(data.series.items).visible.filter(x => /Mist/.test(x.name))[0] || getIndex(data.series.items).visible[0]);
+      for (let i = 0; i < 30 && !(ui.detail && ui.detail.seasons && ui.detail.seasonKeys.length); i++) await wait(200);
+      playEpisode(ui.detail.seasonKeys[0], 0, 0); await wait(1200); showOverlay('menu'); await wait(300);
+      const box = document.getElementById('player-menu'), kids = [...box.querySelectorAll('button')];
+      const hs = kids.map(k => Math.round(k.getBoundingClientRect().height)), right = Math.max(...kids.map(k => k.getBoundingClientRect().right));
+      const res = { buttons: kids.length, heights: [...new Set(hs)].length, inside: right <= innerWidth + 1, noOverlap: kids.every((k, i) => !i || k.getBoundingClientRect().left >= kids[i - 1].getBoundingClientRect().right - 1) };
+      hideOverlay(); exitFullscreen(); closeDetail(); return res;
+    }, sc);
+    check('episode menu on one line at size ' + sc, m.buttons >= 6 && m.heights === 1 && m.inside && m.noOverlap, JSON.stringify(m));
+  }
+  const clash = await p.evaluate(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    settings.uiScale = 2; applyUiScale(); switchTab('live', true); const list = getIndex(data.live.items).visible; playItem(list[0], { full: true, list }); await wait(1200);
+    reminders = [{ k: list[1].key, name: list[1].name, title: 'Programa com um nome bem comprido para o aviso', start: Date.now() + 60000 }]; saveReminders(); tick(); await wait(300);
+    toast('Não consegui tocar "' + list[0].name + '" (CONNECTION_FAILED). Pode estar fora do ar ou em formato que a TV não suporta.', 4000); await wait(200);
+    const a = document.getElementById('toast').getBoundingClientRect(), b = document.getElementById('reminder').getBoundingClientRect();
+    const res = { ar: [a.left, a.right, a.top, a.bottom].map(Math.round), br: [b.left, b.right, b.top, b.bottom].map(Math.round), both: a.width > 0 && b.width > 0, apart: a.right <= b.left || a.top >= b.bottom || b.right <= a.left, toastIn: a.left >= 0 && a.right <= innerWidth };
+    dismissReminder(); exitFullscreen(); stopVideo(); settings.uiScale = 0; applyUiScale(); return res;
+  });
+  check('fullscreen notice and reminder card do not overlap', clash.both && clash.apart && clash.toastIn, JSON.stringify(clash));
   check('no page errors', errs.length === 0, errs.join(' / '));
   await b.close();
 })();

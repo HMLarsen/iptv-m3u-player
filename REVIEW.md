@@ -89,68 +89,73 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
-**Version 3.3.2, December 2026** (reviewed code; later versions add features only). Numbers from `npm run perf` (mock
+**Version 3.4.2, December 2026.** Numbers from `npm run perf` (mock
 catalogue of 20,000 films, 6,000 series and 1,800 channels; CPU slowed 6×;
-a sandbox, not the TV). Two runs of the same code differ by up to a third,
-so small differences mean nothing.
+a sandbox, not the TV). The sandbox itself varies a lot from run to run:
+during this review the same code gave 0, 5, 9, 18 and 20 freezes for
+"40 rows down the grid", and the version reviewed last time gave 4 and 15
+on the same machine in the same minutes. Read the table as "no change".
 
-| | 3.0.0 | 3.3.1 (start of this review) | 3.3.2 |
-|---|---|---|---|
-| Start from cache: longest freeze | about 190 ms | 153 ms | 149 ms |
-| Start from cache: total time frozen | about 0.7 s | 0.58 s | 0.64 s |
-| First visit to Films | about 85 ms | 91 ms | 68 ms |
-| Opening the general search | about 135 ms | 167 ms | 93 ms |
-| 40 rows down the films grid: freezes | 16 (before 3.1) | 0 | 0 |
-| Hourly refresh with nothing new: total time frozen | about 0.5 s | 0.39 s | 0.37 s |
-| Memory after loading everything | 20 MB | 20 MB | 20 MB |
-| Memory across 4 rounds of `soak.js` | | 2.6 → 2.8 MB, 790 nodes, flat | |
+| | 3.0.0 | 3.3.2 (last review) | 3.4.1 (start) | 3.4.2 |
+|---|---|---|---|---|
+| Start from cache: longest freeze | about 190 ms | 149 ms | 173–195 ms | 178 ms |
+| Start from cache: total time frozen | about 0.7 s | 0.64 s | 0.83–0.90 s | 0.70 s |
+| First visit to Films | about 85 ms | 68 ms | 110 ms | 100 ms |
+| Opening the general search | about 135 ms | 93 ms | 137–183 ms | 125 ms |
+| 40 rows down the films grid: freezes | 16 (before 3.1) | 0 | 5–20 | 0 |
+| Hourly refresh with nothing new: total time frozen | about 0.5 s | 0.37 s | 0.52–0.71 s | 0.58 s |
+| Memory after loading everything | 20 MB | 20 MB | 20 MB | 20 MB |
 
-Outcome: the features added since 3.0 (settings card, backup, new and
-watched marks, recent channels, up-next card, one-line toolbar) cost nothing
-measurable at start-up, in the lists or in memory. No speed change was kept
-in this review, because none held up when measured.
+Memory across 4 rounds of `soak.js`: 2.7 → 2.8 MB, 792 nodes, flat.
 
-What changed:
+Outcome: what was added since the last review (channel search in two
+sections, error history as a table, reconnection in the same quality when
+the provider closes the stream) costs nothing measurable. No speed change
+was made: nothing stood out above the noise.
 
-- Hostile-data test extended to the screens added since 3.0 (settings
-  account and reminder cards, recent channels, up-next card): nothing from
-  the provider is rendered as markup.
-- Dead code removed: three unused functions and eight unused style rules.
-- Repository guard added to `npm run check` and CI (`tests/repo-check.js`):
-  no private file or list address with a login tracked, one version
-  everywhere.
+What changed, all from the screen sweep (67 screens at the standard size
+and 67 enlarged, every one looked at):
 
-Tried and dropped:
+- Fullscreen notices keep to the left, so they no longer sit under the
+  reminder card.
+- Player menu buttons never wrap: at the enlarged size the episode menu
+  broke each label onto two lines.
+- Result grid of the channel search: the fourth row showed empty frames
+  because only three rows of pictures were asked for.
+- Error history, enlarged: "what the app did" was cut with "…"; it now
+  wraps.
+- Sweep extended with the reconnecting and dropped-with-countdown states.
+- Hostile-data test extended to the error history table.
 
-- `contain: layout` on the two list boxes: four alternating profiles showed
-  no consistent gain (455–552 ms against 465–468 ms for 30 grid rows).
+Left for the owner to decide (design, not defects):
+
+- A notice on the browsing screens appears over the lower rows of a list
+  (for example right over the programme a reminder was just created for).
+- A dropped channel shows both the notice and the status in the middle of
+  the screen, saying nearly the same thing.
 
 Checked, nothing to do:
 
-- Platform table: 2024 TVs are still Tizen 8.0 / M108; the newest row is
-  2026, Tizen 10.0 / M130. Syntax stays at ES2020.
-- Dependencies: every dev dependency at its latest version, `npm audit`
-  0 vulnerabilities, hls.js 1.7.5 still the latest.
-- ESLint with security rules: 0 findings. Markup still goes only through
-  `setHtml` / `addHtml`.
-- `tizen_web_project.yaml` lists every file under `app/`; nothing to add.
-- Screen sweep (added in 3.3.5): 42 screens looked at; four defects fixed
-  (saved list address shown on the set-up screen, oversized player panels,
-  notices over the fullscreen menu, half rows in settings).
-- Layout tests at the three interface sizes pass, including the new
-  settings card and toolbar.
+- Platform table: 2024 TVs are still Tizen 8.0 / M108; newest row is 2026,
+  Tizen 10.0 / M130.
+- Dependencies: all at their latest version, `npm audit` 0 vulnerabilities,
+  hls.js 1.7.5 still the latest.
+- ESLint with security rules: 0 findings. 17 UI scripts pass.
 
 Not verified, or left for next time:
 
-- Nothing since 3.0 was run on a real TV. First things to confirm there:
-  the backup file (does `documents` survive a reinstall, is the USB stick
-  found), the settings card, the one-line toolbar.
-- CodeQL only runs on GitHub; its results have not been seen.
+- 3.4.0 to 3.4.2 have not been run on a real TV yet (3.3.5 was confirmed
+  there by the owner). First things to confirm: reconnection in the same
+  quality when the stream is closed, the single "Reconectando" indicator,
+  the history table.
+- With one screen allowed by the provider and two TVs watching, each
+  reconnection may close the other TV's stream; the app cannot fix that.
+- CodeQL only runs on GitHub; its results have not been seen here.
 - The desktop hls.js path could not be exercised in the sandbox.
-- The largest remaining freeze at start (about 140 ms, throttled) is the
-  background refresh hashing the provider's answer on the main thread. A
-  worker would remove it; the owner chose to leave the refresh as it is.
-- `style.css` has grown by appended override blocks; folding them into the
-  original rules would make it easier to read, with no speed to gain.
+- The largest remaining freeze at start (the background refresh hashing
+  the provider's answer on the main thread) is still there by the owner's
+  choice.
+- `style.css` keeps growing by appended override blocks; folding them into
+  the original rules would make it easier to read, with no speed to gain.
 - `required_version` in `config.xml` is still 3.0 although the code needs
   Tizen 7.0 or later.

@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.1';
+const VERSION = '3.4.2';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -5038,7 +5038,7 @@ function renderSearch() {
       row.list.slice(0, row.shown).map(searchCardHtml(row.kind)).join('') + '</div></section>';
   }).join(''));
   const strips = box.querySelectorAll('.strip, .sgrid');
-  for (let i = 0; i < strips.length; i++) loadCovers(strips[i], 0, grid ? SR_COLS[st.rows[i].kind] * 3 : STRIP_AHEAD);
+  for (let i = 0; i < strips.length; i++) loadCovers(strips[i], 0, grid ? st.rows[i].shown : STRIP_AHEAD);   // a grid shows its whole first batch
   const first = st.rows.length ? 'sr-' + st.rows[0].id : '';
   $('skeys').setAttribute('data-right', first); $('sact').setAttribute('data-right', first);
   const total = st.rows.reduce((sum, r) => sum + r.list.length, 0);
