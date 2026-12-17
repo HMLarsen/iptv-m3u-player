@@ -67,7 +67,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    few of its screenshots.
 8. **Screen sweep.** Run `npm run sweep` (standard size) and
    `npm run sweep 2` (enlarged). It photographs every screen and state
-   into `tests/sweep/out/` (about 65 shots per size). Look at all of them,
+   into `tests/sweep/out/` (about 70 shots per size). Look at all of them,
    a few at a time, as a user would on the TV, and note:
    - text cut, overlapping or misaligned; rows cut in half; empty boxes
      much larger than their content;
@@ -140,10 +140,15 @@ Checked, nothing to do:
   Tizen 10.0 / M130.
 - Dependencies: all at their latest version, `npm audit` 0 vulnerabilities,
   hls.js 1.7.5 still the latest.
-- ESLint with security rules: 0 findings. 17 UI scripts pass.
+- ESLint with security rules: 0 findings. 17 UI scripts pass (19 since
+  3.4.5, with `vod-fullscreen` and `routes`).
 
 Not verified, or left for next time:
 
+- 3.4.3 (opening time in the signal panel) and 3.4.4 (title pages and
+  film/episode fullscreen reworked) ran on the TV; 3.4.5 (full-width
+  title, narrower fullscreen margins, panel headings, season pills,
+  Back retracing similar titles) was only run in the simulator.
 - 3.4.0 to 3.4.2 have not been run on a real TV yet (3.3.5 was confirmed
   there by the owner). First things to confirm: reconnection in the same
   quality when the stream is closed, the single "Reconectando" indicator,

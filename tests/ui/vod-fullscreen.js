@@ -1,0 +1,114 @@
+// Film and episode in fullscreen: the same lines for both, the episode list, the About panel,
+// and a menu that fits at the three interface sizes.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const bad = m => { console.log('LASTERROR ' + m); };
+  await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
+  await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(1500);
+  const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(90); } };
+  const lines = () => p.evaluate(() => {
+    const vis = id => { const e = document.getElementById(id); return !!e && !e.classList.contains('hidden') && e.getBoundingClientRect().width > 0; };
+    const chip = document.getElementById('player-chan').getBoundingClientRect(), clock = document.getElementById('player-clock').getBoundingClientRect();
+    return { chip: vis('player-chan') ? document.getElementById('player-chan-name').textContent : null, chipLeft: Math.round(chip.left), clockRight: Math.round(innerWidth - clock.right),
+      name: vis('player-name') ? document.getElementById('player-name').textContent : null, sub: document.getElementById('player-sub').textContent, logo: vis('player-logo') };
+  });
+  const fits = () => p.evaluate(() => {
+    const m = document.getElementById('player-menu'), rows = new Set([...m.children].map(x => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); }));
+    return { over: m.scrollWidth - m.clientWidth, last: Math.round(innerWidth - m.lastElementChild.getBoundingClientRect().right), rows: rows.size, tight: m.classList.contains('tight'), n: m.children.length };
+  });
+  const about = () => p.evaluate(() => {
+    const body = document.getElementById('panel-body'), panel = document.getElementById('player-panel').getBoundingClientRect(), bar = document.getElementById('pbar').getBoundingClientRect(), clock = document.getElementById('player-clock').getBoundingClientRect();
+    return { cut: body.scrollHeight - body.clientHeight, overBar: Math.round(panel.bottom - bar.top), underClock: Math.round(panel.top - clock.bottom), right: Math.round(innerWidth - panel.right),
+      plotLines: Math.round(body.querySelector('.ab-plot').getBoundingClientRect().height / parseFloat(getComputedStyle(body.querySelector('.ab-plot')).lineHeight) / uiScale()),
+      title: body.querySelector('.ab-title').textContent, rows: [...body.querySelectorAll('.ab-h')].map(x => x.textContent), pillsCut: [...body.querySelectorAll('.ab-pills')].some(x => x.getBoundingClientRect().right > panel.right) };
+  });
+
+  for (const sc of [0, 1, 2]) {
+    // ---- film
+    await p.evaluate(async s => { const wait = ms => new Promise(r => setTimeout(r, ms));
+      settings.uiScale = s; applyUiScale(); switchTab('movies', true); await wait(500);
+      const film = getIndex(data.movies.items).visible[5]; openDetail(film); await wait(800);
+      // a long synopsis and many names: the panel must still fit
+      const info = data.infoCache[currentVariant(film).key]; if (info && info.info) { info.info.plot = 'Uma sinopse comprida para ocupar várias linhas do painel. '.repeat(12); info.info.cast = 'Ana Maria Silva Santos, João Pedro Souza Lima, Carla Dias Prado, Pedro Lima, Marta Rocha, Luís Prado'; }
+      document.getElementById('detail-play').click(); await wait(1200); __av.setPos(1500000); showOverlay('menu'); await wait(900); }, sc);
+    const fl = await lines(), fm = await fits();
+    console.log('size ' + sc + ' film   :', JSON.stringify(fl), JSON.stringify(fm));
+    if (!fl.chip || fl.name !== null || fl.logo) bad('film fullscreen: the name belongs in the top-left chip only (size ' + sc + ')');
+    if (!/termina às \d\d:\d\d/.test(fl.sub)) bad('film fullscreen: no end time under the name (size ' + sc + ')');
+    if (fl.chipLeft > 50 * (sc === 2 ? 1.15 : 1) || fl.clockRight < 0 || Math.abs(fl.clockRight - fl.chipLeft) > 1 || Math.abs(fm.last - fl.chipLeft) > 6) bad('film fullscreen: name left / clock right (size ' + sc + ')');
+    if (fm.over > 1 || fm.last < 0 || fm.rows !== 1) bad('film menu does not fit (size ' + sc + ')');
+    await p.evaluate(() => menuAction('about')); await sleep(300);
+    const fa = await about(); console.log('size ' + sc + ' about  :', JSON.stringify(fa));
+    if (fa.cut > 1 || fa.overBar > 0 || fa.underClock < 0 || fa.right < 0 || fa.pillsCut) bad('About panel is cut or covers the bar (film, size ' + sc + ')');
+    if (fa.plotLines < 2 || fa.plotLines > 4 || fa.rows.join() !== 'Gêneros,Direção,Elenco') bad('About panel content (film, size ' + sc + '): ' + JSON.stringify(fa));
+    if (sc === 0) await p.screenshot({ path: __dirname + '/out/vod-fullscreen-film-about.jpg', type: 'jpeg', quality: 72 });
+    await key('Escape'); await sleep(200);
+    if (await p.evaluate(() => ui.panel || !player.item)) bad('Back must close only the About panel');
+    await p.evaluate(() => menuAction('pause')); await sleep(300);
+    if (!/Pausado/.test((await lines()).sub)) bad('paused film must say so under the name');
+    await p.evaluate(() => { menuAction('pause'); hideOverlay(); exitFullscreen(); stopVideo(); closeDetail(); }); await sleep(400);
+
+    // ---- episode
+    await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms));
+      switchTab('series', true); await wait(700); openDetail(data.series.items.find(i => /Dark/.test(i.name)) || data.series.items[0]); await wait(1000);
+      playEpisode(ui.detail.seasonKeys[0], 0, 0); await wait(1200); showOverlay('menu'); await wait(900); });
+    const el = await lines(), em = await fits();
+    console.log('size ' + sc + ' episode:', JSON.stringify(el), JSON.stringify(em));
+    const serie = await p.evaluate(() => ui.detail.item.name);
+    if (el.chip !== serie || !/^T\d+ E\d+/.test(el.name || '') || !/termina às/.test(el.sub)) bad('episode fullscreen: series in the chip, episode as the big line, end time below (size ' + sc + ')');
+    if (em.over > 1 || em.last < 0 || em.rows !== 1) bad('episode menu does not fit (size ' + sc + '): ' + JSON.stringify(em));
+    const labels = await p.evaluate(() => [...document.getElementById('player-menu').children].map(x => x.getAttribute('data-action')));
+    if (labels.indexOf('episodes') !== 1 || labels[labels.length - 1] !== 'fav' || labels[labels.length - 2] !== 'next') bad('episode menu order: ' + labels.join());
+    // ---- episode list: opens on the one playing, OK on another plays it, still one stream
+    await p.evaluate(() => { const btn = document.querySelector('#player-menu [data-action="episodes"]'); btn.focus(); }); await key('Enter'); await sleep(300);
+    const ep = await p.evaluate(() => { const body = document.getElementById('panel-body'), panel = document.getElementById('player-panel').getBoundingClientRect(), bar = document.getElementById('pbar').getBoundingClientRect();
+      return { open: ui.panel, n: body.children.length, heading: document.getElementById('panel-title').textContent, head: [...document.querySelectorAll('#panel-head p')].map(x => x.textContent), pills: [...document.querySelectorAll('#panel-head .season')].map(x => x.textContent + (x.classList.contains('active') ? '*' : '')), focus: document.activeElement.getAttribute('data-pep'), mark: document.activeElement.querySelector('.d').textContent, overBar: Math.round(panel.bottom - bar.top),
+        cutText: [...body.querySelectorAll('.n')].filter(x => x.scrollWidth > x.clientWidth + 1).length }; });
+    console.log('size ' + sc + ' ep list:', JSON.stringify(ep));
+    if (ep.heading !== 'Episódios' || ep.head[0] !== serie || ep.pills.length !== 3 || ep.pills[0] !== 'Temporada 1*') bad('episode list heading: series on top, season pills under it (size ' + sc + ')');
+    if (ep.open !== 'episodes' || ep.n < 2 || ep.focus !== '0' || ep.mark !== 'tocando' || ep.overBar > 0) bad('episode list panel (size ' + sc + ')');
+    if (sc === 0) await p.screenshot({ path: __dirname + '/out/vod-fullscreen-episodes.jpg', type: 'jpeg', quality: 72 });
+    const before = await p.evaluate(() => __av.opens());
+    await key('ArrowDown', 2); await key('Enter'); await sleep(1500);
+    const after = await p.evaluate(() => ({ num: player.item.index, kind: player.item.kind, opens: __av.opens(), panel: ui.panel, state: __av.state, full: ui.full !== false }));
+    console.log('size ' + sc + ' jump   :', JSON.stringify(after), 'new opens', after.opens - before);
+    if (after.num !== 2 || after.kind !== 'episode' || after.opens - before !== 1 || after.panel) bad('choosing an episode in the list must play it with one new stream (size ' + sc + ')');
+    // ---- another season: pills above the list change only the list; choosing an episode there plays it
+    await p.evaluate(() => { showOverlay('menu'); }); await sleep(300); await p.evaluate(() => menuAction('episodes')); await sleep(300);
+    await key('ArrowUp', 3); await key('ArrowRight'); await key('Enter'); await sleep(300);
+    const s2 = await p.evaluate(() => ({ focus: document.activeElement.textContent, active: [...document.querySelectorAll('#panel-head .season.active')].map(x => x.textContent).join(), playingMarks: document.querySelectorAll('#panel-body .active').length, n: document.getElementById('panel-body').children.length, opens: __av.opens(), still: player.item.season + '/' + player.item.index, panel: ui.panel,
+      pillsIn: [...document.querySelectorAll('#panel-head .season')].slice(0, 2).every(x => x.getBoundingClientRect().right <= document.getElementById('player-panel').getBoundingClientRect().right) }));
+    console.log('size ' + sc + ' season :', JSON.stringify(s2));
+    if (s2.focus !== 'Temporada 2' || s2.active !== 'Temporada 2' || s2.playingMarks !== 0 || s2.n < 2 || s2.opens !== after.opens || s2.panel !== 'episodes' || !s2.pillsIn) bad('season pill must swap the list without opening anything (size ' + sc + ')');
+    if (sc === 0) await p.screenshot({ path: __dirname + '/out/vod-fullscreen-season.jpg', type: 'jpeg', quality: 72 });
+    await key('ArrowDown'); await key('Enter'); await sleep(1500);
+    const j2 = await p.evaluate(() => ({ season: player.item.season, index: player.item.index, opens: __av.opens(), panel: ui.panel, state: __av.state }));
+    console.log('size ' + sc + ' jump s2:', JSON.stringify(j2));
+    if (j2.season !== '2' || j2.index !== 0 || j2.opens - after.opens !== 1 || j2.panel) bad('episode of another season must play with one new stream (size ' + sc + ')');
+    await p.evaluate(() => { showOverlay('menu'); }); await sleep(300); await p.evaluate(() => menuAction('about')); await sleep(300);
+    // left edges: heading, title and every line of the About panel start together
+    const edges = () => p.evaluate(() => { const l = e => Math.round(e.getBoundingClientRect().left); const body = document.getElementById('panel-body');
+      return { head: l(document.getElementById('panel-title')), kids: [...body.children].filter(c => c.getBoundingClientRect().height > 0 && !c.classList.contains('pn-gap')).map(c => l(c.firstElementChild && c.classList.contains('panel-item') ? c.firstElementChild : c)), heading: document.getElementById('panel-title').textContent, lines: [...document.querySelectorAll('#panel-head p')].map(x => x.textContent), headLeft: [...document.querySelectorAll('#panel-head p')].map(l) }; });
+    const ae = await edges(); if (ae.kids.some(x => Math.abs(x - ae.head) > 1)) bad('About panel lines are not aligned on the left (size ' + sc + '): ' + JSON.stringify(ae));
+    await p.evaluate(() => { closePanel(); menuAction('signal'); }); await sleep(300);
+    const se = await edges(); console.log('size ' + sc + ' signal :', JSON.stringify(se));
+    if (se.heading !== 'Sinal' || se.lines[0] !== serie || !/^T\d+ E\d+/.test(se.lines[1] || '')) bad('Signal panel: series as the title, episode under it (size ' + sc + ')');
+    if (se.kids.length < 3 || se.kids.concat(se.headLeft).some(x => Math.abs(x - se.head) > 1)) bad('Signal panel lines are not aligned on the left (size ' + sc + ')');
+    const sg = await p.evaluate(() => { const b = document.getElementById('panel-body'), pr = document.getElementById('player-panel').getBoundingClientRect(); return { cut: b.scrollHeight - b.clientHeight, overBar: Math.round(pr.bottom - document.getElementById('pbar').getBoundingClientRect().top), underClock: Math.round(pr.top - document.getElementById('player-clock').getBoundingClientRect().bottom) }; });
+    if (sg.cut > 1 || sg.overBar > 0 || sg.underClock < 0) bad('Signal panel is cut (size ' + sc + '): ' + JSON.stringify(sg));
+    if (sc === 0) await p.screenshot({ path: __dirname + '/out/vod-fullscreen-signal.jpg', type: 'jpeg', quality: 72 });
+    await p.evaluate(() => { closePanel(); menuAction('about'); }); await sleep(300);
+    const ea = await about(); console.log('size ' + sc + ' about ep:', JSON.stringify(ea));
+    if (ea.title !== serie || ea.cut > 1 || ea.overBar > 0) bad('About panel for an episode shows the series and fits (size ' + sc + ')');
+    await p.evaluate(() => { closePanel(); hideOverlay(); exitFullscreen(); stopVideo(); closeDetail(); }); await sleep(400);
+  }
+  await p.evaluate(() => { settings.uiScale = 0; applyUiScale(); });
+  console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors) + (ui.lastError || '')));
+  await b.close();
+  if (errs.length) process.exit(1);
+})();

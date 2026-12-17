@@ -182,7 +182,35 @@ playback:
 - **Category names:** `catPlain` drops the provider's "Canais |",
   "Filmes |", "Séries |" prefix on screen only; keys keep the full name.
 - **Fullscreen menu:** `menuButtons`; entries with `side` are anchored to
-  the right (next episode, favourite star without text).
+  the right (next episode, favourite star without text). When the row
+  would not fit (episode menu at the enlarged size) the menu gets the
+  class `tight`; that is measured only when the set of buttons changes
+  (`ui.menuSig`), never on the periodic redraw.
+- **Film / episode in fullscreen:** one pattern for both. `#player-chan`
+  (top left) carries the film or series name, `#player-name` only the
+  episode line (`episodeLabel`), `#player-sub` comes from `vodSubline`
+  (year for a film, "Pausado" or "termina às HH:MM"). The clock is
+  always the last item of the top row (`margin-left: auto`).
+  Side margins of everything in fullscreen are 40 px, like top and bottom.
+  `openPanel(id, title, html, head)`: `head` fills `#panel-head`, fixed
+  lines above the list built by `panelHead` (title of what is playing,
+  then the episode, or season pills in zone `phead`). Text in About,
+  Signal and Episodes shares one left edge.
+  Panels: `episodes` (`openEpisodesPanel(season)`, `data-pep`, season
+  pills `data-pseason` swap only the list; plays through
+  `playEpisode`, so still one stream) and `about` (class `about` on the
+  panel: wider, content never scrolls, synopsis clamped to 4 lines).
+- **Routes:** `ui.detailTrail` holds the title pages opened one from
+  another. Use `openDetailFrom(item)` for that (never `openDetail(item,
+  true)` directly); `goBack` calls `backDetail` first; `closeDetail`
+  and a fresh `openDetail(item)` clear the trail.
+- **Title page:** `#detail-title` is absolutely positioned across
+  `.detail-cols` (full width beside the poster); the main column and the
+  episode panel start under it. `.detail-cols` = left column (`.detail-top` + facts
+  card) and, for a series, `#detail-series` on the right. Its inner box
+  is absolutely positioned so the list never stretches the page. The
+  facts card ends with rows of pills: genres, direction, cast (cast
+  always last). Versions appear only in the row above the buttons.
 - **UI size:** `applyUiScale` (transform on `body`; no-op at default).
   `applyRect` compensates for the scale.
 - **Audit:** `audit(kind, text)` appends to the error history (memory,

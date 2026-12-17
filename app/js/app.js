@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.3';
+const VERSION = '3.4.5';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -176,6 +176,7 @@ const ui = {
   rails: [], railsRendered: 0, heroItem: null,
   focusedLive: null,
   detail: null,
+  detailTrail: [],   // title pages opened one from another (similar titles): Back walks them in reverse
   adultUnlocked: false,
   pin: '',
   overlay: 'none',
@@ -2948,6 +2949,7 @@ function setCardAct(btn) {
 /* ---------- title page (movie / series) ---------- */
 
 function openDetail(item, keepFrom) {
+  if (!keepFrom) ui.detailTrail = [];
   const from = keepFrom && ui.detail ? ui.detail.from : document.activeElement;
   ui.detail = { item, info: null, seasons: null, season: null, from };
   $('detail-title').textContent = item.name;
@@ -3021,14 +3023,12 @@ function renderDetailInfo(item, info) {
   if (age) chips.push('<span class="age">' + esc(age) + '</span>');
   setHtml($('detail-chips'), chips.join(''));
   const genres = String(info.genre || item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean).slice(0, 6);
-  setHtml($('detail-genres'), genres.map(g => '<span>' + esc(g) + '</span>').join(''));
+  setHtml($('detail-genres'), '');   // genres are a row of the card below, with cast and direction
   $('detail-plot').textContent = info.plot || info.description || item.plot || '';
 
   const facts = [];
   const fact = (label, value) => { if (value) facts.push('<div class="fact"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>'); };
   const cast = String(info.cast || info.actors || item.cast || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, 10);
-  if (cast.length) facts.push('<div class="fact wide"><dt>Elenco</dt><dd class="people">' + cast.map(n => '<span>' + esc(n) + '</span>').join('') + '</dd></div>');
-  fact('Direção', info.director);
   fact('Lançamento', fmtDate(info.releasedate || info.releaseDate || info.release_date));
   fact('País', info.country);
   if (item.kind === 'series' && ui.detail && ui.detail.seasonKeys && ui.detail.seasonKeys.length) {
@@ -3043,10 +3043,15 @@ function renderDetailInfo(item, info) {
   if (a.codec_name) file.push(String(a.codec_name).toUpperCase() + (+a.channels ? ' ' + (+a.channels === 6 ? '5.1' : (+a.channels === 8 ? '7.1' : (+a.channels === 2 ? 'estéreo' : a.channels + ' canais'))) : ''));
   if (+info.bitrate) file.push(fmt(+info.bitrate) + ' kbps');
   fact('Arquivo', file.join('  ·  '));
-  if (item.variants) fact('Versões', item.variants.map(x => x.label).join('  ·  '));
   const cats = item.cats ? Object.keys(item.cats) : (item.cat ? [item.cat] : []);
   fact(cats.length > 1 ? 'Categorias' : 'Categoria', cats.slice(0, 4).map(catPlain).join('  ·  '));
   if (item.added) { const d = new Date(item.added * 1000); if (d.getFullYear() > 2000) fact('Adicionado em', pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear()); }
+  // the cast closes the card; versions are not repeated here, they are chosen in the row above the buttons
+  // labelled rows of pills close the card: genres, direction, cast (always last)
+  const pills = (label, list) => { if (list.length) facts.push('<div class="fact wide row"><dt>' + label + '</dt><dd class="people">' + list.map(n => '<span>' + esc(n) + '</span>').join('') + '</dd></div>'); };
+  pills('Gêneros', genres);
+  pills('Direção', String(info.director || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, 4));
+  pills('Elenco', cast);
   setHtml($('detail-facts'), facts.join(''));
 }
 
@@ -3076,12 +3081,19 @@ function renderSimilar(item) {
   setHtml(box, list.map(posterHtml).join(''));
   loadStripCovers(box, 0);
   $('detail-similar-wrap').classList.toggle('hidden', !list.length);
+  // coming back from a similar title: put the focus on its card again, unless the user already moved
+  const want = ui.detail.focusSim;
+  ui.detail.focusSim = null;
+  if (want && document.activeElement === $('detail-play')) {
+    const cards = box.children;
+    for (let i = 0; i < cards.length; i++) if (cards[i].getAttribute('data-key') === want) { focusEl(cards[i]); break; }
+  }
 }
 
 function detailScrollFor(name) {
   const sc = $('detail-scroll');
   if (name === 'detail-actions' || name === 'detail-versions') sc.scrollTop = 0;
-  else if (name === 'detail-seasons' || name === 'detail-episodes') sc.scrollTop = $('detail-series').offsetTop - 24;
+  else if (name === 'detail-seasons' || name === 'detail-episodes') sc.scrollTop = 0;   // the episode panel sits beside the title
   else if (name === 'detail-similar') { const w = $('detail-similar-wrap'); sc.scrollTop = Math.max(0, w.offsetTop + w.offsetHeight + 30 - sc.clientHeight); }
 }
 
@@ -3111,7 +3123,7 @@ function renderVersionChips() {
   const item = ui.detail && ui.detail.item;
   box.__last = null;
   if (!item || !item.variants) { setHtml(box, ''); box.classList.add('hidden'); return; }
-  setHtml(box, '<span class="vlabel">Versão</span>' + item.variants.map((v, n) => '<button class="qchip' + (n === item.sel ? ' active' : '') + '" data-focusable data-variant="' + n + '">' +
+  setHtml(box, item.variants.map((v, n) => '<button class="qchip' + (n === item.sel ? ' active' : '') + '" data-focusable data-variant="' + n + '">' +
     escapeHtml(v.label) + '</button>').join(''));
   box.classList.remove('hidden');
 }
@@ -3209,7 +3221,9 @@ function updateDetailButtons() {
     const where = target ? escapeHtml(' T' + target.season + ' E' + target.num) : '';
     setHtml(play, ic('play', true) + (target && target.resume ? 'Continuar' : 'Assistir') + where);
   }
-  $('detail-fav').textContent = isFav(item) ? '★ Remover dos favoritos' : '☆ Favoritar';
+  // same wording pattern as the watched button: the state when it is on, the action when it is off
+  $('detail-fav').textContent = isFav(item) ? '★ Favorito' : '☆ Favoritar';
+  $('detail-fav').classList.toggle('on', isFav(item));
   const mark = $('detail-watched');
   mark.classList.toggle('hidden', item.kind !== 'movie');
   mark.classList.toggle('on', isWatched(item));
@@ -3253,7 +3267,24 @@ function openTrailer() {
   } catch (e) { fail(); }
 }
 
+// Opens a title from the page of another one and remembers the way back.
+function openDetailFrom(item) {
+  if (ui.detail && ui.detail.item !== item) {
+    ui.detailTrail.push({ item: ui.detail.item, to: item.key });
+    if (ui.detailTrail.length > 20) ui.detailTrail.shift();
+  }
+  openDetail(item, true);
+}
+// Back on a title page reached from another title: reopen that one, with the focus on the card that led here.
+function backDetail() {
+  const prev = ui.detailTrail.pop();
+  if (!prev) return false;
+  openDetail(prev.item, true);
+  ui.detail.focusSim = prev.to;
+  return true;
+}
 function closeDetail() {
+  ui.detailTrail = [];
   const item = ui.detail && ui.detail.item;
   const from = ui.detail && ui.detail.from;
   ui.detail = null;
@@ -3286,7 +3317,7 @@ function episodeItem(series, season, index) {
   return {
     kind: 'episode', key: 'e' + e.id, id: e.id, url: e.url || '', ext: e.ext,
     name: series.name + ' · T' + season + ' E' + (e.num || index + 1) + (e.title ? ' · ' + e.title : ''),
-    logo: series.logo, series, season: String(season), index, num: e.num || index + 1
+    logo: series.logo, series, season: String(season), index, num: e.num || index + 1, epTitle: e.title || ''
   };
 }
 
@@ -3839,7 +3870,7 @@ function acceptUpNext() {
   } else {
     setWatched(item, true);
     exitFullscreen();
-    openDetail(offer.item, true);
+    openDetailFrom(offer.item);
   }
 }
 function onTime(ms) {
@@ -4197,6 +4228,7 @@ function menuButtons() {
   if (!item) return [];
   const list = [];
   if (item.kind !== 'live') list.push({ id: 'pause', icon: player.paused ? 'play' : 'pause', label: player.paused ? 'Continuar' : 'Pausar' });
+  if (item.kind === 'episode' && ui.detail && ui.detail.seasons && (ui.detail.seasons[item.season] || []).length > 1) list.push({ id: 'episodes', label: 'Episódios' });
   if (item.kind === 'live' && item.variants) list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item) });
   list.push({ id: 'aspect', label: 'Formato: ' + ASPECTS[settings.aspect].label });
   if (item.kind === 'live') list.push({ id: 'guide', label: 'Programação' });
@@ -4212,7 +4244,9 @@ function menuButtons() {
   }
   // last in the row and anchored to the right edge, apart from the rest: next episode, then the favourite star
   if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', side: true });
-  if (item.kind !== 'episode') list.push({ id: 'fav', star: isFav(item), side: true, label: isFav(item) ? 'Remover dos favoritos' : 'Favoritar' });
+  // the star is for the channel or the film; during an episode, for its series
+  const starred = item.kind === 'episode' ? item.series : item;
+  if (starred) list.push({ id: 'fav', star: isFav(starred), side: true, label: isFav(starred) ? 'Remover dos favoritos' : 'Favoritar' });
   return list;
 }
 function isSubtitledVersion(item) {
@@ -4256,16 +4290,19 @@ function updateOverlay() {
   const item = player.item;
   if (!item || ui.overlay === 'none') return;
   const live = item.kind === 'live';
-  const fav = item.kind !== 'episode' && isFav(item);
+  const fav = isFav(item.kind === 'episode' ? item.series : item);
 
   const logo = $('player-logo');
   if (item.logo && live) {
     logo.style.display = ''; logo.onerror = () => { logo.style.display = 'none'; };
     if (logo.getAttribute('src') !== item.logo) logo.src = item.logo;
   } else logo.style.display = 'none';
-  $('player-chan-name').textContent = live ? item.name + (item.variants ? '  ·  ' + variantLabel(item) : '') : '';
+  // top-left always says what is playing (channel, film or series); the clock stays top-right
+  $('player-chan-name').textContent = live ? item.name + (item.variants ? '  ·  ' + variantLabel(item) : '') : (item.kind === 'episode' ? item.series.name : item.name);
   $('player-fav').classList.toggle('hidden', !fav);
-  $('player-chan').classList.toggle('hidden', !live && !fav);
+  $('player-chan').classList.remove('hidden');
+  $('player-chan').classList.toggle('plain', !live);
+  $('player-name').classList.toggle('hidden', item.kind === 'movie');
   setTimeout(() => { fitMarquee('player-name'); }, 0);
   $('player-clock').textContent = formatClock(new Date());
   $('player-kicker').classList.toggle('hidden', !live);
@@ -4302,8 +4339,9 @@ function updateOverlay() {
     });
   } else {
     ui.overlayFor = '';
-    $('player-name').textContent = item.name;
-    $('player-sub').textContent = player.paused ? 'Pausado' : (item.kind === 'movie' ? catPlain(item.cat) : item.series.name);
+    // the same two lines for a film and an episode: what it is, then where in it and when it ends
+    $('player-name').textContent = item.kind === 'episode' ? episodeLabel(item) : '';
+    ui.vodSub = null;
     $('player-progress').classList.remove('hidden');
     updateProgress();
   }
@@ -4312,13 +4350,22 @@ function updateOverlay() {
     const menu = $('player-menu');
     const focusedId = document.activeElement && document.activeElement.parentNode === menu
       ? document.activeElement.getAttribute('data-action') : null;
-    setHtml(menu, menuButtons().map(b => {
+    const buttons = menuButtons();
+    setHtml(menu, buttons.map(b => {
       if (b.info) return '<span class="pinfo">' + escapeHtml(b.info) + '</span>';
       if (b.star !== undefined) {   // the star alone says it: filled when the title is a favourite
         return '<button data-focusable data-action="fav" class="side star' + (b.star ? ' on' : '') + '" aria-label="' + escapeHtml(b.label) + '">' + (b.star ? '★' : '☆') + '</button>';
       }
       return '<button data-focusable data-action="' + b.id + '"' + (b.side ? ' class="side"' : '') + '>' + (b.icon ? ic(b.icon, true) : '') + escapeHtml(b.label) + '</button>';
     }).join(''));
+    // a long row (episode menu at the enlarged size) gets tighter buttons instead of running off the screen;
+    // measured only when the set of buttons changes, so the usual redraw costs no layout read
+    const sig = buttons.map(b => b.label || b.info).join('|') + '@' + settings.uiScale;
+    if (sig !== ui.menuSig) {
+      ui.menuSig = sig;
+      menu.classList.remove('tight');
+      if (menu.scrollWidth > menu.clientWidth + 1) menu.classList.add('tight');
+    }
     const vod = item.kind !== 'live';
     menu.setAttribute('data-up', vod ? 'pbar' : 'panel');
     $('pbar').classList.toggle('static', !vod);
@@ -4329,9 +4376,23 @@ function updateOverlay() {
     }
   }
 }
+function episodeLabel(item) {
+  const tag = 'T' + item.season + ' E' + item.num;
+  return item.epTitle && item.epTitle !== tag ? tag + '  ·  ' + item.epTitle : tag;
+}
+// Second line of the fullscreen bar for a film or an episode. The clock time it ends at only changes once a minute.
+function vodSubline(item) {
+  const bits = [];
+  if (item.kind === 'movie' && item.year && +item.year > 1800) bits.push(String(item.year));
+  if (player.paused) bits.push('Pausado');
+  else if (player.dur > 0 && player.started) bits.push('termina às ' + formatClock(new Date(Date.now() + Math.max(0, player.dur - player.pos))));
+  return bits.join('  ·  ');
+}
 function updateProgress() {
   const item = player.item;
   if (!item || item.kind === 'live') return;
+  const sub = vodSubline(item);
+  if (sub !== ui.vodSub) { ui.vodSub = sub; $('player-sub').textContent = sub; }
   const pending = player.seekPending !== null;
   const pos = pending ? player.seekPending : player.pos;
   const pct = player.dur ? Math.min(100, (pos / player.dur) * 100) : 0;
@@ -4352,13 +4413,18 @@ function closePanel() {
   ui.panel = '';
   $('player-panel').classList.add('hidden');
 }
-function openPanel(id, title, html) {
+function openPanel(id, title, html, head) {
   ui.panel = id;
   $('panel-title').textContent = title;
+  setHtml($('panel-head'), head || '');   // fixed lines above the list: what is playing
+  if (head && head.indexOf('data-focusable') > 0) $('panel-body').setAttribute('data-up', 'phead'); else $('panel-body').removeAttribute('data-up');
   setHtml($('panel-body'), html);
   $('panel-body').__last = null;
   // long lists fill the panel; short ones (signal, about, audio, quality) take the height of what they hold
-  $('player-panel').classList.toggle('fit', id !== 'guide' && id !== 'chans');
+  $('player-panel').classList.toggle('fit', id !== 'guide' && id !== 'chans' && id !== 'episodes');
+  $('player-panel').classList.toggle('about', id === 'about');
+  $('player-panel').classList.toggle('signal', id === 'signal');
+  $('player-panel').classList.toggle('episodes', id === 'episodes');
   $('player-panel').classList.remove('hidden');
   const first = $('panel-body').querySelector('[data-focusable]');
   if (first) first.focus();
@@ -4367,6 +4433,34 @@ function openPanel(id, title, html) {
 const LANG_NAMES = { por: 'Português', pt: 'Português', pob: 'Português', eng: 'Inglês', en: 'Inglês', spa: 'Espanhol', es: 'Espanhol', jpn: 'Japonês', ja: 'Japonês', fra: 'Francês', fre: 'Francês', ita: 'Italiano', ger: 'Alemão', deu: 'Alemão', kor: 'Coreano' };
 
 // What the TV is actually receiving (resolution, codecs, bitrate) and what the set supports.
+// Episode list over the video. Shows one season; with more than one, pills in the heading switch season
+// (only the list changes: nothing is opened until an episode is chosen).
+function openEpisodesPanel(season, focusPill) {
+  const item = player.item, d = ui.detail;
+  if (!item || item.kind !== 'episode' || !d || !d.seasons) return;
+  const keys = d.seasonKeys || [item.season];
+  if (!d.seasons[season]) season = item.season;
+  ui.panelSeason = String(season);
+  const eps = d.seasons[season] || [], playingHere = String(season) === item.season;
+  const pills = keys.length > 1
+    ? '<div class="pn-pills">' + keys.map(k => '<button class="season' + (String(k) === String(season) ? ' active' : '') + '" data-focusable data-pseason="' + escapeHtml(k) + '">Temporada ' + escapeHtml(k) + '</button>').join('') + '</div>'
+    : '';
+  openPanel('episodes', 'Episódios', eps.map((e, index) => {
+    const done = isSeen(item.series.key, e.id), here = playingHere && index === item.index;
+    return '<button class="panel-item' + (here ? ' active' : '') + '" data-focusable data-pep="' + index + '"><span class="t">' + (done && !here ? '✓' : escapeHtml(e.num || index + 1)) + '</span>' +
+      '<span class="n">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span><span class="d">' + escapeHtml(here ? 'tocando' : fmtDuration(e.duration)) + '</span></button>';
+  }).join(''), panelHead(item, pills ? ' ' : 'Temporada ' + season).replace('<p class="pn-sub"> </p>', pills));
+  const pill = focusPill && $('panel-head').querySelector('.season.active');
+  const here = $('panel-body').querySelector('.active');
+  if (pill) { focusEl(pill); pill.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else if (here) focusEl(here);
+}
+// Heading of a fullscreen panel: the title of what is playing and, for an episode, a second line under it
+// (the episode itself, or the season when the panel lists episodes).
+function panelHead(item, second) {
+  const episode = item.kind === 'episode';
+  const sub = second || (episode ? episodeLabel(item) : '');
+  return '<p class="ab-title">' + escapeHtml(episode ? item.series.name : item.name) + '</p>' + (sub ? '<p class="pn-sub">' + escapeHtml(sub) + '</p>' : '');
+}
 function signalHtml() {
   const rows = [];
   const add = (label, value) => { if (value) rows.push('<div class="panel-item"><span class="t">' + escapeHtml(label) + '</span><span>' + escapeHtml(value) + '</span></div>'); };
@@ -4424,7 +4518,7 @@ function menuAction(id) {
   if (ui.panel === id) { closePanel(); focusMenu(id); return; }
   switch (id) {
     case 'pause': togglePause(); break;
-    case 'fav': toggleFav(item); break;
+    case 'fav': toggleFav(item.kind === 'episode' ? item.series : item); break;
     case 'next': {
       const next = nextEpisodeOf(item);
       if (next) playEpisode(next.season, next.index, 0);
@@ -4458,13 +4552,22 @@ function menuAction(id) {
       });
       break;
     case 'signal':
-      openPanel('signal', 'Sinal · ' + item.name, signalHtml());
+      openPanel('signal', 'Sinal', signalHtml(), panelHead(item));
       break;
+    case 'episodes': openEpisodesPanel(item.season); break;
     case 'about': {
-      let info = data.infoCache[currentVariant(item.kind === 'movie' ? item : item.series).key] || {};
+      const about = item.kind === 'movie' ? item : item.series;
+      let info = data.infoCache[currentVariant(about).key] || {};
       info = info.info || {};
-      openPanel('about', 'Sobre', '<p class="panel-text"><b>' + escapeHtml(item.name) + '</b><br><br>' +
-        escapeHtml(info.plot || info.description || (item.series && item.series.plot) || 'Sem sinopse disponível.') + '</p>');
+      const list = (text, max) => String(text || '').split(/[,/|]/).map(n => n.trim()).filter(Boolean).slice(0, max);
+      const row = (label, names) => (names.length ? '<div class="ab-row"><h4 class="ab-h">' + label + '</h4><p class="ab-pills">' + names.map(n => '<span>' + escapeHtml(n) + '</span>').join('') + '</p></div>' : '');
+      const year = String(info.releasedate || info.releaseDate || info.release_date || about.year || '').slice(0, 4);
+      const rating = ratingOf({ rating: info.rating || about.rating });
+      const meta = [+year > 1800 ? year : '', item.kind === 'movie' ? fmtDuration(info.duration) : '', rating ? '★ ' + rating.toFixed(1).replace('.', ',') : ''].filter(Boolean);
+      openPanel('about', 'Sobre', '<p class="ab-title">' + escapeHtml(about.name) + '</p>' +
+        (meta.length ? '<p class="ab-meta">' + meta.map(m => '<span>' + escapeHtml(m) + '</span>').join('') + '</p>' : '') +
+        '<p class="panel-text ab-plot">' + escapeHtml(info.plot || info.description || about.plot || 'Sem sinopse disponível.') + '</p>' +
+        row('Gêneros', list(info.genre || about.genre, 4)) + row('Direção', list(info.director, 2)) + row('Elenco', list(info.cast || info.actors || about.cast, 4)));
       break;
     }
     case 'audio':
@@ -4577,7 +4680,7 @@ function exitZone(zone, dir) {
   if (focusZone(name)) return true;
   if (name === 'vod-filter') return focusZone(from === 'vod-grid' ? 'vod-search' : 'vod-grid');
 
-  if (name === 'detail-seasons' && from === 'detail-actions') return focusZone('detail-similar');
+  if (name === 'detail-episodes' && from === 'detail-actions') return dir === 'down' && focusZone('detail-similar');   // a film has no episodes
   if (name === 'detail-episodes' && from === 'detail-similar') return focusZone('detail-seasons') || focusZone('detail-actions');
   if (name === 'live-quals' && from === 'live-chans') return focusZone('live-preview');
 
@@ -4768,7 +4871,7 @@ function activate(el, fromMouse) {
   }
   if (name === 'detail-similar') {
     const sim = (ui.detail.similar || []).filter(x => x.key === el.getAttribute('data-key'))[0];
-    if (sim) openDetail(sim, true);
+    if (sim) openDetailFrom(sim);
     return;
   }
   if (name === 'vod-filter') { cycleFilter(el.getAttribute('data-f')); return; }
@@ -4824,6 +4927,7 @@ function activate(el, fromMouse) {
     return;
   }
   if (name === 'pmenu') { menuAction(el.getAttribute('data-action')); showOverlayKeepAlive(); return; }
+  if (name === 'phead') { if (el.hasAttribute('data-pseason')) { openEpisodesPanel(el.getAttribute('data-pseason'), true); showOverlayKeepAlive(); } return; }
   if (name === 'panel') {
     if (el.hasAttribute('data-rem')) {
       const on2 = toggleReminder(player.item, (ui.panelGuide || [])[+el.getAttribute('data-rem')]);
@@ -4832,6 +4936,10 @@ function activate(el, fromMouse) {
       const picked = liveByKey(el.getAttribute('data-chan'));
       closePanel(); hideOverlay();
       if (picked && picked !== player.item) playItem(picked, { full: true, list: player.list });
+    } else if (el.hasAttribute('data-pep')) {
+      const playing = player.item, index = +el.getAttribute('data-pep'), season = ui.panelSeason || (playing && playing.season);
+      closePanel(); hideOverlay();
+      if (playing && playing.kind === 'episode' && (index !== playing.index || season !== playing.season)) playEpisode(season, index, 0);
     } else if (el.hasAttribute('data-audio')) {
       toggleLiveAudio(player.item);
       showOverlay('menu'); openQualityPanel();
@@ -5358,7 +5466,7 @@ function openChannelPanel() {
   if (cur) { cur.focus(); cur.scrollIntoView({ block: 'center' }); }
 }
 function goBack() {
-  if (ui.detail) { closeDetail(); return; }
+  if (ui.detail) { if (!backDetail()) closeDetail(); return; }
   if (ui.search) { searchBack(); return; }
   const zone = zoneOf(document.activeElement);
   const name = zone ? zoneName(zone) : '';

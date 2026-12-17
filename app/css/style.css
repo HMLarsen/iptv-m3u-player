@@ -339,12 +339,12 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 /* ---------- fullscreen player ---------- */
 #player-ui { z-index: 6; pointer-events: none; }
 #player-top {
-  position: absolute; left: 0; right: 0; top: 0; height: 150px; padding: 36px 60px; text-align: right;
+  position: absolute; left: 0; right: 0; top: 0; height: 150px; padding: 36px 40px; text-align: right;
   background: linear-gradient(180deg, rgba(12, 5, 24, .75), transparent);
   font-size: 30px; font-variant-numeric: tabular-nums;
 }
 #player-bottom {
-  position: absolute; left: 0; right: 0; bottom: 0; padding: 110px 60px 40px;
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 110px 40px 40px;
   background: linear-gradient(0deg, rgba(12, 5, 24, .96) 35%, rgba(12, 5, 24, .7) 70%, transparent);
 }
 #player-info { display: flex; align-items: center; gap: 24px; }
@@ -377,7 +377,7 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #player-menu { display: flex; gap: 14px; margin-top: 22px; padding: 4px; }
 #player-menu button { background: rgba(255, 255, 255, .1); }
 #player-panel {
-  position: absolute; right: 60px; top: 120px; bottom: 330px; width: 640px;
+  position: absolute; right: 40px; top: 120px; bottom: 330px; width: 640px;
   background: rgba(24, 12, 46, .94); border: 2px solid var(--line); border-radius: 20px;
   padding: 24px; display: flex; flex-direction: column;
 }
@@ -752,7 +752,7 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
 
 /* ---------- skip intro: floating button over the episode ---------- */
 #skip-intro {
-  position: fixed; right: 64px; bottom: 150px; z-index: 7;
+  position: fixed; right: 40px; bottom: 150px; z-index: 7;
   display: flex; align-items: center; gap: 12px; padding: 16px 26px; border-radius: 14px;
   font-size: 27px; font-weight: 700; color: #1a1206; background: var(--accent);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
@@ -843,11 +843,11 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
   content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 9px; border-radius: 50%;
   background: var(--accent); vertical-align: middle;
 }
-#detail-watched.on { color: var(--accent); }
-#detail-watched.on:focus { color: var(--text); }
+#detail-watched.on, #detail-fav.on { color: var(--accent); }
+#detail-watched.on:focus, #detail-fav.on:focus { color: var(--text); }
 
 #up-next {
-  position: fixed; right: 64px; bottom: 150px; z-index: 7; width: 520px; padding: 18px 22px 16px;
+  position: fixed; right: 40px; bottom: 150px; z-index: 7; width: 520px; padding: 18px 22px 16px;
   border-radius: 16px; background: rgba(24, 12, 48, .94); border: 2px solid rgba(255, 215, 94, .55);
   box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
 }
@@ -1008,10 +1008,84 @@ body.fullscreen #toast { bottom: auto; top: 110px; }
 
 /* ---------- 3.4.2: findings of the review's screen sweep ---------- */
 /* fullscreen notices keep to the left, clear of the reminder card in the top-right corner */
-body.fullscreen #toast { left: 60px; transform: none; max-width: 860px; text-align: left; }
+body.fullscreen #toast { left: 40px; transform: none; max-width: 860px; text-align: left; }
 /* menu buttons never wrap or squeeze; at the enlarged size they get tighter instead */
 #player-menu { gap: 12px; }
 #player-menu button { flex: 0 0 auto; white-space: nowrap; padding-left: 22px; padding-right: 22px; }
 #player-menu button .ico { flex: 0 0 auto; }
 /* history: the reason and what the app did are read in full */
 .au-row:not(.au-head) span:nth-child(n+6) { white-space: normal; }
+
+/* ---------- 3.4.4 ---------- */
+/* the clock is always on the right, also when there is no channel chip on the left (films and episodes) */
+#player-clock { margin-left: auto; }
+/* the title on the page: same wording pattern for both state buttons */
+/* facts card: small facts in three columns, then labelled rows of pills (genres, direction, cast) */
+#detail-genres { display: none; }
+.fact.row { display: flex; align-items: baseline; gap: 22px; }
+.fact.row dt { flex: 0 0 150px; margin: 0; }
+.fact.row dd { flex: 1; min-width: 0; }
+.fact.row ~ .fact.row { margin-top: -2px; }
+/* series: seasons and episodes in a tall panel beside the title and its facts, visible without scrolling */
+.detail-cols { display: flex; gap: 40px; align-items: stretch; }
+.detail-left { flex: 1; min-width: 0; }
+#detail-series { flex: 0 0 36%; min-width: 0; min-height: 640px; margin: 0; display: block; position: relative; border-radius: 20px; background: rgba(30, 15, 56, .78); }
+#detail-series.hidden { display: none; }
+#detail-series .in { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; padding: 20px 20px 16px; }
+#detail-series .detail-h { margin: 0 4px 12px; font-size: 26px; flex: 0 0 auto; }
+#detail-series .detail-h span { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#detail-episodes { flex: 1 1 0; min-height: 0; max-height: none; margin-top: 10px; }
+#detail-episodes .ep { padding: 11px 14px; gap: 12px; }
+#detail-episodes .ep .num { width: 42px; flex-basis: 42px; font-size: 22px; }
+#detail-episodes .ep .t { font-size: 22px; }
+#detail-episodes .ep .d { font-size: 18px; }
+/* fullscreen: the film or series name uses the same top-left chip as a channel, without a logo */
+#player-chan.plain { padding: 10px 20px; }
+#player-chan-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1100px; }
+/* About panel: title, key facts, synopsis, then people; wider and taller than the other short panels so it fits at every size */
+#player-panel.about { width: 800px; max-height: calc(100% - 426px); }
+#player-panel.about #panel-body { overflow: hidden; }
+#player-panel.about #panel-body > * { flex: 0 0 auto; }
+.ab-title { font-size: 28px; font-weight: 700; color: var(--accent); padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ab-meta { display: flex; gap: 10px; margin-top: 10px; padding: 0; }
+.ab-meta span { font-size: 19px; font-weight: 600; padding: 3px 12px; border-radius: 8px; background: rgba(170, 130, 255, .2); }
+.ab-plot { margin-top: 8px; font-size: 22px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0; }
+.ab-row { display: flex; align-items: baseline; gap: 14px; margin-top: 12px; padding: 0; }
+.ab-plot + .ab-row { margin-top: 16px; }
+.ab-h { flex: 0 0 104px; font-size: 15px; letter-spacing: 1.3px; text-transform: uppercase; color: var(--muted); }
+.ab-pills { flex: 1; min-width: 0; display: flex; flex-wrap: nowrap; gap: 7px; overflow: hidden; }
+.ab-pills span { font-size: 19px; padding: 4px 13px; border-radius: 999px; background: rgba(170, 130, 255, .16); white-space: nowrap; flex: 0 0 auto; }
+/* fullscreen menu when the row would not fit */
+#player-menu.tight { gap: 8px; }
+#player-menu.tight button { font-size: 22px; padding-left: 15px; padding-right: 15px; }
+#player-menu.tight .star { font-size: 28px; padding-left: 14px; padding-right: 14px; }
+.panel-item[data-pep] { align-items: center; }
+.panel-item[data-pep] .t { width: 34px; }
+.panel-item[data-pep] .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.panel-item[data-pep] .d { flex: 0 0 auto; font-size: 18px; color: var(--muted); }
+.panel-item[data-pep].active .d { color: var(--accent); }
+/* the star is as tall as the buttons beside it */
+#player-menu .star { align-self: stretch; display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
+/* the title runs the full width beside the poster; the episode panel starts under it */
+.detail-cols { position: relative; }
+#detail-title { position: absolute; top: 0; left: 348px; right: 0; height: 60px; }
+.detail-top .detail-main { padding-top: 60px; }
+#detail-series { margin-top: 78px; min-height: 562px; }
+/* panel heading: title of what is playing, then a smaller second line (episode or season) */
+#panel-head { flex: 0 0 auto; padding: 0 6px; }
+#panel-head:empty { display: none; }
+#panel-head > :last-child { margin-bottom: 12px; }
+.pn-sub { font-size: 22px; font-weight: 600; color: #dcd4f5; padding: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* About, Signal and Episodes: heading, title and every line start at the same left edge */
+#player-panel.about h3, #player-panel.signal h3, #player-panel.episodes h3 { margin-left: 6px; }
+.pn-pills { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 10px 4px 4px; margin: 0 -4px; }
+.pn-pills::-webkit-scrollbar { display: none; }
+.pn-pills .season { font-size: 20px; padding: 8px 18px; }
+#player-panel.about .panel-text { padding-left: 0; padding-right: 0; }
+#player-panel.signal { max-height: calc(100% - 426px); }
+#player-panel.signal .panel-item { padding: 4px 0; }
+#player-panel.signal #panel-body { gap: 0; }
+#player-panel.signal #panel-head > :last-child { margin-bottom: 8px; }
+/* chips, versions and buttons start at the same left edge (the rows keep their padding for the focus ring) */
+#detail-versions { margin-left: -3px; }
+#detail-actions { margin-left: -4px; }

@@ -42,9 +42,23 @@ arrows, OK and Back; there are no colour-button functions.
   for series, genre.
 - Versions of the same title (dubbed, subtitled, 4K, extended) are grouped
   and chosen on the title page.
-- **Title page** with year, runtime, rating, age rating, genres, synopsis,
-  cast, director, country, file details and a row of **similar titles**.
-  Each field appears only when the provider sends it.
+- **Title page** with year, runtime, rating, age rating, synopsis, a card
+  of facts (release, country, file details) closed by labelled rows of
+  genres, direction and cast, and a row of **similar titles**. Each field
+  appears only when the provider sends it. Buttons, in order: watch,
+  trailer, watched, favourite.
+- **Series page:** the title runs the full width beside the poster;
+  seasons and episodes sit in a panel under it, on the right, on screen
+  without scrolling. Down or Right from the buttons enters it.
+- **Back retraces the way:** a title opened from "Parecidos" (or from the
+  "next" card after a film) returns to the title it came from, with the
+  focus on the card that was opened, then to the grid or the search.
+- **Film or episode in fullscreen:** the film or series name is at the top
+  left, the clock at the top right; an episode adds its own line
+  ("T1 E3 · title"); under it, the time the title ends. The episode menu
+  has **Episódios** (the season's list with season pills, OK plays another one) and the
+  star favourites the series. **Sobre** shows year, runtime, rating,
+  synopsis, genres, direction and cast.
 - **Watched episodes** are ticked; the main button opens the episode in
   progress or the next unseen one. Long-press OK toggles the mark.
 - Auto-play of the next episode, **skip intro** (a floating button during the first 1 min 30 s; OK jumps to that point; can be turned off in settings), trailer in

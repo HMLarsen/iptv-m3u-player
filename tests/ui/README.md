@@ -31,7 +31,9 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `single-connection` | fast channel changes open one connection; catalogue revalidation |
 | `search` | unified search (channels, movies, series) and search by programme |
 | `reminders` | creating, firing, accepting and dismissing reminders |
-| `titles-and-filters` | grid filters, title page, similar titles, watched episodes, skip intro |
+| `titles-and-filters` | grid filters, title page (button order, facts card, episode panel beside the title), similar titles, watched episodes, skip intro |
+| `routes` | Back retraces title pages opened from similar titles, also after playing and from the search |
+| `vod-fullscreen` | film and episode in fullscreen at the three sizes: name and clock, menu fits, episode list, About panel |
 | `extras` | recent channels, watched films, new marks, up-next card, backup and restore |
 | `settings-card` | settings sections, explained card at the three sizes, reminder actions |
 | `history` | closed stream reconnects in the same quality; other failures change quality; history table |
