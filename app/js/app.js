@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.6';
+const VERSION = '3.4.7';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -4560,7 +4560,7 @@ function menuAction(id) {
       });
       break;
     case 'signal':
-      openPanel('signal', 'Sinal', signalHtml(), panelHead(item));
+      openPanel('signal', 'Sinal', signalHtml());
       break;
     case 'episodes': openEpisodesPanel(item.season); break;
     case 'about': {

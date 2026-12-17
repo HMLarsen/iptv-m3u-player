@@ -97,7 +97,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const ae = await edges(); if (ae.kids.some(x => Math.abs(x - ae.head) > 1)) bad('About panel lines are not aligned on the left (size ' + sc + '): ' + JSON.stringify(ae));
     await p.evaluate(() => { closePanel(); menuAction('signal'); }); await sleep(300);
     const se = await edges(); console.log('size ' + sc + ' signal :', JSON.stringify(se));
-    if (se.heading !== 'Sinal' || se.lines[0] !== serie || !/^T\d+ E\d+/.test(se.lines[1] || '')) bad('Signal panel: series as the title, episode under it (size ' + sc + ')');
+    if (se.heading !== 'Sinal' || se.lines.length) bad('Signal panel: only the signal lines, no title or episode (size ' + sc + ')');
     if (se.kids.length < 3 || se.kids.concat(se.headLeft).some(x => Math.abs(x - se.head) > 1)) bad('Signal panel lines are not aligned on the left (size ' + sc + ')');
     const sg = await p.evaluate(() => { const b = document.getElementById('panel-body'), pr = document.getElementById('player-panel').getBoundingClientRect(); return { cut: b.scrollHeight - b.clientHeight, overBar: Math.round(pr.bottom - document.getElementById('pbar').getBoundingClientRect().top), underClock: Math.round(pr.top - document.getElementById('player-clock').getBoundingClientRect().bottom) }; });
     if (sg.cut > 1 || sg.overBar > 0 || sg.underClock < 0) bad('Signal panel is cut (size ' + sc + '): ' + JSON.stringify(sg));

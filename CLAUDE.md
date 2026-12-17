@@ -194,7 +194,7 @@ playback:
   Side margins of everything in fullscreen are 40 px, like top and bottom.
   `openPanel(id, title, html, head)`: `head` fills `#panel-head`, fixed
   lines above the list built by `panelHead` (title of what is playing,
-  then the episode, or season pills in zone `phead`). Text in About,
+  or season pills in zone `phead`; the Signal panel has no head). Text in About,
   Signal and Episodes shares one left edge.
   Panels: `episodes` (`openEpisodesPanel(season)`, `data-pep`, season
   pills `data-pseason` swap only the list; plays through
