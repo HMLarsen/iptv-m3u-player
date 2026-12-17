@@ -131,10 +131,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     reminders = [{ k: list[1].key, name: list[1].name, title: 'Programa com um nome bem comprido para o aviso', start: Date.now() + 60000 }]; saveReminders(); tick(); await wait(300);
     toast('Não consegui tocar "' + list[0].name + '" (CONNECTION_FAILED). Pode estar fora do ar ou em formato que a TV não suporta.', 4000); await wait(200);
     const a = document.getElementById('toast').getBoundingClientRect(), b = document.getElementById('reminder').getBoundingClientRect();
-    const res = { ar: [a.left, a.right, a.top, a.bottom].map(Math.round), br: [b.left, b.right, b.top, b.bottom].map(Math.round), both: a.width > 0 && b.width > 0, apart: a.right <= b.left || a.top >= b.bottom || b.right <= a.left, toastIn: a.left >= 0 && a.right <= innerWidth };
+    const res = { ar: [a.left, a.right, a.top, a.bottom].map(Math.round), br: [b.left, b.right, b.top, b.bottom].map(Math.round), both: a.width > 0 && b.width > 0, apart: a.right <= b.left || a.top >= b.bottom || b.right <= a.left, toastIn: a.left >= 0 && a.right <= innerWidth && a.bottom <= innerHeight,
+      area: Math.abs(a.right - b.right) < 2 && a.top >= b.bottom && a.left > innerWidth / 2, clock: b.top >= document.getElementById('player-clock').getBoundingClientRect().bottom - 1 && Math.abs(b.right - document.getElementById('player-clock').getBoundingClientRect().right) < 2 };
     dismissReminder(); exitFullscreen(); stopVideo(); settings.uiScale = 0; applyUiScale(); return res;
   });
   check('fullscreen notice and reminder card do not overlap', clash.both && clash.apart && clash.toastIn, JSON.stringify(clash));
+  check('notices stack at the top right, under the clock', clash.area && clash.clock, JSON.stringify(clash));
+  const out = await p.evaluate(async () => { switchTab('movies', true); toast('Aviso de teste fora da tela cheia'); await new Promise(r => setTimeout(r, 250)); const a = document.getElementById('toast').getBoundingClientRect(), top = document.getElementById('topbar').getBoundingClientRect(); return { right: Math.round(innerWidth - a.right), under: a.top >= top.bottom - 1, upper: a.bottom < innerHeight / 2, moving: document.getElementById('toast').getAnimations().filter(x => x.playState === 'running' && x.effect.getTiming().iterations === Infinity).length }; });
+  check('outside fullscreen the notice uses the same corner', out.right === 40 && out.under && out.upper && !out.moving, JSON.stringify(out));
   check('no page errors', errs.length === 0, errs.join(' / '));
   await b.close();
 })();

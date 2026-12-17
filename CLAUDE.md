@@ -206,6 +206,9 @@ playback:
   `loadDetailInfo` sets and clears `.loading` (also on failure).
   `SIMILAR_SKELETON` fills "Parecidos" until `renderSimilar` runs. Do
   not put the title text inside `.cover` again.
+- **Notifications:** `#notes` (fixed, top right, under the clock) holds
+  `#reminder` and `#toast`, stacked. Same place in and out of
+  fullscreen; do not position either one on its own.
 - **Routes:** `ui.detailTrail` holds the title pages opened one from
   another. Use `openDetailFrom(item)` for that (never `openDetail(item,
   true)` directly); `goBack` calls `backDetail` first; `closeDetail`

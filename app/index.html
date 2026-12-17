@@ -355,7 +355,8 @@
     <div class="sp-bar"><i></i></div>
   </div>
 
-  <!-- programme reminder (shown over any screen) -->
+  <!-- notification area, top right under the clock: programme reminder (shown over any screen), then short notices -->
+  <div id="notes">
   <div id="reminder" class="hidden">
     <span class="rem-bell"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.2h-15z"/><path d="M10 20.6a2.1 2.1 0 0 0 4 0"/></svg></span>
     <div class="rem-text">
@@ -364,11 +365,12 @@
       <p class="rem-keys" id="rem-keys"></p>
     </div>
   </div>
+  <div id="toast" class="hidden"></div>
+  </div>
 
   <!-- screen saver -->
   <div id="saver" class="hidden"><div id="saver-box"><b id="saver-time"></b><span id="saver-date"></span></div></div>
 
-  <div id="toast" class="hidden"></div>
   <div id="loading" class="hidden"><div class="spinner"></div><p id="loading-text">Carregando…</p></div>
 
   <script src="js/parser.js"></script>
