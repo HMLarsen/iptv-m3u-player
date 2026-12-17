@@ -182,9 +182,14 @@ playback:
 - **Category names:** `catPlain` drops the provider's "Canais |",
   "Filmes |", "Séries |" prefix on screen only; keys keep the full name.
 - **Fullscreen menu:** `menuButtons`; entries with `side` are anchored to
-  the right (next episode, favourite star without text). When the row
+  the right (next episode, favourite star without text). The row holds
+  only buttons. A button whose text changes (pause/continue, format,
+  quality) declares `long`, its widest text: `.fixw[data-long]` keeps
+  that width, so the row never moves. A single audio language and
+  burnt-in subtitles are told in "Sobre" (`aboutAudio`), not in the row. When the row
   would not fit (episode menu at the enlarged size) the menu gets the
-  class `tight`; that is measured only when the set of buttons changes
+  class `tight`; that is measured only when the set of buttons (by `long`, never the
+  changing text) changes
   (`ui.menuSig`), never on the periodic redraw.
 - **Film / episode in fullscreen:** one pattern for both. `#player-chan`
   (top left) carries the film or series name, `#player-name` only the

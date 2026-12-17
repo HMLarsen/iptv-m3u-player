@@ -1126,3 +1126,8 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
   position: static; left: auto; bottom: auto; transform: none; max-width: 100%;
   text-align: left; padding: 14px 22px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
 }
+
+/* fullscreen row: a button whose text changes keeps the width of its widest text (data-long), so the row never moves */
+.fixw { display: inline-grid; justify-items: start; }
+.fixw::after { content: attr(data-long); visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
+#player-menu .star { min-width: 64px; justify-content: center; }

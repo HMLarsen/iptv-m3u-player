@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.8';
+const VERSION = '3.4.9';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -110,9 +110,9 @@ function looksAdult(flag, catName, name) {
 const RELEASE_CAT_RE = /(lan[çc]amento|novidade|rec[eé]m|adicionad|estreia)/i;
 
 const ASPECTS = [
-  { label: 'Ajustar (original)', av: 'PLAYER_DISPLAY_MODE_LETTER_BOX', fit: 'contain' },
-  { label: 'Preencher a tela', av: 'PLAYER_DISPLAY_MODE_FULL_SCREEN', fit: 'fill' },
-  { label: 'Automático', av: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO', fit: 'cover' }
+  { label: 'Ajustar (original)', short: 'Ajustar', av: 'PLAYER_DISPLAY_MODE_LETTER_BOX', fit: 'contain' },
+  { label: 'Preencher a tela', short: 'Preencher', av: 'PLAYER_DISPLAY_MODE_FULL_SCREEN', fit: 'fill' },
+  { label: 'Automático', short: 'Automático', av: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO', fit: 'cover' }
 ];
 
 const DEMO_PLAYLIST = [
@@ -4235,27 +4235,36 @@ function menuButtons() {
   const item = player.item;
   if (!item) return [];
   const list = [];
-  if (item.kind !== 'live') list.push({ id: 'pause', icon: player.paused ? 'play' : 'pause', label: player.paused ? 'Continuar' : 'Pausar' });
+  if (item.kind !== 'live') list.push({ id: 'pause', icon: player.paused ? 'play' : 'pause', label: player.paused ? 'Continuar' : 'Pausar', long: 'Continuar' });
   if (item.kind === 'episode' && ui.detail && ui.detail.seasons && (ui.detail.seasons[item.season] || []).length > 1) list.push({ id: 'episodes', label: 'Episódios' });
-  if (item.kind === 'live' && item.variants) list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item) });
-  list.push({ id: 'aspect', label: 'Formato: ' + ASPECTS[settings.aspect].label });
+  // `long` is the widest text a button can show: the button keeps that width, so nothing in the row moves
+  // when its text changes (pause/continue, picture format, quality)
+  if (item.kind === 'live' && item.variants) {
+    const widest = item.variants.reduce((w, v) => { const t = v.label + (v.audio === 'leg' ? ' LEG' : ''); return t.length > w.length ? t : w; }, '');
+    list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item), long: 'Qualidade: ' + widest });
+  }
+  list.push({ id: 'aspect', label: 'Formato: ' + ASPECTS[settings.aspect].short, long: 'Formato: Automático' });
   if (item.kind === 'live') list.push({ id: 'guide', label: 'Programação' });
   else list.push({ id: 'about', label: 'Sobre' });
   if (player.usingAv && player.started) list.push({ id: 'signal', label: 'Sinal' });
   const audio = trackList('AUDIO'), subs = trackList('TEXT');
 
+  // only things that do something stay in the row; a single audio track or burnt-in subtitles are told in "Sobre"
   if (audio.length > 1) list.push({ id: 'audio', label: 'Áudio (' + audio.length + ')' });
-  else if (audio.length === 1) list.push({ info: 'Áudio: ' + (audio[0].lang || 'faixa única') });
-  if (item.kind !== 'live') {
-    if (subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
-    else if (isSubtitledVersion(item)) list.push({ info: 'Legenda embutida na imagem' });
-  }
+  if (item.kind !== 'live' && subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
   // last in the row and anchored to the right edge, apart from the rest: next episode, then the favourite star
   if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', side: true });
   // the star is for the channel or the film; during an episode, for its series
   const starred = item.kind === 'episode' ? item.series : item;
   if (starred) list.push({ id: 'fav', star: isFav(starred), side: true, label: isFav(starred) ? 'Remover dos favoritos' : 'Favoritar' });
   return list;
+}
+// What the fullscreen row no longer says: the language of a single audio track and burnt-in subtitles.
+function aboutAudio(item) {
+  const audio = trackList('AUDIO'), out = [];
+  if (audio.length === 1 && audio[0].lang) out.push(audio[0].lang);
+  if (!trackList('TEXT').length && isSubtitledVersion(item)) out.push('Legenda embutida na imagem');
+  return out;
 }
 function isSubtitledVersion(item) {
   const base = item.kind === 'episode' ? item.series : item;
@@ -4360,15 +4369,15 @@ function updateOverlay() {
       ? document.activeElement.getAttribute('data-action') : null;
     const buttons = menuButtons();
     setHtml(menu, buttons.map(b => {
-      if (b.info) return '<span class="pinfo">' + escapeHtml(b.info) + '</span>';
       if (b.star !== undefined) {   // the star alone says it: filled when the title is a favourite
         return '<button data-focusable data-action="fav" class="side star' + (b.star ? ' on' : '') + '" aria-label="' + escapeHtml(b.label) + '">' + (b.star ? '★' : '☆') + '</button>';
       }
-      return '<button data-focusable data-action="' + b.id + '"' + (b.side ? ' class="side"' : '') + '>' + (b.icon ? ic(b.icon, true) : '') + escapeHtml(b.label) + '</button>';
+      return '<button data-focusable data-action="' + b.id + '"' + (b.side ? ' class="side"' : '') + '>' + (b.icon ? ic(b.icon, true) : '') +
+        (b.long ? '<span class="fixw" data-long="' + escapeHtml(b.long) + '">' + escapeHtml(b.label) + '</span>' : escapeHtml(b.label)) + '</button>';
     }).join(''));
     // a long row (episode menu at the enlarged size) gets tighter buttons instead of running off the screen;
     // measured only when the set of buttons changes, so the usual redraw costs no layout read
-    const sig = buttons.map(b => b.label || b.info).join('|') + '@' + settings.uiScale;
+    const sig = buttons.map(b => b.long || b.label).join('|') + '@' + settings.uiScale;   // never the changing text: the row must not rescale on pause
     if (sig !== ui.menuSig) {
       ui.menuSig = sig;
       menu.classList.remove('tight');
@@ -4575,7 +4584,7 @@ function menuAction(id) {
       openPanel('about', 'Sobre', '<p class="ab-title">' + escapeHtml(about.name) + '</p>' +
         (meta.length ? '<p class="ab-meta">' + meta.map(m => '<span>' + escapeHtml(m) + '</span>').join('') + '</p>' : '') +
         '<p class="panel-text ab-plot">' + escapeHtml(info.plot || info.description || about.plot || 'Sem sinopse disponível.') + '</p>' +
-        row('Gêneros', list(info.genre || about.genre, 4)) + row('Direção', list(info.director, 2)) + row('Elenco', list(info.cast || info.actors || about.cast, 4)));
+        row('Gêneros', list(info.genre || about.genre, 4)) + row('Direção', list(info.director, 2)) + row('Elenco', list(info.cast || info.actors || about.cast, 4)) + row('Áudio', aboutAudio(item)));
       break;
     }
     case 'audio':

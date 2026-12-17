@@ -62,6 +62,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const serie = await p.evaluate(() => ui.detail.item.name);
     if (el.chip !== serie || !/^T\d+ E\d+/.test(el.name || '') || !/termina às/.test(el.sub)) bad('episode fullscreen: series in the chip, episode as the big line, end time below (size ' + sc + ')');
     if (em.over > 1 || em.last < 0 || em.rows !== 1) bad('episode menu does not fit (size ' + sc + '): ' + JSON.stringify(em));
+    // ---- nothing in the row moves or rescales when a button's text changes (pause/continue, picture format)
+    const still = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms));
+      const snap = () => { const m = document.getElementById('player-menu'); return JSON.stringify([m.classList.contains('tight')].concat([...m.children].map(x => { const r = x.getBoundingClientRect(); return [x.getAttribute('data-action'), Math.round(r.left), Math.round(r.width), Math.round(r.height)]; }))); };
+      const texts = () => [...document.getElementById('player-menu').children].map(x => x.textContent.trim()).join('|');
+      const first = snap(), seen = [texts()], moved = [];
+      const step = async (what, fn) => { fn(); await wait(350); showOverlay('menu'); await wait(150); seen.push(texts()); if (snap() !== first) moved.push(what + ' ' + snap()); };
+      await step('pause', () => menuAction('pause')); await step('continue', () => menuAction('pause'));
+      for (let i = 0; i < 3; i++) await step('format ' + i, () => menuAction('aspect'));
+      return { first, moved, changed: new Set(seen).size, infos: document.querySelectorAll('#player-menu .pinfo').length, texts: seen[0] }; });
+    console.log('size ' + sc + ' still  :', still.changed, 'texts,', still.moved.length, 'moves', still.texts);
+    if (still.changed < 4) bad('the test did not change the button texts (size ' + sc + ')');
+    if (still.moved.length) bad('fullscreen row moved when a text changed (size ' + sc + '): ' + still.first + ' -> ' + still.moved[0]);
+    if (still.infos || /Formato: Ajustar \(original\)/.test(still.texts)) bad('fullscreen row: only buttons, short format name (size ' + sc + ')');
     const labels = await p.evaluate(() => [...document.getElementById('player-menu').children].map(x => x.getAttribute('data-action')));
     if (labels.indexOf('episodes') !== 1 || labels[labels.length - 1] !== 'fav' || labels[labels.length - 2] !== 'next') bad('episode menu order: ' + labels.join());
     // ---- episode list: opens on the one playing, OK on another plays it, still one stream
