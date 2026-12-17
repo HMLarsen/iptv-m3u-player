@@ -50,6 +50,11 @@ arrows, OK and Back; there are no colour-button functions.
 - **Series page:** the title runs the full width beside the poster;
   seasons and episodes sit in a panel under it, on the right, on screen
   without scrolling. Down or Right from the buttons enters it.
+- **Still placeholders while things load:** a cover that has not arrived
+  (or failed) shows a film mark, with the name on the line under the
+  card; the title page shows grey bars where the synopsis, facts,
+  seasons and episodes will appear, and blank cards in "Parecidos".
+  None of them is animated.
 - **Back retraces the way:** a title opened from "Parecidos" (or from the
   "next" card after a film) returns to the title it came from, with the
   focus on the card that was opened, then to the grid or the search.

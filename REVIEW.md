@@ -140,8 +140,8 @@ Checked, nothing to do:
   Tizen 10.0 / M130.
 - Dependencies: all at their latest version, `npm audit` 0 vulnerabilities,
   hls.js 1.7.5 still the latest.
-- ESLint with security rules: 0 findings. 17 UI scripts pass (19 since
-  3.4.5, with `vod-fullscreen` and `routes`).
+- ESLint with security rules: 0 findings. 17 UI scripts pass (20 since
+  3.4.6, with `vod-fullscreen`, `routes` and `skeleton`).
 
 Not verified, or left for next time:
 

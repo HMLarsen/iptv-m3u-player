@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.5';
+const VERSION = '3.4.6';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2343,7 +2343,7 @@ function posterHtml(item) {
       (small !== item.logo ? ' data-full="' + escapeHtml(item.logo) + '"' : '') + '>';
   }
   return '<button class="poster" data-focusable data-key="' + escapeHtml(item.key) + '">' +
-    '<span class="cover">' + escapeHtml(item.name) +
+    '<span class="cover">' +   // empty cover = placeholder drawn in CSS; the name is the line under the card
     (item.variants ? '<span class="vers">' + item.variants.length + ' versões</span>' : '') + img +
     (isNew(item) ? '<span class="new-tag">Novo</span>' : '') +
     (isFav(item) ? '<span class="star">★</span>' : '') +
@@ -2948,6 +2948,7 @@ function setCardAct(btn) {
 
 /* ---------- title page (movie / series) ---------- */
 
+const SIMILAR_SKELETON = new Array(11).join('<span class="poster sk"><span class="cover"></span><span class="title"></span></span>');
 function openDetail(item, keepFrom) {
   if (!keepFrom) ui.detailTrail = [];
   const from = keepFrom && ui.detail ? ui.detail.from : document.activeElement;
@@ -2967,8 +2968,9 @@ function openDetail(item, keepFrom) {
   $('detail-scroll').scrollTop = 0;
   renderVersionChips();
   updateDetailButtons();
-  setHtml($('detail-similar'), ''); $('detail-similar').__last = null;
-  $('detail-similar-wrap').classList.add('hidden');
+  // placeholders hold the row's place until the similar titles are worked out
+  setHtml($('detail-similar'), SIMILAR_SKELETON); $('detail-similar').__last = null;
+  $('detail-similar-wrap').classList.remove('hidden');
   clearTimeout(timers.similar);
   timers.similar = setTimeout(() => { if (ui.detail && ui.detail.item === item) renderSimilar(item); }, 350);
   $('detail-play').focus();
@@ -3103,17 +3105,23 @@ function loadDetailInfo() {
   const item = d.item, src = currentVariant(item);
   d.seasons = null; d.seasonKeys = []; d.season = null;
   setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), '');
+  // .loading draws still placeholders (CSS only) where the synopsis, facts and episodes will appear
+  $('detail').classList.remove('loading');
   if (item.kind === 'series' && src.local) { setSeasons(item, src.local); return; }
   if (!data.source || data.source.type !== 'xtream') return;
   const cached = data.infoCache[src.key];
+  const settle = () => { if (ui.detail && ui.detail.item === item && currentVariant(item) === src) $('detail').classList.remove('loading'); };
+  if (!cached) $('detail').classList.add('loading');
   const task = cached ? Promise.resolve(cached)
     : apiGet(item.kind === 'movie' ? 'get_vod_info' : 'get_series_info',
         (item.kind === 'movie' ? '&vod_id=' : '&series_id=') + encodeURIComponent(src.id));
   task.then(res => {
     data.infoCache[src.key] = res; capInfoCache();
     if (!ui.detail || ui.detail.item !== item || currentVariant(item) !== src) return;
+    settle();
     fillDetail(item, res || {});
   }).catch(() => {
+    settle();
     if (ui.detail && ui.detail.item === item && item.kind === 'series') toast('Não consegui carregar os episódios desta série.');
   });
 }
@@ -4532,7 +4540,7 @@ function menuAction(id) {
       openQualityPanel();
       break;
     case 'guide':
-      openPanel('guide', 'Programação · ' + item.name, '<p class="panel-text">Carregando…</p>');
+      openPanel('guide', 'Programação · ' + item.name, '<div class="sk-rows"></div>');
       getEpg(item, guide => {
         if (ui.panel !== 'guide' || player.item !== item) return;
         let rows = [];

@@ -1,0 +1,69 @@
+// Still placeholders: covers without a picture, and the title page while the provider answers.
+const { chromium } = require('playwright');
+const fs = require('fs');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const bad = m => { console.log('LASTERROR ' + m); };
+  await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
+  await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(1500);
+
+  // ---- covers: no name inside the card, a mark behind the picture, the name under the card
+  await p.evaluate(() => switchTab('movies', true)); await sleep(900);
+  const cards = await p.evaluate(() => [...document.querySelectorAll('#vod-home .poster:not(.more)')].slice(0, 12).map(c => { const cover = c.querySelector('.cover'); const own = [...cover.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
+    return { text: own, mark: /svg/.test(getComputedStyle(cover).backgroundImage), title: c.querySelector('.title').textContent.length > 0 }; }));
+  console.log('covers     :', cards.length, JSON.stringify(cards[0]));
+  if (cards.length < 6 || cards.some(c => c.text || !c.mark || !c.title)) bad('cover placeholder: mark in the card, name only under it');
+  // a cover that fails keeps the mark (the picture is removed)
+  const failed = await p.evaluate(async () => { const img = document.querySelector('#vod-home .poster:not(.more) img[src]'); if (!img) return 'removed'; const c = img.closest('.poster');
+    img.removeAttribute('data-full'); img.src = 'data:image/png;base64,AAAA'; await new Promise(r => setTimeout(r, 900)); return c.querySelector('img') ? 'img still there' : 'removed'; });
+  console.log('failed img :', failed); if (failed !== 'removed') bad('a cover that fails must leave the placeholder');
+  await p.screenshot({ path: __dirname + '/out/skeleton-covers.jpg', type: 'jpeg', quality: 72 });
+  const others = await p.evaluate(() => { switchTab('live', true); return true; }); await sleep(300); void others;
+
+  // ---- title page with a slow provider
+  await p.evaluate(() => { window.__realGet = apiGet; window.__delay = 1600; window.__fail = false;
+    apiGet = function () { const a = arguments; return new Promise((res, rej) => setTimeout(() => (window.__fail ? rej(new Error('down')) : res(window.__realGet.apply(null, a))), window.__delay)); }; });
+  for (const tab of ['movies', 'series']) {
+    await p.evaluate(t => { data.infoCache = {}; switchTab(t, true); }, tab); await sleep(800);
+    await p.evaluate(t => openDetail(getIndex(data[t].items).visible[7]), tab); await sleep(120);
+    const early = await p.evaluate(() => { const h = id => Math.round(document.getElementById(id).getBoundingClientRect().height); const bg = (id, pseudo) => getComputedStyle(document.getElementById(id), pseudo || null).backgroundImage;
+      return { loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent ? 'text' : h('detail-plot'), plotBg: /gradient/.test(bg('detail-plot')),
+        facts: /gradient/.test(bg('detail-facts', '::after')), eps: document.getElementById('detail-series').classList.contains('hidden') ? 'film' : /gradient/.test(bg('detail-episodes')),
+        sim: document.querySelectorAll('#detail-similar .poster.sk').length, simShown: !document.getElementById('detail-similar-wrap').classList.contains('hidden'),
+        focus: document.activeElement.id, moving: document.getAnimations().filter(a => a.effect && a.effect.target && document.getElementById('detail').contains(a.effect.target)).length }; });
+    console.log(tab, 'loading :', JSON.stringify(early));
+    if (!early.loading || !early.facts || early.sim !== 10 || !early.simShown || early.focus !== 'detail-play') bad(tab + ': placeholders while loading');
+    if (early.plot !== 'text' && (early.plot < 100 || !early.plotBg)) bad(tab + ': synopsis placeholder');
+    if (tab === 'series' && early.eps !== true) bad('series: episode placeholder');
+    if (early.moving) bad(tab + ': placeholders must not be animated');
+    if (tab === 'series') await p.screenshot({ path: __dirname + '/out/skeleton-series-page.jpg', type: 'jpeg', quality: 72 });
+    else await p.screenshot({ path: __dirname + '/out/skeleton-film-page.jpg', type: 'jpeg', quality: 72 });
+    await sleep(600);
+    const mid = await p.evaluate(() => ({ sk: document.querySelectorAll('#detail-similar .poster.sk').length, real: document.querySelectorAll('#detail-similar [data-focusable]').length }));
+    if (mid.sk !== 0 || mid.real < 1) bad(tab + ': similar titles must replace their placeholders: ' + JSON.stringify(mid));
+    await sleep(1500);
+    const late = await p.evaluate(() => ({ loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent.length, eps: document.getElementById('detail-episodes').children.length, after: getComputedStyle(document.getElementById('detail-facts'), '::after').content }));
+    console.log(tab, 'loaded  :', JSON.stringify(late));
+    if (late.loading || late.after !== 'none' || (tab === 'series' && late.eps < 2)) bad(tab + ': placeholders must go when the details arrive');
+    await p.evaluate(() => closeDetail()); await sleep(300);
+  }
+  // provider fails: placeholders go away too
+  await p.evaluate(() => { data.infoCache = {}; window.__fail = true; window.__delay = 400; switchTab('movies', true); }); await sleep(700);
+  await p.evaluate(() => openDetail(getIndex(data.movies.items).visible[9])); await sleep(150);
+  const f1 = await p.evaluate(() => document.getElementById('detail').classList.contains('loading')); await sleep(900);
+  const f2 = await p.evaluate(() => document.getElementById('detail').classList.contains('loading'));
+  console.log('failure    :', f1, '->', f2); if (!f1 || f2) bad('placeholders must go when the provider fails');
+  // leaving in the middle and opening a cached title leaves nothing behind
+  await p.evaluate(() => { window.__fail = false; window.__delay = 1200; closeDetail(); openDetail(getIndex(data.movies.items).visible[3]); }); await sleep(100);
+  await p.evaluate(() => { closeDetail(); apiGet = window.__realGet; }); await sleep(1500);
+  await p.evaluate(() => openDetail(getIndex(data.movies.items).visible[3])); await sleep(700);
+  await p.evaluate(() => { closeDetail(); openDetail(getIndex(data.movies.items).visible[3]); }); await sleep(100);
+  if (await p.evaluate(() => document.getElementById('detail').classList.contains('loading'))) bad('a cached title must not show placeholders');
+  await p.evaluate(() => closeDetail());
+  console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
+  await b.close();
+  if (errs.length) process.exit(1);
+})();

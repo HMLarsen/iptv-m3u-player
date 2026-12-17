@@ -200,6 +200,12 @@ playback:
   pills `data-pseason` swap only the list; plays through
   `playEpisode`, so still one stream) and `about` (class `about` on the
   panel: wider, content never scrolls, synopsis clamped to 4 lines).
+- **Placeholders (skeletons):** CSS only, never animated, no extra
+  elements: backgrounds on `.cover` / `#detail-poster-wrap`, and
+  `#detail.loading` rules on `:empty` boxes and `#detail-facts::after`.
+  `loadDetailInfo` sets and clears `.loading` (also on failure).
+  `SIMILAR_SKELETON` fills "Parecidos" until `renderSimilar` runs. Do
+  not put the title text inside `.cover` again.
 - **Routes:** `ui.detailTrail` holds the title pages opened one from
   another. Use `openDetailFrom(item)` for that (never `openDetail(item,
   true)` directly); `goBack` calls `backDetail` first; `closeDetail`
