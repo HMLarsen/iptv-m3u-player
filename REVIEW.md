@@ -89,78 +89,86 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
-**Version 3.4.2, December 2026.** Numbers from `npm run perf` (mock
+**Version 3.4.12, December 2026.** Numbers from `npm run perf` (mock
 catalogue of 20,000 films, 6,000 series and 1,800 channels; CPU slowed 6×;
-a sandbox, not the TV). The sandbox itself varies a lot from run to run:
-during this review the same code gave 0, 5, 9, 18 and 20 freezes for
-"40 rows down the grid", and the version reviewed last time gave 4 and 15
-on the same machine in the same minutes. Read the table as "no change".
+a sandbox, not the TV; it varies from run to run).
 
-| | 3.0.0 | 3.3.2 (last review) | 3.4.1 (start) | 3.4.2 |
+| | 3.3.2 | 3.4.2 (last review) | 3.4.11 (start) | 3.4.12 |
 |---|---|---|---|---|
-| Start from cache: longest freeze | about 190 ms | 149 ms | 173–195 ms | 178 ms |
-| Start from cache: total time frozen | about 0.7 s | 0.64 s | 0.83–0.90 s | 0.70 s |
-| First visit to Films | about 85 ms | 68 ms | 110 ms | 100 ms |
-| Opening the general search | about 135 ms | 93 ms | 137–183 ms | 125 ms |
-| 40 rows down the films grid: freezes | 16 (before 3.1) | 0 | 5–20 | 0 |
-| Hourly refresh with nothing new: total time frozen | about 0.5 s | 0.37 s | 0.52–0.71 s | 0.58 s |
+| Start from cache: longest freeze | 149 ms | 178 ms | 153–211 ms | 163–197 ms |
+| Start from cache: total time frozen | 0.64 s | 0.70 s | 0.68–0.80 s | 0.64–0.70 s |
+| First visit to Films | 68 ms | 100 ms | 101 ms | 81–88 ms |
+| Opening the general search | 93 ms | 125 ms | 150 ms | 111–113 ms |
+| 40 rows down the films grid: freezes | 0 | 0 | 3, 8, 8, 9 | 0, 0, 0, 0, 0, 1 |
+| Hourly refresh with nothing new: total time frozen | 0.37 s | 0.58 s | 0.43 s | 0.46–0.47 s |
 | Memory after loading everything | 20 MB | 20 MB | 20 MB | 20 MB |
 
-Memory across 4 rounds of `soak.js`: 2.7 → 2.8 MB, 792 nodes, flat.
+Memory across 4 rounds of `soak.js`: 2.7 → 2.8 MB, 832 nodes, flat.
 
-Outcome: what was added since the last review (channel search in two
-sections, error history as a table, reconnection in the same quality when
-the provider closes the stream) costs nothing measurable. No speed change
-was made: nothing stood out above the noise.
+One real slowdown found and removed:
 
-What changed, all from the screen sweep (67 screens at the standard size
-and 67 enlarged, every one looked at):
+- The cover placeholder added in 3.4.6 was an SVG picture as the background
+  of every card. Scrolling the films grid went from no freezes to 3–9 per
+  40 rows (three runs with it, three without: 0, 0, 0). The mark is now
+  drawn with plain gradients; the SVG stays only on the single large
+  poster of the title page. Lesson: no SVG or image backgrounds on
+  elements that repeat in a list.
+- Showing pictures only after they load (3.4.10) was measured on its own:
+  no cost above the noise.
 
-- Fullscreen notices keep to the left, so they no longer sit under the
-  reminder card.
-- Player menu buttons never wrap: at the enlarged size the episode menu
-  broke each label onto two lines.
-- Result grid of the channel search: the fourth row showed empty frames
-  because only three rows of pictures were asked for.
-- Error history, enlarged: "what the app did" was cut with "…"; it now
-  wraps.
-- Sweep extended with the reconnecting and dropped-with-countdown states.
-- Hostile-data test extended to the error history table.
+What else changed in this review:
 
-Left for the owner to decide (design, not defects):
+- Switching version on a title page (dubbed, subtitled, 4K) no longer
+  redraws the page: the synopsis, facts, pictures and similar titles stay,
+  only the file details, the trailer and, for a series, the episode panel
+  are replaced. Before, the whole page showed loading placeholders and the
+  "Parecidos" row jumped.
+- Film and episode in fullscreen: nothing at the top left; the year and
+  the audio language are text in the bottom row, after the buttons.
+- Help texts corrected: shortcuts (OK on the bar pauses) and picture
+  format (the icon beside the star; the choice applies to everything -
+  the old text said it applied to one title only, which was never true).
+- Sweep extended with the episode list showing another season.
 
-- A notice on the browsing screens appears over the lower rows of a list
-  (for example right over the programme a reminder was just created for).
-- A dropped channel shows both the notice and the status in the middle of
-  the screen, saying nearly the same thing.
+Screen sweep: 69 screens at the standard size and 69 enlarged, every one
+looked at. No cut text, overlap or half rows found. Left for the owner to
+decide (design, not defects):
+
+- A notice at the top right of the browsing screens covers the corner of
+  the channel preview for about three seconds.
+- At the enlarged size the episode list over the video shows four rows at
+  a time (it scrolls).
+- The cover placeholder is a simple film-frame mark; a nicer drawing would
+  need a picture per card, which is what was removed.
 
 Checked, nothing to do:
 
 - Platform table: 2024 TVs are still Tizen 8.0 / M108; newest row is 2026,
-  Tizen 10.0 / M130.
+  Tizen 10.0 / M130. Nothing added this month needs more than M108.
 - Dependencies: all at their latest version, `npm audit` 0 vulnerabilities,
   hls.js 1.7.5 still the latest.
-- ESLint with security rules: 0 findings. 17 UI scripts pass (20 since
-  3.4.6, with `vod-fullscreen`, `routes` and `skeleton`).
+- ESLint with security rules: 0 findings. 20 UI scripts pass (new since
+  the last review: `vod-fullscreen`, `routes`, `skeleton`). Hostile-data
+  test covers the new panels (episode list, About).
 
 Not verified, or left for next time:
 
-- 3.4.3 (opening time in the signal panel) and 3.4.4 (title pages and
-  film/episode fullscreen reworked) ran on the TV; 3.4.5 (full-width
-  title, narrower fullscreen margins, panel headings, season pills,
-  Back retracing similar titles) was only run in the simulator.
-- 3.4.0 to 3.4.2 have not been run on a real TV yet (3.3.5 was confirmed
-  there by the owner). First things to confirm: reconnection in the same
-  quality when the stream is closed, the single "Reconectando" indicator,
-  the history table.
-- With one screen allowed by the provider and two TVs watching, each
-  reconnection may close the other TV's stream; the app cannot fix that.
+- 3.4.5 to 3.4.12 were only run in the simulator, except what the owner's
+  photos of the TV showed (title pages and fullscreen of 3.4.4–3.4.11).
+  First things to confirm on the TV: grid scrolling with titles that have
+  no cover, switching version on a title page, the fullscreen row.
+- Versions of the GitHub Actions could not be looked up from here this
+  time (checkout v7, setup-node v7, upload-artifact v7, codeql-action v4
+  were current on 15 December; Dependabot watches them).
 - CodeQL only runs on GitHub; its results have not been seen here.
 - The desktop hls.js path could not be exercised in the sandbox.
+- With one screen allowed by the provider and two TVs watching, each
+  reconnection may close the other TV's stream; the app cannot fix that.
 - The largest remaining freeze at start (the background refresh hashing
   the provider's answer on the main thread) is still there by the owner's
   choice.
-- `style.css` keeps growing by appended override blocks; folding them into
-  the original rules would make it easier to read, with no speed to gain.
+- `style.css` keeps growing by appended override blocks (about 1,150
+  lines); folding them into the original rules would make it easier to
+  read, with no speed to gain.
 - `required_version` in `config.xml` is still 3.0 although the code needs
   Tizen 7.0 or later.

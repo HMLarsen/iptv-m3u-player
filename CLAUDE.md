@@ -189,16 +189,16 @@ playback:
   icon (`only: true`) beside the star, with a notice naming the new
   format. A button whose text changes (quality) declares `long`, its
   widest text: `.fixw[data-long]` keeps that width, so the row never
-  moves. For films and series a single audio language and burnt-in
-  subtitles are told in "Sobre" (`aboutAudio`); a channel keeps the
-  "Áudio: …" text in the row. The quality panel is narrow (class
+  moves. After the buttons the row may end with one
+  line of plain text (`info`): the channel's audio, or `vodFacts` for a
+  film or series (year, single audio language, burnt-in subtitles). The quality panel is narrow (class
   `quality`). When the row
   would not fit (episode menu at the enlarged size) the menu gets the
   class `tight`; that is measured only when the set of buttons (by `long`, never the
   changing text) changes
   (`ui.menuSig`), never on the periodic redraw.
 - **Film / episode in fullscreen:** one pattern for both. `#player-chan`
-  (top left) carries `vodChip` (kind and year), `#player-name` the film
+  (top left) is for channels only; `#player-name` carries the film
   or series name, `#player-ep` the episode line (`episodeLabel`),
   `#player-sub` comes from `vodSubline` ("Pausado" or "termina às
   HH:MM"). Panel titles never repeat the channel or title name (only
@@ -214,7 +214,8 @@ playback:
   `playEpisode`, so still one stream) and `about` (class `about` on the
   panel: wider, content never scrolls, synopsis clamped to 4 lines).
 - **Placeholders (skeletons):** CSS only, never animated, no extra
-  elements: backgrounds on `.cover` / `#detail-poster-wrap`, and
+  elements: gradient backgrounds on `.cover` (never an SVG or image on
+  an element repeated in a list: it made grid scrolling stutter), and
   `#detail.loading` rules on `:empty` boxes and `#detail-facts::after`.
   `loadDetailInfo` sets and clears `.loading` (also on failure).
   `SIMILAR_SKELETON` fills "Parecidos" until `renderSimilar` runs. Do
@@ -225,6 +226,11 @@ playback:
 - **Notifications:** `#notes` (fixed, top right, under the clock) holds
   `#reminder` and `#toast`, stacked. Same place in and out of
   fullscreen; do not position either one on its own.
+- **Versions of a title:** `setVodVariant` calls `loadDetailInfo(true)`.
+  It is the same work, so nothing on the page is cleared: `fillDetail`
+  merges the new answer over what is shown, takes only the file fields
+  strictly from the new version, and leaves pictures and "Parecidos"
+  alone. Only a series reloads its episode panel (`.loading-eps`).
 - **Routes:** `ui.detailTrail` holds the title pages opened one from
   another. Use `openDetailFrom(item)` for that (never `openDetail(item,
   true)` directly); `goBack` calls `backDetail` first; `closeDetail`

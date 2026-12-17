@@ -15,7 +15,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const vis = id => { const e = document.getElementById(id); return !!e && !e.classList.contains('hidden') && e.getBoundingClientRect().width > 0; };
     const chip = document.getElementById('player-chan').getBoundingClientRect(), clock = document.getElementById('player-clock').getBoundingClientRect();
     return { chip: vis('player-chan') ? document.getElementById('player-chan-name').textContent : null, chipLeft: Math.round(chip.left), clockRight: Math.round(innerWidth - clock.right),
-      name: vis('player-name') ? document.getElementById('player-name').textContent : null, ep: vis('player-ep') ? document.getElementById('player-ep').textContent : null, sub: document.getElementById('player-sub').textContent, logo: vis('player-logo') };
+      name: vis('player-name') ? document.getElementById('player-name').textContent : null, nameLeft: Math.round(document.getElementById('player-name').getBoundingClientRect().left), facts: (document.querySelector('#player-menu .pinfo') || {}).textContent || '', year: String((player.item.series || player.item).year || ''), ep: vis('player-ep') ? document.getElementById('player-ep').textContent : null, sub: document.getElementById('player-sub').textContent, logo: vis('player-logo') };
   });
   const fits = () => p.evaluate(() => {
     const m = document.getElementById('player-menu'), rows = new Set([...m.children].map(x => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); }));
@@ -39,9 +39,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const fl = await lines(), fm = await fits();
     console.log('size ' + sc + ' film   :', JSON.stringify(fl), JSON.stringify(fm));
     const filmName = await p.evaluate(() => player.item.name);
-    if (!/^Filme/.test(fl.chip || '') || fl.name !== filmName || fl.ep !== null || fl.logo) bad('film fullscreen: kind in the top-left chip, title as the big line (size ' + sc + ')');
+    if (fl.chip !== null || fl.name !== filmName || fl.ep !== null || fl.logo) bad('film fullscreen: no chip at the top left, title as the big line (size ' + sc + ')');
+    if (+fl.year > 1800 && fl.facts.indexOf(fl.year) !== 0) bad('film fullscreen: the year is text in the bottom row (size ' + sc + '): ' + fl.facts);
     if (!/^termina às \d\d:\d\d$/.test(fl.sub)) bad('film fullscreen: no end time under the name (size ' + sc + ')');
-    if (fl.chipLeft > 50 * (sc === 2 ? 1.15 : 1) || fl.clockRight < 0 || Math.abs(fl.clockRight - fl.chipLeft) > 1 || Math.abs(fm.last - fl.chipLeft) > 6) bad('film fullscreen: name left / clock right (size ' + sc + ')');
+    if (fl.nameLeft > 50 * (sc === 2 ? 1.15 : 1) || fl.clockRight < 0 || Math.abs(fl.clockRight - fl.nameLeft) > 1 || Math.abs(fm.last - fl.nameLeft) > 6) bad('film fullscreen: name left / clock right (size ' + sc + ')');
     if (fm.over > 1 || fm.last < 0 || fm.rows !== 1) bad('film menu does not fit (size ' + sc + ')');
     await p.evaluate(() => menuAction('about')); await sleep(300);
     const fa = await about(); console.log('size ' + sc + ' about  :', JSON.stringify(fa));
@@ -61,7 +62,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const el = await lines(), em = await fits();
     console.log('size ' + sc + ' episode:', JSON.stringify(el), JSON.stringify(em));
     const serie = await p.evaluate(() => ui.detail.item.name);
-    if (!/^Série/.test(el.chip || '') || el.name !== serie || !/^T\d+ E\d+/.test(el.ep || '') || !/^termina às/.test(el.sub)) bad('episode fullscreen: series as the big line, episode under it, end time below (size ' + sc + ')');
+    if (el.chip !== null || (+el.year > 1800 && el.facts.indexOf(el.year) !== 0) || el.name !== serie || !/^T\d+ E\d+/.test(el.ep || '') || !/^termina às/.test(el.sub)) bad('episode fullscreen: series as the big line, episode under it, end time below (size ' + sc + ')');
     if (em.over > 1 || em.last < 0 || em.rows !== 1) bad('episode menu does not fit (size ' + sc + '): ' + JSON.stringify(em));
     // ---- the row holds text buttons for panels and icon buttons at the right; pausing or changing the format moves nothing
     const still = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -80,7 +81,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (!still.aspectIcon || new Set(still.notes.slice(2)).size !== 3 || !/^Formato: /.test(still.notes[2])) bad('format is an icon button and a notice names the new format (size ' + sc + ')');
     if (/Pausar|Continuar|Formato/.test(still.texts)) bad('pause and format must not be text buttons in the row (size ' + sc + ')');
     const labels = await p.evaluate(() => [...document.getElementById('player-menu').children].map(x => x.getAttribute('data-action')));
-    if (labels[0] !== 'episodes' || labels.slice(-3).join() !== 'next,aspect,fav') bad('episode menu order: ' + labels.join());
+    if (labels[0] !== 'episodes' || labels.slice(-3).join() !== 'next,aspect,fav' || labels.filter(x => !x).length > 1) bad('episode menu order: ' + labels.join());
     // remote: Left from the first button reaches play/pause, OK toggles it, Right goes to the bar, Down back to the row
     await p.evaluate(() => document.querySelector('#player-menu button').focus()); await key('ArrowLeft'); const z1 = await p.evaluate(() => document.activeElement.id);
     await key('Enter'); await sleep(300); const pz = await p.evaluate(() => player.paused); await key('Enter'); await sleep(300); const pz2 = await p.evaluate(() => player.paused + '/' + document.activeElement.id);

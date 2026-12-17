@@ -13,7 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ---- covers: no name inside the card, a mark behind the picture, the name under the card
   await p.evaluate(() => switchTab('movies', true)); await sleep(900);
   const cards = await p.evaluate(() => [...document.querySelectorAll('#vod-home .poster:not(.more)')].slice(0, 12).map(c => { const cover = c.querySelector('.cover'); const own = [...cover.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
-    return { text: own, mark: /svg/.test(getComputedStyle(cover).backgroundImage), title: c.querySelector('.title').textContent.length > 0 }; }));
+    return { text: own, mark: (getComputedStyle(cover).backgroundImage.match(/gradient/g) || []).length >= 4 && !/svg/.test(getComputedStyle(cover).backgroundImage), title: c.querySelector('.title').textContent.length > 0 }; }));
   console.log('covers     :', cards.length, JSON.stringify(cards[0]));
   if (cards.length < 6 || cards.some(c => c.text || !c.mark || !c.title)) bad('cover placeholder: mark in the card, name only under it');
   // a cover that fails keeps the mark (the picture is removed)
@@ -56,6 +56,26 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log(tab, 'loaded  :', JSON.stringify(late));
     if (late.loading || late.after !== 'none' || (tab === 'series' && late.eps < 2)) bad(tab + ': placeholders must go when the details arrive');
     await p.evaluate(() => closeDetail()); await sleep(300);
+  }
+  // ---- another version of the same title: the page stays put (same work), only the episode panel reloads
+  for (const tab of ['movies', 'series']) {
+    await p.evaluate(t => { data.infoCache = {}; window.__delay = 50; switchTab(t, true); }, tab); await sleep(700);
+    const has = await p.evaluate(t => { const it = data[t].items.find(i => i.variants && i.variants.length > 1); if (!it) return false; openDetail(it); return true; }, tab);
+    if (!has) { bad(tab + ': no title with two versions in the mock'); continue; }
+    await sleep(900);
+    const before = await p.evaluate(() => { const sim = document.querySelector('#detail-similar [data-focusable]'); if (sim) sim.__mark = 1; window.__delay = 1200;
+      const st = { plot: document.getElementById('detail-plot').textContent, title: document.getElementById('detail-title').textContent, poster: document.getElementById('detail-poster').src, sims: document.querySelectorAll('#detail-similar [data-focusable]').length, simTop: Math.round(document.getElementById('detail-similar-wrap').getBoundingClientRect().top), back: document.getElementById('detail-backdrop').__url };
+      setVodVariant(ui.detail.item.sel === 0 ? 1 : 0); return st; });
+    await sleep(250);
+    const during = await p.evaluate(() => ({ loading: document.getElementById('detail').classList.contains('loading'), eps: document.getElementById('detail').classList.contains('loading-eps'), plot: document.getElementById('detail-plot').textContent, sims: document.querySelectorAll('#detail-similar [data-focusable]').length, same: !!(document.querySelector('#detail-similar [data-focusable]') || {}).__mark, sk: document.querySelectorAll('#detail-similar .sk').length, simTop: Math.round(document.getElementById('detail-similar-wrap').getBoundingClientRect().top), facts: getComputedStyle(document.getElementById('detail-facts'), '::after').content, focus: document.activeElement.getAttribute('data-variant') }));
+    await sleep(1500);
+    const after = await p.evaluate(() => ({ any: document.getElementById('detail').className, plot: document.getElementById('detail-plot').textContent, title: document.getElementById('detail-title').textContent, poster: document.getElementById('detail-poster').src, same: !!(document.querySelector('#detail-similar [data-focusable]') || {}).__mark, simTop: Math.round(document.getElementById('detail-similar-wrap').getBoundingClientRect().top), back: document.getElementById('detail-backdrop').__url, eps: document.getElementById('detail-episodes').children.length, sel: ui.detail.item.sel }));
+    console.log(tab, 'version :', JSON.stringify(during), JSON.stringify({ simTop: [before.simTop, after.simTop], eps: after.eps, sel: after.sel }));
+    if (during.loading || during.sk || !during.same || during.sims !== before.sims || during.plot !== before.plot || during.facts !== 'none' || during.simTop !== before.simTop || during.focus === null) bad(tab + ': choosing another version must not redraw the page or the similar titles');
+    if (tab === 'series' && !during.eps) bad('series: the episode panel shows it is loading the other version');
+    if (/loading/.test(after.any) || !after.same || after.title !== before.title || after.poster !== before.poster || after.back !== before.back || (before.plot && after.plot !== before.plot)) bad(tab + ': after the other version loads, title, picture, synopsis and similar titles are the same');
+    if (tab === 'series' && after.eps < 2) bad('series: episodes of the other version must load');
+    await p.evaluate(() => { closeDetail(); window.__delay = 1600; }); await sleep(300);
   }
   // provider fails: placeholders go away too
   await p.evaluate(() => { data.infoCache = {}; window.__fail = true; window.__delay = 400; switchTab('movies', true); }); await sleep(700);

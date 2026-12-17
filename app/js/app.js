@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.11';
+const VERSION = '3.4.12';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2751,11 +2751,11 @@ const KEY_HELP = [
     ['▲ ▼', 'Trocam de canal (CH + e CH − também)'],
     ['◀', 'Volta ao canal anterior'],
     ['▶', 'Abre a lista de canais'],
-    ['OK', 'Opções: qualidade, formato, programação, sinal e áudio']
+    ['OK', 'Opções: qualidade, programação, sinal, áudio e formato']
   ]],
   ['Filmes e séries', [
     ['◀ ▶', 'Movem o marcador na barra; repetir acelera'],
-    ['OK', 'Confirma a posição ou abre as opções']
+    ['OK', 'Pausa; depois de mover o marcador, confirma']
   ]]
 ];
 const SET_INFO = {
@@ -2778,7 +2778,7 @@ const SET_INFO = {
   },
   'set-aspect': {
     sec: 'Imagem e reprodução',
-    text: ['Define como a imagem ocupa a tela quando o vídeo tem um formato diferente do da TV. Na tela cheia, o menu permite mudar só naquele conteúdo.'],
+    text: ['Define como a imagem ocupa a tela quando o vídeo tem um formato diferente do da TV. Na tela cheia, o ícone ao lado da estrela troca o formato; a escolha vale para tudo.'],
     demo: () => dItem('<div class="d-pic fit"><i></i></div>', 'Ajustar', settings.aspect === 0) + dItem('<div class="d-pic fill"><i></i></div>', 'Preencher', settings.aspect === 1) +
       dItem('<div class="d-pic auto"><i></i><em>auto</em></div>', 'Automático', settings.aspect === 2),
     opts: () => [['Ajustar (original)', 'Mostra a imagem inteira, com faixas pretas se for preciso.', settings.aspect === 0],
@@ -3100,19 +3100,26 @@ function detailScrollFor(name) {
   else if (name === 'detail-similar') { const w = $('detail-similar-wrap'); sc.scrollTop = Math.max(0, w.offsetTop + w.offsetHeight + 30 - sc.clientHeight); }
 }
 
-function loadDetailInfo() {
+/*
+ * Loads what the provider knows about the title. `switching` = another version of the same title was
+ * chosen (dubbed, subtitled, 4K): it is the same work, so the page stays as it is - title, picture,
+ * synopsis, facts, similar titles - and only what belongs to the file is replaced when the answer
+ * arrives: the file details, the trailer, and for a series its episodes (their ids differ per version).
+ */
+function loadDetailInfo(switching) {
   const d = ui.detail;
   if (!d) return;
   const item = d.item, src = currentVariant(item);
   d.seasons = null; d.seasonKeys = []; d.season = null;
   setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), '');
-  // .loading draws still placeholders (CSS only) where the synopsis, facts and episodes will appear
-  $('detail').classList.remove('loading');
+  // .loading draws still placeholders (CSS only) where the synopsis, facts and episodes will appear;
+  // .loading-eps only in the episode panel
+  $('detail').classList.remove('loading'); $('detail').classList.remove('loading-eps');
   if (item.kind === 'series' && src.local) { setSeasons(item, src.local); return; }
   if (!data.source || data.source.type !== 'xtream') return;
   const cached = data.infoCache[src.key];
-  const settle = () => { if (ui.detail && ui.detail.item === item && currentVariant(item) === src) $('detail').classList.remove('loading'); };
-  if (!cached) $('detail').classList.add('loading');
+  const settle = () => { if (ui.detail && ui.detail.item === item && currentVariant(item) === src) { $('detail').classList.remove('loading'); $('detail').classList.remove('loading-eps'); } };
+  if (!cached) $('detail').classList.add(switching ? 'loading-eps' : 'loading');
   const task = cached ? Promise.resolve(cached)
     : apiGet(item.kind === 'movie' ? 'get_vod_info' : 'get_series_info',
         (item.kind === 'movie' ? '&vod_id=' : '&series_id=') + encodeURIComponent(src.id));
@@ -3120,7 +3127,7 @@ function loadDetailInfo() {
     data.infoCache[src.key] = res; capInfoCache();
     if (!ui.detail || ui.detail.item !== item || currentVariant(item) !== src) return;
     settle();
-    fillDetail(item, res || {});
+    fillDetail(item, res || {}, switching);
   }).catch(() => {
     settle();
     if (ui.detail && ui.detail.item === item && item.kind === 'series') toast('Não consegui carregar os episódios desta série.');
@@ -3147,7 +3154,7 @@ function setVodVariant(index) {
 
     const audio = item.variants[index].audio;
     if (audio !== settings.vodAudio) { settings.vodAudio = audio; saveSettings(); }
-    loadDetailInfo();
+    loadDetailInfo(true);
   }
   renderVersionChips();
   updateDetailButtons();
@@ -3155,16 +3162,24 @@ function setVodVariant(index) {
   if (again) again.focus();
 }
 
-function fillDetail(item, res) {
-  const info = res.info || {};
+function fillDetail(item, res, switching) {
+  let info = res.info || {};
+  if (switching && ui.detail.info) {   // same work: keep what is already shown wherever this version says nothing
+    const merged = Object.assign({}, ui.detail.info);
+    Object.keys(info).forEach(k => { const v = info[k]; if (v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)) merged[k] = v; });
+    ['video', 'audio', 'bitrate', 'duration', 'duration_secs', 'youtube_trailer'].forEach(k => { merged[k] = info[k]; });   // these describe the file
+    info = merged;
+  }
   ui.detail.info = info;
   ui.detail.trailer = youtubeId(info.youtube_trailer) || currentVariant(item).trailer || '';
   updateDetailButtons();
   renderDetailInfo(item, info);
-  const backdrop = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
-  if (backdrop) setBackdrop(backdrop);
-  const cover = info.movie_image || info.cover_big || info.cover;
-  if (cover && !item.logo) { $('detail-poster').style.display = ''; $('detail-poster').src = cover; }
+  if (!switching) {   // pictures belong to the work, not to the version
+    const backdrop = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
+    if (backdrop) setBackdrop(backdrop);
+    const cover = info.movie_image || info.cover_big || info.cover;
+    if (cover && !item.logo) { $('detail-poster').style.display = ''; $('detail-poster').src = cover; }
+  }
 
   if (item.kind === 'series') {
     const seasons = {};
@@ -4248,11 +4263,11 @@ function menuButtons() {
   if (player.usingAv && player.started) list.push({ id: 'signal', label: 'Sinal' });
   const audio = trackList('AUDIO'), subs = trackList('TEXT');
 
-  // films and series: only buttons in the row; a single audio track or burnt-in subtitles are told in "Sobre".
-  // A channel has no "Sobre", so its single audio language stays here as a line of text.
   if (audio.length > 1) list.push({ id: 'audio', label: 'Áudio (' + audio.length + ')' });
-  else if (audio.length === 1 && item.kind === 'live') list.push({ info: 'Áudio: ' + (audio[0].lang || 'faixa única') });
   if (item.kind !== 'live' && subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
+  // after the buttons, plain text apart from them: the channel's audio, or the title's year and audio language
+  const facts = item.kind === 'live' ? (audio.length === 1 ? 'Áudio: ' + (audio[0].lang || 'faixa única') : '') : vodFacts(item);
+  if (facts) list.push({ info: facts });
   // last in the row and anchored to the right edge, apart from the rest: next episode, then the favourite star
   if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', side: true });
   // the star is for the channel or the film; during an episode, for its series
@@ -4261,13 +4276,6 @@ function menuButtons() {
   const starred = item.kind === 'episode' ? item.series : item;
   if (starred) list.push({ id: 'fav', star: isFav(starred), side: true, label: isFav(starred) ? 'Remover dos favoritos' : 'Favoritar' });
   return list;
-}
-// What the fullscreen row no longer says: the language of a single audio track and burnt-in subtitles.
-function aboutAudio(item) {
-  const audio = trackList('AUDIO'), out = [];
-  if (audio.length === 1 && audio[0].lang) out.push(audio[0].lang);
-  if (!trackList('TEXT').length && isSubtitledVersion(item)) out.push('Legenda embutida na imagem');
-  return out;
 }
 function isSubtitledVersion(item) {
   const base = item.kind === 'episode' ? item.series : item;
@@ -4319,9 +4327,9 @@ function updateOverlay() {
   } else logo.style.display = 'none';
   // top-left always says what is playing (channel, film or series); the clock stays top-right
   // top-left: the channel, or what kind of title this is; the title itself is the big line at the bottom
-  $('player-chan-name').textContent = live ? item.name + (item.variants ? '  ·  ' + variantLabel(item) : '') : vodChip(item);
+  $('player-chan-name').textContent = live ? item.name + (item.variants ? '  ·  ' + variantLabel(item) : '') : '';
   $('player-fav').classList.toggle('hidden', !fav);
-  $('player-chan').classList.remove('hidden');
+  $('player-chan').classList.toggle('hidden', !live);   // the top-left chip is the channel; a film or series has its title at the bottom
   $('player-chan').classList.toggle('plain', !live);
   $('player-ep').textContent = item.kind === 'episode' ? episodeLabel(item) : '';
   setTimeout(() => { fitMarquee('player-name'); }, 0);
@@ -4410,11 +4418,14 @@ function vodSubline(item) {
   if (player.paused) return 'Pausado';
   return player.dur > 0 && player.started ? 'termina às ' + formatClock(new Date(Date.now() + Math.max(0, player.dur - player.pos))) : '';
 }
-// Top-left chip for a film or an episode: the kind of title and its year.
-function vodChip(item) {
-  const base = item.kind === 'episode' ? item.series : item;
-  const year = base && +base.year > 1800 ? '  ·  ' + base.year : '';
-  return (item.kind === 'episode' ? 'Série' : 'Filme') + year;
+// Text shown in the fullscreen row of a film or an episode, after the buttons: year and audio language.
+function vodFacts(item) {
+  const base = item.kind === 'episode' ? item.series : item, bits = [];
+  if (base && +base.year > 1800) bits.push(String(base.year));
+  const audio = trackList('AUDIO');
+  if (audio.length === 1 && audio[0].lang) bits.push('Áudio: ' + audio[0].lang);
+  if (!trackList('TEXT').length && isSubtitledVersion(item)) bits.push('Legenda embutida');
+  return bits.join('  ·  ');
 }
 function updateProgress() {
   const item = player.item;
@@ -4602,7 +4613,7 @@ function menuAction(id) {
       openPanel('about', 'Sobre', '<p class="ab-title">' + escapeHtml(about.name) + '</p>' +
         (meta.length ? '<p class="ab-meta">' + meta.map(m => '<span>' + escapeHtml(m) + '</span>').join('') + '</p>' : '') +
         '<p class="panel-text ab-plot">' + escapeHtml(info.plot || info.description || about.plot || 'Sem sinopse disponível.') + '</p>' +
-        row('Gêneros', list(info.genre || about.genre, 4)) + row('Direção', list(info.director, 2)) + row('Elenco', list(info.cast || info.actors || about.cast, 4)) + row('Áudio', aboutAudio(item)));
+        row('Gêneros', list(info.genre || about.genre, 4)) + row('Direção', list(info.director, 2)) + row('Elenco', list(info.cast || info.actors || about.cast, 4)));
       break;
     }
     case 'audio':
