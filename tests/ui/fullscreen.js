@@ -44,9 +44,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const before = settings.aspect; menuAction('aspect'); await wait(250); const note = document.getElementById('toast').textContent; settings.aspect = before; saveSettings(); applyAspect();
     let panel = null; showOverlay('menu'); await wait(150);
     if (ch.variants) { menuAction('quality'); await wait(300); const r = document.getElementById('player-panel').getBoundingClientRect(); panel = { w: Math.round(r.width / uiScale()), right: Math.round(innerWidth - r.right), title: document.getElementById('panel-title').textContent, items: document.querySelectorAll('#panel-body [data-focusable]').length }; closePanel(); }
-    const res = { acts, note, pauseShown: document.getElementById('ppause').getBoundingClientRect().width > 0, panel }; hideOverlay(); exitFullscreen(); stopVideo(); return res; });
+    const q = document.querySelector('#player-menu [data-action="quality"]'); const fit = q ? (() => { const r = document.createRange(); r.selectNodeContents(q); return Math.round((q.getBoundingClientRect().width - r.getBoundingClientRect().width) / uiScale()); })() : 0;
+    const res = { acts, note, infos: document.querySelectorAll('#player-menu .pinfo').length, fit, pauseShown: document.getElementById('ppause').getBoundingClientRect().width > 0, panel }; hideOverlay(); exitFullscreen(); stopVideo(); return res; });
   console.log('live row :', JSON.stringify(liveRow));
-  if (liveRow.pauseShown || liveRow.acts.slice(-2).join() !== 'aspect,fav' || !/^Formato: /.test(liveRow.note)) console.log('LASTERROR live row: no pause button, format icon beside the star');
+  if (liveRow.infos || liveRow.fit > 50) console.log('LASTERROR live row: no audio text, quality button as wide as its text: ' + JSON.stringify(liveRow));
+  if (liveRow.pauseShown || liveRow.acts.slice(-3).join() !== 'aspect,fav,signal' || !/^Formato: /.test(liveRow.note)) console.log('LASTERROR live row: no pause button; format, star and signal icons at the right');
   if (liveRow.panel && (liveRow.panel.w > 360 || liveRow.panel.right !== 40 || liveRow.panel.title !== 'Qualidade' || liveRow.panel.items < 2)) console.log('LASTERROR quality panel must be narrow, at the right margin');
   await b.close();
   if (errs.length) process.exit(1);

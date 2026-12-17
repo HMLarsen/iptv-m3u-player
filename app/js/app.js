@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.13';
+const VERSION = '3.4.18';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -54,6 +54,7 @@ const ICONS = {
   recent: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   lock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   play: '<path class="fill" d="M8 5.5v13l11-6.5z"/>',
+  signal: '<path d="M12 20.5V11"/><circle cx="12" cy="9" r="1.7"/><path d="M8.3 12.7a5.3 5.3 0 0 1 0-7.4M15.7 5.3a5.3 5.3 0 0 1 0 7.4M5.5 15.4a9.1 9.1 0 0 1 0-12.8M18.5 2.6a9.1 9.1 0 0 1 0 12.8"/>',
   aspect: '<rect x="3" y="5.5" width="18" height="13" rx="2.2"/><path d="M7 12.5V9.5h3M17 11.5v3h-3"/>',
   pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
   next: '<path class="fill" d="M6 5.5v13l9.5-6.5z"/><path d="M18.5 5.5v13"/>',
@@ -294,13 +295,37 @@ function b64utf8(value) {
 
 function favBucket(item) { return item.kind === 'live' ? favs.live : (item.kind === 'movie' ? favs.movie : favs.series); }
 function isFav(item) { return !!(item && favBucket(item)[item.key]); }
-function toggleFav(item) {
+// Removing a favourite always asks first (sure = the answer was yes); adding does not.
+function toggleFav(item, sure) {
   if (!item || item.kind === 'episode') return;
   const bucket = favBucket(item);
+  if (bucket[item.key] && !sure) { askConfirm('Remover "' + item.name + '" dos favoritos?', 'Sim, remover', () => toggleFav(item, true)); return; }
   if (bucket[item.key]) { delete bucket[item.key]; toast('"' + item.name + '" saiu dos favoritos'); }
   else { bucket[item.key] = 1; toast('★ "' + item.name + '" entrou nos favoritos'); }
   saveJson(LS_FAVS, favs);
   refreshFavMarks(item);
+}
+/*
+ * Yes / no question over any screen, video included. It does not take the focus: while it is open the
+ * keys go only to it (Left/Right choose, OK answers, Back means no), and afterwards the focus is where it was.
+ * "Não" is selected at first, so a stray OK changes nothing.
+ */
+function askConfirm(text, yesLabel, onYes) {
+  ui.confirm = { yes: false, onYes, armed: !ok.down };   // opened by holding OK: wait for the release before taking an answer
+  $('confirm-text').textContent = text;
+  $('confirm-yes').textContent = yesLabel;
+  drawConfirm();
+  $('confirm').classList.remove('hidden');
+}
+function drawConfirm() {
+  $('confirm-yes').classList.toggle('sel', ui.confirm.yes);
+  $('confirm-no').classList.toggle('sel', !ui.confirm.yes);
+}
+function answerConfirm(yes) {
+  const c = ui.confirm;
+  ui.confirm = null;
+  $('confirm').classList.add('hidden');
+  if (c && yes) c.onYes();
 }
 function refreshFavMarks(item) {
   const fav = isFav(item);
@@ -1191,16 +1216,7 @@ async function groupVod(raw, kind) {
     if (g.list.length === 1) return g.list[0];
     const list = g.list.map(it => {
       const v = it.v;
-      const parts = [];
-      if (v.audio === 'leg') parts.push('Legendado');
-      else if (v.audio === 'dub') parts.push('Dublado');
-      else if (v.audio === 'dual') parts.push('Dual áudio');
-      if (v.res === 4) parts.push('4K'); else if (v.res === 3) parts.push('FHD'); else if (v.res === 2) parts.push('HD'); else if (v.res === 0) parts.push('SD');
-      if (v.dv) parts.push('Dolby Vision');
-      if (v.hdr) parts.push('HDR');
-      if (v.ext) parts.push('Estendida');
-      if (v.cam) parts.push('Cinema');
-      return { item: it, label: parts.join(' · '), audio: v.audio, res: v.res, cam: v.cam, ext: v.ext };
+      return { item: it, label: versionText(v), audio: v.audio, res: v.res, cam: v.cam, ext: v.ext };
     });
 
     list.sort((a, b) => ((a.cam ? 1 : 0) - (b.cam ? 1 : 0)) || ((a.ext ? 1 : 0) - (b.ext ? 1 : 0)) || (audioRank(a.audio) - audioRank(b.audio)) || (b.res - a.res) || (a.item.order - b.item.order));
@@ -1328,6 +1344,7 @@ function openDiag() {
   const lines = [];
   const src = data.source || {};
   lines.push('Fonte: ' + (src.type === 'xtream' ? 'API do provedor (Xtream Codes)' : 'lista M3U'));
+  if (ui.keys) lines.push('Teclas do controle liberadas: ' + (ui.keys.ok.length ? ui.keys.ok.join(', ') : 'nenhuma') + (ui.keys.no.length ? ' · recusadas ou ausentes: ' + ui.keys.no.join(', ') : '') + (ui.keys.error ? ' (' + ui.keys.error + ')' : ''));
   lines.push('Ao vivo: ' + (data.live.raw || []).length + ' canais do provedor, ' + data.live.items.length + ' na lista (agrupados)');
   lines.push('Com ícone: ' + (data.live.raw || []).filter(i => i.logo).length +
     ' · marcados como adulto: ' + (data.live.raw || []).filter(i => i.adult).length);
@@ -1447,6 +1464,20 @@ function rebuildLive() {
     return group;
   });
   if (favChanged) saveJson(LS_FAVS, favs);
+}
+// What the provider's name says about a version: audio, resolution, extras ("Legendado · FHD · HDR").
+function versionText(v) {
+  const parts = [];
+  if (!v) return '';
+  if (v.audio === 'leg') parts.push('Legendado');
+  else if (v.audio === 'dub') parts.push('Dublado');
+  else if (v.audio === 'dual') parts.push('Dual áudio');
+  if (v.res === 4) parts.push('4K'); else if (v.res === 3) parts.push('FHD'); else if (v.res === 2) parts.push('HD'); else if (v.res === 0) parts.push('SD');
+  if (v.dv) parts.push('Dolby Vision');
+  if (v.hdr) parts.push('HDR');
+  if (v.ext) parts.push('Estendida');
+  if (v.cam) parts.push('Cinema');
+  return parts.join(' · ');
 }
 function currentVariant(item) { return item && item.variants ? item.variants[item.sel].item : item; }
 function variantLabel(item) {
@@ -2963,7 +2994,7 @@ function openDetail(item, keepFrom) {
   poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else poster.style.display = 'none'; };
   if (item.logo) poster.src = thumbUrl(item.logo);
   $('detail-series').classList.toggle('hidden', item.kind !== 'series');
-  setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), '');
+  setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), ''); clearRowMarks($('detail-episodes'), ['ep-up', 'ep-down']);
   $('detail-seasons').__last = null; $('detail-episodes').__last = null; $('detail-actions').__last = null;
   $('detail').classList.remove('hidden');
   $('detail-scroll').scrollTop = 0;
@@ -3056,6 +3087,8 @@ function renderDetailInfo(item, info) {
   pills('Direção', String(info.director || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, 4));
   pills('Elenco', cast);
   setHtml($('detail-facts'), facts.join(''));
+  // the facts card can change the height of the page's columns: give the episode list its rows again
+  if (item.kind === 'series' && $('detail-episodes').firstChild) fitEpisodes(true);
 }
 
 // Similar titles: same category, ranked by shared genre, close year and rating.
@@ -3111,7 +3144,7 @@ function loadDetailInfo(switching) {
   if (!d) return;
   const item = d.item, src = currentVariant(item);
   d.seasons = null; d.seasonKeys = []; d.season = null;
-  setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), '');
+  setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), ''); clearRowMarks($('detail-episodes'), ['ep-up', 'ep-down']);
   // .loading draws still placeholders (CSS only) where the synopsis, facts and episodes will appear;
   // .loading-eps only in the episode panel
   $('detail').classList.remove('loading'); $('detail').classList.remove('loading-eps');
@@ -3138,7 +3171,14 @@ function renderVersionChips() {
   const box = $('detail-versions');
   const item = ui.detail && ui.detail.item;
   box.__last = null;
-  if (!item || !item.variants) { setHtml(box, ''); box.classList.add('hidden'); return; }
+  if (item && !item.variants) {
+    // a single version: nothing to choose, but still say what it is (dubbed, subtitled, 4K...) when the name tells
+    const only = versionText(item.v);
+    setHtml(box, only ? '<span class="qchip active only">' + escapeHtml(only) + '</span>' : '');
+    box.classList.toggle('hidden', !only);
+    return;
+  }
+  if (!item) { setHtml(box, ''); box.classList.add('hidden'); return; }
   setHtml(box, item.variants.map((v, n) => '<button class="qchip' + (n === item.sel ? ' active' : '') + '" data-focusable data-variant="' + n + '">' +
     escapeHtml(v.label) + '</button>').join(''));
   box.classList.remove('hidden');
@@ -3227,8 +3267,48 @@ function renderEpisodes() {
       '<span class="d">' + escapeHtml(fmtDuration(e.duration)) + '</span></button>';
   }).join(''));
   $('detail-episodes').__last = null;
-  $('detail-episodes').scrollTop = 0;
+  fitEpisodes();
 }
+/*
+ * Episode lists (title page and the panel over the video) show a whole number of rows of one fixed
+ * height and scroll one whole row at a time, like the channel list: never half a row at the top or
+ * the bottom. `pitch` = row height + gap, mirrored in CSS; the 6 px padding leaves room for the focus ring.
+ */
+const ROW_GAP = 8, ROW_PAD = 6, EP_PITCH = 60, PEP_PITCH = 56;
+// `marks` = ids of the two floating arrows that say there are more rows above / below.
+function fitRows(box, pitch, marks, keep) {
+  box.style.flex = ''; box.style.height = '';          // let it fill its panel, measure once, then fix the height
+  const rows = Math.max(1, Math.floor((box.clientHeight - 2 * ROW_PAD + ROW_GAP) / pitch));
+  const height = rows * pitch - ROW_GAP + 2 * ROW_PAD;
+  box.style.flex = '0 0 auto'; box.style.height = height + 'px';
+  box.__rows = rows; box.__pitch = pitch; box.__marks = marks;
+  const up = $(marks[0]), down = $(marks[1]), top = box.offsetTop;
+  // each arrow sits half over the edge of the first / last row, so it reads as floating above the list (38 = its size in CSS)
+  up.style.top = (top + ROW_PAD - 19) + 'px'; down.style.top = (top + height - ROW_PAD - 19) + 'px';
+  const at = keep && box.contains(document.activeElement) ? Array.prototype.indexOf.call(box.children, document.activeElement) : -1;
+  box.__first = 0; box.scrollTop = 0;
+  if (at > 0) snapRows(box, at, pitch); else rowMarks(box);
+}
+function snapRows(box, index, pitch) {
+  const rows = box.__rows || 1;
+  let first = box.__first || 0;
+  if (index < first) first = index; else if (index > first + rows - 1) first = index - rows + 1;
+  box.__first = first; box.scrollTop = first * pitch;
+  rowMarks(box);
+}
+// The arrows appear only while there is something beyond that edge.
+function rowMarks(box) {
+  const marks = box.__marks;
+  if (!marks) return;
+  const first = box.__first || 0, above = first > 0, below = first + (box.__rows || 1) < box.children.length;
+  if (box.__above !== above) { box.__above = above; $(marks[0]).classList.toggle('hidden', !above); }
+  if (box.__below !== below) { box.__below = below; $(marks[1]).classList.toggle('hidden', !below); }
+}
+function clearRowMarks(box, marks) {
+  box.__marks = null; box.__above = false; box.__below = false;
+  $(marks[0]).classList.add('hidden'); $(marks[1]).classList.add('hidden');
+}
+function fitEpisodes(keep) { fitRows($('detail-episodes'), EP_PITCH, ['ep-up', 'ep-down'], keep); }
 
 function updateDetailButtons() {
   const d = ui.detail;
@@ -3600,7 +3680,7 @@ function playItem(item, opts) {
   player.full = !!opts.full;
   player.paused = false; player.started = false;
   player.dur = 0; player.pos = opts.startMs || 0;
-  player.tracks = null; player.seekStreak = 0;
+  player.tracks = null; player.audioNow = null; player.seekStreak = 0;
   player.retried = !!keepExt;
   player.forceExt = keepExt;
   player.startMs = opts.startMs || 0;
@@ -4250,32 +4330,37 @@ function exitFullscreen() {
 function menuButtons() {
   const item = player.item;
   if (!item) return [];
-  const list = [];
-  if (item.kind === 'episode' && ui.detail && ui.detail.seasons && (ui.detail.seasons[item.season] || []).length > 1) list.push({ id: 'episodes', label: 'Episódios' });
-  // `long` is the widest text a button can show: the button keeps that width, so nothing in the row moves
-  // when its text changes (pause/continue, picture format, quality)
-  if (item.kind === 'live' && item.variants) {
-    const widest = item.variants.reduce((w, v) => { const t = v.label + (v.audio === 'leg' ? ' LEG' : ''); return t.length > w.length ? t : w; }, '');
-    list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item), long: 'Qualidade: ' + widest });
-  }
-  if (item.kind === 'live') list.push({ id: 'guide', label: 'Programação' });
-  else list.push({ id: 'about', label: 'Sobre' });
-  if (player.usingAv && player.started) list.push({ id: 'signal', label: 'Sinal' });
+  const list = [], live = item.kind === 'live';
   const audio = trackList('AUDIO'), subs = trackList('TEXT');
-
+  // order: what is used most comes first - next episode, then the audio choice, then the panels
+  if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', next: true });
   if (audio.length > 1) list.push({ id: 'audio', label: 'Áudio (' + audio.length + ')' });
-  if (item.kind !== 'live' && subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
-  // after the buttons, plain text apart from them: the channel's audio, or the title's year and audio language
-  const facts = item.kind === 'live' ? (audio.length === 1 ? 'Áudio: ' + (audio[0].lang || 'faixa única') : '') : vodFacts(item);
+  if (item.kind === 'episode' && ui.detail && ui.detail.seasons && (ui.detail.seasons[item.season] || []).length > 1) list.push({ id: 'episodes', label: 'Episódios' });
+  // every button is as wide as its own text
+  if (live && item.variants) list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item) });
+  if (live) list.push({ id: 'guide', label: 'Programação' });
+  else list.push({ id: 'about', label: 'Sobre' });
+  if (!live && subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
+  // films and series only: after the buttons, plain text apart from them - the year and the audio playing
+  // (channels describe their audio too poorly to be worth showing)
+  const facts = live ? '' : vodFacts(item);
   if (facts) list.push({ info: facts });
-  // last in the row and anchored to the right edge, apart from the rest: next episode, then the favourite star
-  if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', side: true });
-  // the star is for the channel or the film; during an episode, for its series
-  // picture format: an icon beside the star; pressing it changes the format and a notice names the new one
+  // anchored to the right edge, icons only: picture format (a notice names the new one), the favourite star, the signal
   list.push({ id: 'aspect', icon: 'aspect', only: true, side: true, label: 'Formato da imagem: ' + ASPECTS[settings.aspect].label });
+  // the star is for the channel or the film; during an episode, for its series
   const starred = item.kind === 'episode' ? item.series : item;
   if (starred) list.push({ id: 'fav', star: isFav(starred), side: true, label: isFav(starred) ? 'Remover dos favoritos' : 'Favoritar' });
+  // last of all: the signal panel, as an antenna
+  if (player.usingAv && player.started) list.push({ id: 'signal', icon: 'signal', only: true, side: true, label: 'Sinal' });
   return list;
+}
+// "Áudio: Japonês": the track that is playing (the one chosen in the audio panel, else the first).
+function audioFact(audio, unknown) {
+  if (!audio.length) return '';
+  let now = audio[0];
+  for (let i = 0; i < audio.length; i++) if (audio[i].index === player.audioNow) now = audio[i];
+  const lang = now.lang || (audio.length === 1 ? unknown : 'faixa ' + (audio.indexOf(now) + 1));
+  return lang ? 'Áudio: ' + lang : '';
 }
 function isSubtitledVersion(item) {
   const base = item.kind === 'episode' ? item.series : item;
@@ -4387,12 +4472,12 @@ function updateOverlay() {
         return '<button data-focusable data-action="fav" class="side star' + (b.star ? ' on' : '') + '" aria-label="' + escapeHtml(b.label) + '">' + (b.star ? '★' : '☆') + '</button>';
       }
       if (b.only) return '<button data-focusable data-action="' + b.id + '" class="side iconbtn" aria-label="' + escapeHtml(b.label) + '">' + ic(b.icon) + '</button>';
-      return '<button data-focusable data-action="' + b.id + '"' + (b.side ? ' class="side"' : '') + '>' + (b.icon ? ic(b.icon, true) : '') +
-        (b.long ? '<span class="fixw" data-long="' + escapeHtml(b.long) + '">' + escapeHtml(b.label) + '</span>' : escapeHtml(b.label)) + '</button>';
+      return '<button data-focusable data-action="' + b.id + '"' + (b.next ? ' class="nextep"' : '') + '>' + (b.icon ? ic(b.icon, true) : '') +
+        escapeHtml(b.label) + '</button>';
     }).join(''));
     // a long row (episode menu at the enlarged size) gets tighter buttons instead of running off the screen;
     // measured only when the set of buttons changes, so the usual redraw costs no layout read
-    const sig = buttons.map(b => b.long || b.id || b.info).join('|') + '@' + settings.uiScale;   // never the changing text: the row must not rescale on pause
+    const sig = buttons.map(b => b.id || 'info').join('|') + '@' + settings.uiScale;   // never the changing text: the row must not rescale on pause
     if (sig !== ui.menuSig) {
       ui.menuSig = sig;
       menu.classList.remove('tight');
@@ -4425,8 +4510,8 @@ function vodFacts(item) {
   const known = base && data.infoCache[currentVariant(base).key], info = (known && known.info) || {};
   const year = base && +base.year > 1800 ? String(base.year) : String(info.releasedate || info.releaseDate || info.release_date || '').slice(0, 4);
   if (+year > 1800) bits.push(year);
-  const audio = trackList('AUDIO');
-  if (audio.length === 1 && audio[0].lang) bits.push('Áudio: ' + audio[0].lang);
+  const audio = audioFact(trackList('AUDIO'), '');
+  if (audio) bits.push(audio);
   if (!trackList('TEXT').length && isSubtitledVersion(item)) bits.push('Legenda embutida');
   return bits.join('  ·  ');
 }
@@ -4464,6 +4549,8 @@ function openPanel(id, title, html, head) {
   ui.panel = id;
   $('panel-title').textContent = title;
   setHtml($('panel-head'), head || '');   // fixed lines above the list: what is playing
+  const body = $('panel-body'); body.style.flex = ''; body.style.height = ''; body.__rows = 0; body.__first = 0;   // only the episode list fixes its rows
+  clearRowMarks(body, ['pep-up', 'pep-down']);
   if (head && head.indexOf('data-focusable') > 0) $('panel-body').setAttribute('data-up', 'phead'); else $('panel-body').removeAttribute('data-up');
   setHtml($('panel-body'), html);
   $('panel-body').__last = null;
@@ -4498,6 +4585,7 @@ function openEpisodesPanel(season, focusPill) {
     return '<button class="panel-item' + (here ? ' active' : '') + '" data-focusable data-pep="' + index + '"><span class="t">' + (done && !here ? '✓' : escapeHtml(e.num || index + 1)) + '</span>' +
       '<span class="n">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span><span class="d">' + escapeHtml(here ? 'tocando' : fmtDuration(e.duration)) + '</span></button>';
   }).join(''), panelHead(item, pills ? ' ' : 'Temporada ' + season).replace('<p class="pn-sub"> </p>', pills));
+  fitRows($('panel-body'), PEP_PITCH, ['pep-up', 'pep-down']);
   const pill = focusPill && $('panel-head').querySelector('.season.active');
   const here = $('panel-body').querySelector('.active');
   if (pill) { focusEl(pill); pill.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else if (here) focusEl(here);
@@ -4652,7 +4740,7 @@ function selectTrack(value) {
     if (ui.panel === 'subs') {
       if (value === 'off') { av().setSilentSubtitle(true); hideSubtitle(); toast('Legendas desligadas'); }
       else { av().setSilentSubtitle(false); av().setSelectTrack('TEXT', +value); toast('Legenda selecionada'); }
-    } else { av().setSelectTrack('AUDIO', +value); toast('Faixa de áudio trocada'); }
+    } else { av().setSelectTrack('AUDIO', +value); player.audioNow = +value; toast('Faixa de áudio trocada'); }
   } catch (e) { toast('A TV não deixou trocar essa faixa agora.'); }
   const id = ui.panel;
   closePanel(); focusMenu(id);
@@ -4862,6 +4950,8 @@ function onFocusIn(event) {
     if (head && head.classList.contains('s-sec')) head.scrollIntoView({ block: 'nearest' });
     settingsSnap(zone, el);
   }
+  if (name === 'detail-episodes') snapRows(zone, +el.getAttribute('data-ep'), EP_PITCH);
+  else if (name === 'panel' && ui.panel === 'episodes' && el.hasAttribute('data-pep')) snapRows(zone, +el.getAttribute('data-pep'), PEP_PITCH);
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
     if (item) showLiveInfo(item);
@@ -5320,7 +5410,7 @@ const KEY = {
   LEFT: 37, UP: 38, RIGHT: 39, DOWN: 40, ENTER: 13,
   BACK: 10009, ESC: 27,
   CH_UP: 427, CH_DOWN: 428,
-  PLAY: 415, PAUSE: 19, PLAY_PAUSE: 10252, STOP: 413, FF: 417, RW: 412,
+  PLAY: 415, PAUSE: 19, PLAY_PAUSE: 10252, STOP: 413, FF: 417, RW: 412, TRACK_PREV: 10232, TRACK_NEXT: 10233,
   IME_DONE: 65376, IME_CANCEL: 65385
 };
 const DIRS = {};DIRS[KEY.LEFT] = 'left';DIRS[KEY.RIGHT] = 'right';DIRS[KEY.UP] = 'up';DIRS[KEY.DOWN] = 'down';
@@ -5333,6 +5423,13 @@ function onKeyDown(event) {
   ui.lastKey = Date.now();
   if (ui.saver) {
     event.preventDefault(); hideSaver(); ok.down = false; ok.long = true; ui.lastKey = Date.now();
+    return;
+  }
+  if (ui.confirm) {
+    event.preventDefault();
+    if (code === KEY.LEFT || code === KEY.RIGHT) { ui.confirm.yes = code === KEY.LEFT; drawConfirm(); }
+    else if (code === KEY.ENTER) { if (!event.repeat && ui.confirm.armed) { ok.down = false; ok.long = true; answerConfirm(ui.confirm.yes); } }
+    else if (code === KEY.BACK || code === KEY.ESC) answerConfirm(false);
     return;
   }
   if (ui.reminder && (code === KEY.UP || code === KEY.DOWN) && ui.reminder.length > 1) {
@@ -5380,7 +5477,12 @@ function onKeyDown(event) {
     }
     if (player.full && ui.overlay !== 'menu' && ui.next) { ok.down = true; ok.long = true; acceptUpNext(); return; }
     if (player.full && ui.overlay !== 'menu' && ui.skipShown) { ok.down = true; ok.long = true; skipIntro(); return; }
-    if (player.full && ui.overlay !== 'menu') { ok.down = true; ok.long = true; showOverlay('menu'); return; }
+    if (player.full && ui.overlay !== 'menu') {
+      ok.down = true; ok.long = true; showOverlay('menu');
+      // film or episode: OK over the video pauses and shows the bar (OK again continues); Down shows the bar without pausing
+      if (player.item && player.item.kind !== 'live' && !player.paused) togglePause();
+      return;
+    }
     ok.down = true; ok.long = false; ok.target = document.activeElement;
     ok.timer = setTimeout(() => { ok.long = true; longPress(ok.target); }, 650);
     return;
@@ -5433,6 +5535,7 @@ function onKeyDown(event) {
 }
 
 function onKeyUp(event) {
+  if (ui.confirm && event.keyCode === KEY.ENTER) ui.confirm.armed = true;
   if (event.keyCode !== KEY.ENTER || !ok.down) return;
   event.preventDefault();
   clearTimeout(ok.timer);
@@ -5480,7 +5583,16 @@ function onFullscreenKey(event, code) {
     case KEY.FF: event.preventDefault(); scrub(1, 30000); break;
     case KEY.RW: event.preventDefault(); scrub(-1, 30000); break;
     case KEY.STOP: event.preventDefault(); exitFullscreen(); break;
+    // "next / previous" of the on-screen media keys: channel when live, episode in a series
+    case KEY.TRACK_NEXT: event.preventDefault(); if (live) zap(1); else stepEpisode(1); break;
+    case KEY.TRACK_PREV: event.preventDefault(); if (live) zap(-1); else stepEpisode(-1); break;
   }
+}
+function stepEpisode(direction) {
+  const item = player.item;
+  if (!item || item.kind !== 'episode') return;
+  if (direction > 0) { const next = nextEpisodeOf(item); if (next) playEpisode(next.season, next.index, 0); else toast('Este é o último episódio.'); return; }
+  if (item.index > 0) playEpisode(item.season, item.index - 1, 0); else toast('Este é o primeiro episódio da temporada.');
 }
 
 /*
@@ -5556,15 +5668,27 @@ function exitApp() {
   } catch (e) {}
 }
 
+/*
+ * Keys beyond arrows, OK and Back reach the app only if it asks for them, and asking needs the
+ * tv.inputdevice privilege in config.xml (without it every request is refused and, for example, the
+ * play/pause button only opens the TV's own on-screen media keys, which then do nothing here).
+ * Each key is asked for on its own, and only if this TV has it: one refusal must not lose the others.
+ * ui.keys keeps what was granted, shown in "Dados do provedor".
+ */
+const REMOTE_KEYS = ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
+  'MediaTrackNext', 'MediaTrackPrevious', 'ChannelUp', 'ChannelDown'];
 function registerRemoteKeys() {
+  ui.keys = { ok: [], no: [], error: '' };
   try {
-    if (window.tizen && window.tizen.tvinputdevice) {
-      window.tizen.tvinputdevice.registerKeyBatch([
-        'MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaStop', 'MediaFastForward', 'MediaRewind',
-        'ChannelUp', 'ChannelDown'
-      ]);
-    }
-  } catch (e) {}
+    const dev = window.tizen && window.tizen.tvinputdevice;
+    if (!dev) { ui.keys.error = 'fora da TV'; return; }
+    const has = {};
+    dev.getSupportedKeys().forEach(k => { has[k.name] = true; });
+    REMOTE_KEYS.forEach(name => {
+      if (!has[name]) { ui.keys.no.push(name); return; }
+      try { dev.registerKey(name); ui.keys.ok.push(name); } catch (e) { ui.keys.no.push(name); ui.keys.error = String(e && e.name || e); }
+    });
+  } catch (e) { ui.keys.error = String(e && e.name || e); }
 }
 
 /* ---------- UI wiring ---------- */

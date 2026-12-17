@@ -227,6 +227,7 @@
           <h3 class="detail-h">Episódios <span>segurar OK marca como assistido</span></h3>
           <div id="detail-seasons" data-zone="detail-seasons" data-dir="row" data-left="detail-actions" data-up="detail-actions" data-down="detail-episodes"></div>
           <div id="detail-episodes" class="list" data-zone="detail-episodes" data-left="detail-actions" data-up="detail-seasons" data-down="detail-similar"></div>
+          <i id="ep-up" class="more-rows up hidden"></i><i id="ep-down" class="more-rows down hidden"></i>
         </div></div>
       </div>
       <section id="detail-similar-wrap" class="hidden">
@@ -250,6 +251,7 @@
       <h3 id="panel-title"></h3>
       <div id="panel-head" data-zone="phead" data-dir="row" data-down="panel" data-left="pmenu"></div>
       <div id="panel-body" class="list" data-zone="panel" data-left="pmenu" data-down="pmenu"></div>
+      <i id="pep-up" class="more-rows up hidden"></i><i id="pep-down" class="more-rows down hidden"></i>
     </div>
     <div id="player-bottom">
       <div id="player-info">
@@ -355,6 +357,14 @@
     <img class="sp-logo" src="icon.png" alt="">
     <h1 class="sp-name">Mugar <span>IPTV</span></h1>
     <div class="sp-bar"><i></i></div>
+  </div>
+
+  <!-- yes / no question (removing a favourite) -->
+  <div id="confirm" class="hidden">
+    <div class="confirm-card">
+      <p id="confirm-text"></p>
+      <div class="confirm-btns"><span id="confirm-yes"></span><span id="confirm-no" class="sel">Não</span></div>
+    </div>
   </div>
 
   <!-- notification area, top right under the clock: programme reminder (shown over any screen), then short notices -->

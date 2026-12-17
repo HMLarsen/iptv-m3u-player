@@ -141,8 +141,11 @@ decide (design, not defects):
   browsing screens went back to the bottom centre; in fullscreen they
   stay at the top right. Four rows in the episode list at the enlarged
   size is fine.
-- The cover placeholder is a simple film-frame mark; a nicer drawing would
-  need a picture per card, which is what was removed.
+- The cover placeholder is an open clapperboard (3.4.17): a board and one
+  slanted band, plain gradients. The striped version of 3.4.15 cost a
+  little (0–5 short freezes per 40 rows against 0–2); the slanted band
+  measured the same as no mark at all (four alternating runs each:
+  1, 0, 0, 2 against 0, 1, 0, 3).
 
 Checked, nothing to do:
 
@@ -160,6 +163,10 @@ Not verified, or left for next time:
   photos of the TV showed (title pages and fullscreen of 3.4.4–3.4.11).
   First things to confirm on the TV: grid scrolling with titles that have
   no cover, switching version on a title page, the fullscreen row.
+- 3.4.18 added the `tv.inputdevice` privilege and key registration one by
+  one: only the TV can show that the remote's play/pause button, the
+  on-screen media keys and channel up/down now reach the app ("Dados do
+  provedor" lists the keys granted).
 - Versions of the GitHub Actions could not be looked up from here this
   time (checkout v7, setup-node v7, upload-artifact v7, codeql-action v4
   were current on 15 December; Dependabot watches them).

@@ -214,8 +214,9 @@ playback:
   `playEpisode`, so still one stream) and `about` (class `about` on the
   panel: wider, content never scrolls, synopsis clamped to 4 lines).
 - **Placeholders (skeletons):** CSS only, never animated, no extra
-  elements: gradient backgrounds on `.cover` (never an SVG or image on
-  an element repeated in a list: it made grid scrolling stutter), and
+  elements: gradient backgrounds on `.cover` (an open clapperboard: a
+  board and one slanted band, plain gradients; never an SVG, an image or a repeating gradient on
+  an element repeated in a list: they made grid scrolling stutter), and
   `#detail.loading` rules on `:empty` boxes and `#detail-facts::after`.
   `loadDetailInfo` sets and clears `.loading` (also on failure).
   `SIMILAR_SKELETON` fills "Parecidos" until `renderSimilar` runs. Do
@@ -227,6 +228,41 @@ playback:
   `#reminder` and `#toast`, stacked. The reminder is always there; the
   notice is there in fullscreen only: `body:not(.fullscreen) #toast`
   puts it at the bottom centre on the browsing screens (owner's choice).
+- **Episode lists** (title page, and the panel over the video): rows of
+  one fixed height (`EP_PITCH` 52 + 8, `PEP_PITCH` 48 + 8, mirrored in
+  CSS). `fitRows` measures the box once per render and fixes its height
+  to a whole number of rows; `snapRows` (from `onFocusIn`) scrolls one
+  whole row at a time. Never a half row at the top or bottom.
+  `openPanel` clears the fixed height for the other panels. Two floating
+  arrows (`.more-rows`, ids passed to `fitRows`), centred on the edge of
+  the first / last row with a shadow, show while there are rows above /
+  below; `rowMarks` toggles them only when that changes.
+  `renderDetailInfo` calls `fitEpisodes(true)` because the facts card
+  changes the height available to the list.
+- **Fullscreen row order:** next episode, audio choice (when there is
+  more than one track), episodes / quality, guide or about, subtitles;
+  then, for films and series only, the text (year and `audioFact`); then
+  the icons at the right: picture format, favourite star, signal
+  (antenna). Every button is as wide as its own text.
+  `player.audioNow` holds the track chosen in the audio panel.
+- **Remote keys:** anything beyond arrows, OK and Back reaches the app
+  only after `tizen.tvinputdevice.registerKey`, and that needs the
+  `tv.inputdevice` privilege in `config.xml` (it was missing until
+  3.4.18: every request was refused silently, so play/pause, the TV's
+  on-screen media keys and channel up/down did nothing).
+  `registerRemoteKeys` asks for each key of `REMOTE_KEYS` on its own,
+  only if `getSupportedKeys` has it; `ui.keys` (granted / refused) is
+  shown in "Dados do provedor". Next / previous track = channel when
+  live, episode in a series (`stepEpisode`).
+- **Removing a favourite** always asks first: `toggleFav(item)` opens
+  `askConfirm`; `toggleFav(item, true)` removes. The question takes no
+  focus: while `ui.confirm` is set `onKeyDown` sends keys only to it,
+  "Não" is selected at first, and an OK that was already held when it
+  opened is ignored until released.
+- **Single version:** `renderVersionChips` shows `versionText(item.v)`
+  as a label (`.qchip.only`, not focusable) when a title has one version.
+- **OK over a film or episode** with the bar hidden pauses and shows the
+  bar; Down shows the bar without pausing. A channel just shows the bar.
 - **Versions of a title:** `setVodVariant` calls `loadDetailInfo(true)`.
   It is the same work, so nothing on the page is cleared: `fillDetail`
   merges the new answer over what is shown, takes only the file fields

@@ -26,7 +26,12 @@
     },
     listStorages(ok) { setTimeout(() => ok([{ label: 'internal0', type: 'INTERNAL', state: 'MOUNTED' }].concat(usbOn() ? [{ label: 'removable_sda1', type: 'EXTERNAL', state: 'MOUNTED' }] : [])), 5); }
   };
-  window.tizen = { filesystem, ApplicationControl: function (op, uri, mime, cat, data) { this.operation = op; this.uri = uri || null; this.data = data || []; }, ApplicationControlData: function (key, value) { this.key = key; this.value = value; }, application: { launchAppControl: function (c, id, ok) { window.__launch.push({ op: c.operation, uri: c.uri, data: c.data.map(function (d) { return d.key + '=' + d.value.join(','); }), id: id }); ok && ok(); }, getCurrentApplication: function () { return { exit: function () {} }; } } };
+  // remote keys: this fake TV has every media key except MediaRecord, and refuses MediaStop (to prove one refusal does not lose the rest)
+  const keyCodes = { MediaPlayPause: 10252, MediaPlay: 415, MediaPause: 19, MediaStop: 413, MediaFastForward: 417, MediaRewind: 412, MediaTrackNext: 10233, MediaTrackPrevious: 10232, ChannelUp: 427, ChannelDown: 428, VolumeUp: 447 };
+  const tvinputdevice = { asked: [], getSupportedKeys: () => Object.keys(keyCodes).map(name => ({ name, code: keyCodes[name] })),
+    registerKey: name => { tvinputdevice.asked.push(name); if (name === 'MediaStop') { const e = new Error('refused'); e.name = 'SecurityError'; throw e; } },
+    registerKeyBatch: () => { const e = new Error('refused'); e.name = 'SecurityError'; throw e; } };
+  window.tizen = { filesystem, tvinputdevice, ApplicationControl: function (op, uri, mime, cat, data) { this.operation = op; this.uri = uri || null; this.data = data || []; }, ApplicationControlData: function (key, value) { this.key = key; this.value = value; }, application: { launchAppControl: function (c, id, ok) { window.__launch.push({ op: c.operation, uri: c.uri, data: c.data.map(function (d) { return d.key + '=' + d.value.join(','); }), id: id }); ok && ok(); }, getCurrentApplication: function () { return { exit: function () {} }; } } };
   window.webapis = { productinfo: { isUdPanelSupported: () => true }, avinfo: { isHdrTvSupport: () => true }, avplay: {
     getState: () => state,
     open(u) { need('open', ['NONE', 'IDLE']); rec('open', [u]); url = u; state = 'IDLE'; pos = 0; dur = /\/(movie|series)\//.test(u) ? 6000000 : 0; },

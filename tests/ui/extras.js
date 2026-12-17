@@ -36,14 +36,15 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     const list = getIndex(data.live.items).visible; const it = list.filter(i => i.variants)[0] || list[0];
     playItem(it, { full: true, list }); await wait(1200); showOverlay('menu'); await wait(300);
     const box = document.getElementById('player-menu'), kids = [...box.children], star = box.querySelector('[data-action="fav"]');
-    const br = box.getBoundingClientRect(), sr = star.getBoundingClientRect(), icons = [...box.querySelectorAll('.side')], sides = icons.map(x => x.getAttribute('data-action')).join(), groupGap = Math.round(icons[0].getBoundingClientRect().left - icons[0].previousElementSibling.getBoundingClientRect().right);
-    const was = isFav(it); star.focus(); activate(star); await wait(250);
+    const br = box.getBoundingClientRect(), icons = [...box.querySelectorAll('.side')], lastRight = icons[icons.length - 1].getBoundingClientRect().right, lastIsIcon = box.lastElementChild === icons[icons.length - 1], sides = icons.map(x => x.getAttribute('data-action')).join(), groupGap = Math.round(icons[0].getBoundingClientRect().left - icons[0].previousElementSibling.getBoundingClientRect().right);
+    const was = isFav(it); star.focus(); activate(star); await wait(150); if (ui.confirm) answerConfirm(true);   // removing asks first
+    await wait(250);
     const now = document.getElementById('player-menu').querySelector('[data-action="fav"]');
-    const res = { last: kids[kids.length - 1] === star, text: star.textContent, label: star.getAttribute('aria-label'), rightGap: Math.round(br.right - sr.right), gapBefore: groupGap, sides, first: document.getElementById('player-menu').querySelector('button').getAttribute('data-action'), toggled: isFav(it) !== was, redrawn: now.classList.contains('on') === isFav(it), focusKept: document.activeElement === now };
-    activate(now); await wait(200);
+    const res = { last: lastIsIcon, text: star.textContent, label: star.getAttribute('aria-label'), rightGap: Math.round(br.right - lastRight), gapBefore: groupGap, sides, first: document.getElementById('player-menu').querySelector('button').getAttribute('data-action'), toggled: isFav(it) !== was, redrawn: now.classList.contains('on') === isFav(it), focusKept: document.activeElement === now };
+    activate(now); await wait(150); if (ui.confirm) answerConfirm(true); await wait(200);
     return res;
   });
-  check('icon buttons (format, star) anchored right, apart from the rest', menu.last && menu.text.length === 1 && !!menu.label && menu.rightGap <= 12 && menu.gapBefore > 60 && menu.sides === 'aspect,fav', JSON.stringify(menu));
+  check('icon buttons (format, star, signal) anchored right, apart from the rest', menu.last && menu.text.length === 1 && !!menu.label && menu.rightGap <= 12 && menu.gapBefore > 60 && menu.sides === 'aspect,fav,signal', JSON.stringify(menu));
   check('star toggles the favourite and keeps the cursor', menu.toggled && menu.redrawn && menu.focusKept && menu.first !== 'fav', JSON.stringify(menu));
   await p.screenshot({ path: __dirname + '/out/extras-live-menu.jpg', type: 'jpeg', quality: 72 });
   await p.evaluate(() => { hideOverlay(); exitFullscreen(); stopVideo(); });
@@ -168,7 +169,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.evaluate(() => __fs.usb(true)); await p.keyboard.press('Enter'); await sleep(500);
   check('saved to the stick', await p.evaluate(() => 'removable_sda1/mugar-iptv-backup.json' in __fs.files()), await p.evaluate(() => document.getElementById('toast').textContent));
   // change something, then restore from the stick: needs a second OK
-  await p.evaluate(k => { toggleFav(liveByKey(k)); document.getElementById('set-restore').focus(); }, auto.fav); await sleep(200);
+  await p.evaluate(k => { toggleFav(liveByKey(k), true); document.getElementById('set-restore').focus(); }, auto.fav); await sleep(200);
   check('favourite removed before restoring', await p.evaluate(k => !favs.live[k], auto.fav));
   await p.keyboard.press('Enter'); await sleep(300);
   check('first OK only asks to confirm', /confirma/.test(await p.evaluate(() => document.getElementById('set-restore-value').textContent)) && await p.evaluate(k => !favs.live[k], auto.fav));

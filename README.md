@@ -45,11 +45,14 @@ arrows, OK and Back; there are no colour-button functions.
 - **Title page** with year, runtime, rating, age rating, synopsis, a card
   of facts (release, country, file details) closed by labelled rows of
   genres, direction and cast, and a row of **similar titles**. Each field
-  appears only when the provider sends it. Buttons, in order: watch,
+  appears only when the provider sends it. A title with a single version
+  still says what it is ("Legendado · FHD"). Buttons, in order: watch,
   trailer, watched, favourite.
 - **Series page:** the title runs the full width beside the poster;
   seasons and episodes sit in a panel under it, on the right, on screen
-  without scrolling. Down or Right from the buttons enters it.
+  without scrolling. Down or Right from the buttons enters it. The list
+  shows whole rows only, scrolls one row at a time, and floating arrows
+  say when there are more episodes above or below.
 - **Still placeholders while things load:** a cover that has not arrived
   (or failed) shows a film mark, with the name on the line under the
   card; the title page shows grey bars where the synopsis, facts,
@@ -60,6 +63,12 @@ arrows, OK and Back; there are no colour-button functions.
   trying another quality, saved, and so on) appear there too while a
   video is in fullscreen, stacked under the reminder; on the browsing
   screens they appear at the bottom centre.
+- **Remote control keys:** the play/pause button, the TV's on-screen
+  media keys (pause, forward, back, next, previous) and channel up/down
+  work in the app. Next / previous change channel on live TV and episode
+  in a series.
+- **Removing a favourite asks first** (channel, film or series); "Não"
+  is selected, so a stray OK changes nothing.
 - **Back retraces the way:** a title opened from "Parecidos" (or from the
   "next" card after a film) returns to the title it came from, with the
   focus on the card that was opened, then to the grid or the search.
@@ -67,7 +76,11 @@ arrows, OK and Back; there are no colour-button functions.
   title as the big line at the bottom; the year and the audio language
   are shown as text in the bottom row, after the buttons; an episode adds its own
   line under it ("T1 E3 · title"); then the time the title ends. Play/pause is a round icon left of the time and
-  the picture format an icon beside the favourite star. The episode menu
+  the picture format an icon beside the favourite star, followed by the
+  signal panel (antenna icon). OK over the video pauses and shows the
+  bar; Down shows the bar without pausing. The row starts
+  with "Próximo episódio" and the audio choice, and always says which
+  audio is playing. The episode menu
   has **Episódios** (the season's list with season pills, OK plays another one) and the
   star favourites the series. **Sobre** shows year, runtime, rating,
   synopsis, genres, direction and cast.

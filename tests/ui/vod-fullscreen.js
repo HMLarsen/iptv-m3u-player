@@ -81,21 +81,41 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (!still.aspectIcon || new Set(still.notes.slice(2)).size !== 3 || !/^Formato: /.test(still.notes[2])) bad('format is an icon button and a notice names the new format (size ' + sc + ')');
     if (/Pausar|Continuar|Formato/.test(still.texts)) bad('pause and format must not be text buttons in the row (size ' + sc + ')');
     const labels = await p.evaluate(() => [...document.getElementById('player-menu').children].map(x => x.getAttribute('data-action')));
-    if (labels[0] !== 'episodes' || labels.slice(-3).join() !== 'next,aspect,fav' || labels.filter(x => !x).length > 1) bad('episode menu order: ' + labels.join());
+    if (labels.slice(0, 3).join() !== 'next,audio,episodes' || labels.slice(-3).join() !== 'aspect,fav,signal' || labels.indexOf('signal') !== labels.length - 1 || labels.filter(x => !x).length > 1 || !/Áudio: /.test(el.facts)) bad('episode menu order: ' + labels.join());
     // remote: Left from the first button reaches play/pause, OK toggles it, Right goes to the bar, Down back to the row
     await p.evaluate(() => document.querySelector('#player-menu button').focus()); await key('ArrowLeft'); const z1 = await p.evaluate(() => document.activeElement.id);
     await key('Enter'); await sleep(300); const pz = await p.evaluate(() => player.paused); await key('Enter'); await sleep(300); const pz2 = await p.evaluate(() => player.paused + '/' + document.activeElement.id);
     await key('ArrowRight'); const z2 = await p.evaluate(() => document.activeElement.id); await key('ArrowDown'); const z3 = await p.evaluate(() => zoneName(zoneOf(document.activeElement)));
     if (z1 !== 'ppause' || pz !== true || pz2 !== 'false/ppause' || z2 !== 'pbar' || z3 !== 'pmenu') bad('remote path to play/pause (size ' + sc + '): ' + [z1, pz, pz2, z2, z3].join());
+    // ---- remote over the video with the bar hidden: Down shows the bar and keeps playing; OK shows it and pauses; OK again continues
+    await p.evaluate(() => { if (player.paused) togglePause(); __av.setPos(900000); hideOverlay(); }); await sleep(1300);   // past the opening: no "skip intro" button to take the OK
+    await key('ArrowDown'); await sleep(250); const d1 = await p.evaluate(() => ({ menu: ui.overlay, paused: player.paused }));
+    await p.evaluate(() => hideOverlay()); await sleep(250);
+    await key('Enter'); await sleep(350); const o1 = await p.evaluate(() => ({ menu: ui.overlay, paused: player.paused, focus: document.activeElement.id, sub: document.getElementById('player-sub').textContent }));
+    await key('Enter'); await sleep(350); const o2 = await p.evaluate(() => ({ menu: ui.overlay, paused: player.paused }));
+    console.log('size ' + sc + ' ok/down:', JSON.stringify([d1, o1, o2]));
+    if (d1.menu !== 'menu' || d1.paused) bad('Down over the video must show the bar without pausing (size ' + sc + ')');
+    if (o1.menu !== 'menu' || !o1.paused || o1.sub !== 'Pausado' || o2.paused) bad('OK over the video must pause and show the bar; OK again continues (size ' + sc + ')');
     // ---- episode list: opens on the one playing, OK on another plays it, still one stream
     await p.evaluate(() => { const btn = document.querySelector('#player-menu [data-action="episodes"]'); btn.focus(); }); await key('Enter'); await sleep(300);
     const ep = await p.evaluate(() => { const body = document.getElementById('panel-body'), panel = document.getElementById('player-panel').getBoundingClientRect(), bar = document.getElementById('pbar').getBoundingClientRect();
       return { open: ui.panel, n: body.children.length, heading: document.getElementById('panel-title').textContent, head: [...document.querySelectorAll('#panel-head p')].map(x => x.textContent), pills: [...document.querySelectorAll('#panel-head .season')].map(x => x.textContent + (x.classList.contains('active') ? '*' : '')), focus: document.activeElement.getAttribute('data-pep'), mark: document.activeElement.querySelector('.d').textContent, overBar: Math.round(panel.bottom - bar.top),
-        cutText: [...body.querySelectorAll('.n')].filter(x => x.scrollWidth > x.clientWidth + 1).length }; });
+        cutText: [...body.querySelectorAll('.n')].filter(x => x.scrollWidth > x.clientWidth + 1).length,
+        marks: (document.getElementById('pep-up').getBoundingClientRect().width > 0 ? 'U' : '-') + (document.getElementById('pep-down').getBoundingClientRect().width > 0 ? 'D' : '-'), downIn: (() => { const d = document.getElementById('pep-down').getBoundingClientRect(), b = body.getBoundingClientRect(); return d.width === 0 || Math.abs((d.top + d.bottom) / 2 - (b.bottom - 6 * uiScale())) <= 2; })(),
+        rows: body.__rows, whole: (() => { const k = uiScale(), b = body.getBoundingClientRect(), top = b.top + 6 * k, bottom = b.bottom - 6 * k; const r = [...body.children].map(e => e.getBoundingClientRect()); return { full: r.filter(x => x.top >= top - 1 && x.bottom <= bottom + 1).length, part: r.filter(x => x.bottom > b.top + 1 && x.top < b.bottom - 1 && !(x.top >= top - 1 && x.bottom <= bottom + 1)).length, h: [...new Set(r.map(x => Math.round(x.height / k)))].join() }; })() }; });
     console.log('size ' + sc + ' ep list:', JSON.stringify(ep));
     if (ep.heading !== 'Episódios' || ep.head[0] !== serie || ep.pills.length !== 3 || ep.pills[0] !== 'Temporada 1*') bad('episode list heading: series on top, season pills under it (size ' + sc + ')');
+    if (ep.whole.part || ep.whole.h !== '48' || ep.whole.full !== Math.min(ep.rows, ep.n)) bad('episode list over the video must show whole rows only (size ' + sc + '): ' + JSON.stringify(ep.whole));
+    if (ep.marks !== (ep.n > ep.rows ? '-D' : '--') || !ep.downIn) bad('episode list over the video: arrow for more episodes (size ' + sc + '): ' + ep.marks + ' rows ' + ep.rows + ' of ' + ep.n);
     if (ep.open !== 'episodes' || ep.n < 2 || ep.focus !== '0' || ep.mark !== 'tocando' || ep.overBar > 0) bad('episode list panel (size ' + sc + ')');
     if (sc === 0) await p.screenshot({ path: __dirname + '/out/vod-fullscreen-episodes.jpg', type: 'jpeg', quality: 72 });
+    const endRows = await p.evaluate(async () => { const body = document.getElementById('panel-body'), start = document.activeElement; focusEl(body.lastElementChild); await new Promise(r => setTimeout(r, 80));
+      const k = uiScale(), b = body.getBoundingClientRect(), top = b.top + 6 * k, bottom = b.bottom - 6 * k, r = [...body.children].map(e => e.getBoundingClientRect());
+      const res = { marks: (document.getElementById('pep-up').getBoundingClientRect().width > 0 ? 'U' : '-') + (document.getElementById('pep-down').getBoundingClientRect().width > 0 ? 'D' : '-'), over: body.children.length > body.__rows, part: r.filter(x => x.bottom > b.top + 1 && x.top < b.bottom - 1 && !(x.top >= top - 1 && x.bottom <= bottom + 1)).length, lastIn: r[r.length - 1].bottom <= bottom + 1, scrolled: body.scrollTop }; focusEl(start); await new Promise(r2 => setTimeout(r2, 80)); return res; });
+    if (endRows.marks !== (endRows.over ? 'U-' : '--')) bad('episode list over the video: arrows at the end (size ' + sc + '): ' + endRows.marks);
+    const aboutMarks = await p.evaluate(() => { closePanel(); menuAction('signal'); const v = document.getElementById('pep-up').getBoundingClientRect().width + document.getElementById('pep-down').getBoundingClientRect().width; closePanel(); menuAction('episodes'); return v; }); await sleep(250);
+    if (aboutMarks) bad('other panels must not show the episode arrows (size ' + sc + ')');
+    if (endRows.part || !endRows.lastIn) bad('episode list over the video: half rows after scrolling to the end (size ' + sc + '): ' + JSON.stringify(endRows));
     const before = await p.evaluate(() => __av.opens());
     await key('ArrowDown', 2); await key('Enter'); await sleep(1500);
     const after = await p.evaluate(() => ({ num: player.item.index, kind: player.item.kind, opens: __av.opens(), panel: ui.panel, state: __av.state, full: ui.full !== false }));

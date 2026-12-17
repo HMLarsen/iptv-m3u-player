@@ -13,7 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // ---- covers: no name inside the card, a mark behind the picture, the name under the card
   await p.evaluate(() => switchTab('movies', true)); await sleep(900);
   const cards = await p.evaluate(() => [...document.querySelectorAll('#vod-home .poster:not(.more)')].slice(0, 12).map(c => { const cover = c.querySelector('.cover'); const own = [...cover.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
-    return { text: own, mark: (getComputedStyle(cover).backgroundImage.match(/gradient/g) || []).length >= 4 && !/svg/.test(getComputedStyle(cover).backgroundImage), title: c.querySelector('.title').textContent.length > 0 }; }));
+    return { text: own, mark: (getComputedStyle(cover).backgroundImage.match(/gradient/g) || []).length >= 3 && !/svg/.test(getComputedStyle(cover).backgroundImage), title: c.querySelector('.title').textContent.length > 0 }; }));
   console.log('covers     :', cards.length, JSON.stringify(cards[0]));
   if (cards.length < 6 || cards.some(c => c.text || !c.mark || !c.title)) bad('cover placeholder: mark in the card, name only under it');
   // a cover that fails keeps the mark (the picture is removed)

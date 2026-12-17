@@ -41,6 +41,32 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const side = await p.evaluate(() => { const r = x => document.getElementById(x).getBoundingClientRect(); const s = r('detail-series'), m = r('detail-title'), e = r('detail-episodes'), last = document.querySelector('#detail-episodes .ep').getBoundingClientRect();
     return { beside: s.left > m.left + 200 && s.top < 200 * uiScale(), inView: s.bottom <= innerHeight && s.right <= innerWidth, scrollTop: document.getElementById('detail-scroll').scrollTop, listH: Math.round(e.height), rowInside: last.top >= e.top - 1 }; });
   console.log('series panel :', JSON.stringify(side));
+  // ---- episode list: rows of one height, a whole number on screen, scrolled a whole row at a time, at the three sizes
+  const epl = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); const out = [];
+    const d = ui.detail, keep = d.seasons[d.season];
+    d.seasons[d.season] = Array.from({ length: 40 }, (x, i) => ({ id: 'x' + i, num: i + 1, title: 'S01E' + (i + 1), ext: 'mp4', duration: '00:23:00' }));
+    for (const sc of [0, 1, 2]) { settings.uiScale = sc; applyUiScale(); renderEpisodes(); await wait(120);
+      const box = document.getElementById('detail-episodes'), k = uiScale(), inner = () => { const b = box.getBoundingClientRect(); return { top: b.top + 6 * k, bottom: b.bottom - 6 * k }; };
+      const view = () => { const v = inner(), rows = [...box.children].map(e => e.getBoundingClientRect()); const full = rows.filter(r => r.top >= v.top - 1 && r.bottom <= v.bottom + 1).length, part = rows.filter(r => (r.bottom > box.getBoundingClientRect().top + 1 && r.top < box.getBoundingClientRect().bottom - 1) && !(r.top >= v.top - 1 && r.bottom <= v.bottom + 1)).length; return { full, part }; };
+      const heights = new Set([...box.children].map(e => Math.round(e.getBoundingClientRect().height / k)));
+      const first = () => { const v = inner(); return [...box.children].findIndex(e => e.getBoundingClientRect().top >= v.top - 1); };
+      const mk = () => { const u = document.getElementById('ep-up'), dn = document.getElementById('ep-down'), b = box.getBoundingClientRect(), vis = e => e.getBoundingClientRect().width > 0; const k2 = uiScale(), mid = e => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; }, across = e => { const r = e.getBoundingClientRect(); return r.left > b.left && r.right < b.right; }; const offU = vis(u) && (Math.abs(mid(u) - (b.top + 6 * k2)) > 2 || !across(u)), offD = vis(dn) && (Math.abs(mid(dn) - (b.bottom - 6 * k2)) > 2 || !across(dn)); return (vis(u) ? 'U' : '-') + (vis(dn) ? 'D' : '-') + (offU || offD ? '!' : ''); };
+      const res = { sc, marks: [mk()], rows: box.__rows, heights: [...heights].join(), start: view(), steps: [], panelIn: box.getBoundingClientRect().bottom <= document.getElementById('detail-series').getBoundingClientRect().bottom + 1 };
+      focusEl(box.children[0]); await wait(60);
+      const press = async key => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: key, which: key, bubbles: true })); await wait(70); };
+      for (let i = 0; i < box.__rows + 3; i++) { await press(40); const v = view(); res.steps.push(first() + ':' + v.full + '/' + v.part); }
+      res.marks.push(mk());
+      for (let i = 0; i < 4; i++) { await press(38); const v = view(); res.steps.push('u' + first() + ':' + v.full + '/' + v.part); }
+      focusEl(box.children[39]); await wait(80); res.marks.push(mk()); res.end = view(); res.endFocusIn = box.children[39].getBoundingClientRect().bottom <= inner().bottom + 1;
+      out.push(res); }
+    d.seasons[d.season] = keep; settings.uiScale = 0; applyUiScale(); renderEpisodes(); await wait(120); focusEl(document.getElementById('detail-episodes').children[0]); return out; });
+  for (const e of epl) { console.log('episode list :', JSON.stringify(e));
+    const parts = e.steps.map(x => x.split('/')[1]).some(x => x !== '0'), fulls = e.steps.map(x => +x.split(':')[1].split('/')[0]).some(x => x !== e.rows);
+    const firsts = e.steps.filter(x => x[0] !== 'u').map(x => +x.split(':')[0]);
+    if (e.rows < 3 || e.heights !== '52' || e.start.full !== e.rows || e.start.part || parts || fulls || e.end.part || e.end.full !== e.rows || !e.endFocusIn || !e.panelIn) console.log('TypeError: episode list must show whole rows only (size ' + e.sc + ')');
+    if (e.marks.join() !== '-D,UD,U-') console.log('TypeError: arrows must show where there are more episodes (size ' + e.sc + '): ' + e.marks.join());
+    if (firsts[e.rows - 2] !== 0 || firsts[e.rows - 1] !== 1 || firsts[e.rows] !== 2) console.log('TypeError: episode list must scroll one row at a time (size ' + e.sc + '): ' + firsts.join());
+  }
   // the title uses the whole width beside the poster and the panel starts under it, ending level with the facts card
   const wide = await p.evaluate(() => { const r = x => document.getElementById(x).getBoundingClientRect(); const t = r('detail-title'), s = r('detail-series'), po = r('detail-poster-wrap'), fa = r('detail-facts'), ch = r('detail-chips');
     return { toEdge: Math.round(s.right - t.right), afterPoster: t.left > po.right, above: Math.round(s.top - t.bottom), chipsBelow: ch.top >= t.bottom - 1, bottoms: Math.round(Math.abs(s.bottom - fa.bottom)), tops: Math.round(Math.abs(t.top - po.top)) }; });
@@ -98,6 +124,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
   await p.evaluate(() => { settings.uiScale = 0; applyUiScale(); closeDetail(); });
   console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors) + (ui.lastError || '')));
+  // ---- a title with one version only still says what that version is (subtitled, 4K...), as a label that takes no focus
+  const only = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); const out = [];
+    for (const kind of ['movies', 'series']) { switchTab(kind, true); await wait(500);
+      const it = data[kind].items.find(x => !x.variants && x.v); if (!it) { out.push({ kind, missing: true }); continue; } const keep = it.v; it.v = Object.assign({}, keep, { audio: 'leg', res: 3 });   // as if the provider had named it "... FHD [L]"
+      openDetail(it); await wait(600); const box = document.getElementById('detail-versions');
+      document.getElementById('detail-play').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 38, which: 38, bubbles: true })); await wait(120);
+      out.push({ kind, shown: !box.classList.contains('hidden') && box.getBoundingClientRect().height > 0, text: box.textContent, focusables: box.querySelectorAll('[data-focusable]').length, focusStays: document.activeElement.id === 'detail-play',
+        left: Math.round(box.firstElementChild.getBoundingClientRect().left - document.getElementById('detail-play').getBoundingClientRect().left) });
+      closeDetail(); it.v = keep; await wait(200);
+      const plain = data[kind].items.find(x => !x.variants && x.v && !x.v.audio && x.v.res === undefined); if (plain) { openDetail(plain); await wait(400); out.push({ kind, plainHidden: document.getElementById('detail-versions').classList.contains('hidden') || !!document.getElementById('detail-versions').textContent }); closeDetail(); await wait(200); } }
+    return out; });
+  console.log('one version  :', JSON.stringify(only));
+  for (const o of only) { if (o.missing) continue; if ('shown' in o && (!o.shown || o.text !== 'Legendado · FHD' || o.focusables || !o.focusStays || Math.abs(o.left) > 6)) console.log('TypeError: single version label (' + o.kind + ')'); }
+  if (!only.some(o => o.shown)) console.log('TypeError: no single-version subtitled title found in the mock');
   await b.close();
   if (errs.length) process.exit(1);
 })();
