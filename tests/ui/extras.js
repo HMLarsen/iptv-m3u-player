@@ -36,14 +36,14 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     const list = getIndex(data.live.items).visible; const it = list.filter(i => i.variants)[0] || list[0];
     playItem(it, { full: true, list }); await wait(1200); showOverlay('menu'); await wait(300);
     const box = document.getElementById('player-menu'), kids = [...box.children], star = box.querySelector('[data-action="fav"]');
-    const br = box.getBoundingClientRect(), sr = star.getBoundingClientRect(), prev = star.previousElementSibling.getBoundingClientRect();
+    const br = box.getBoundingClientRect(), sr = star.getBoundingClientRect(), icons = [...box.querySelectorAll('.side')], sides = icons.map(x => x.getAttribute('data-action')).join(), groupGap = Math.round(icons[0].getBoundingClientRect().left - icons[0].previousElementSibling.getBoundingClientRect().right);
     const was = isFav(it); star.focus(); activate(star); await wait(250);
     const now = document.getElementById('player-menu').querySelector('[data-action="fav"]');
-    const res = { last: kids[kids.length - 1] === star, text: star.textContent, label: star.getAttribute('aria-label'), rightGap: Math.round(br.right - sr.right), gapBefore: Math.round(sr.left - prev.right), first: document.getElementById('player-menu').querySelector('button').getAttribute('data-action'), toggled: isFav(it) !== was, redrawn: now.classList.contains('on') === isFav(it), focusKept: document.activeElement === now };
+    const res = { last: kids[kids.length - 1] === star, text: star.textContent, label: star.getAttribute('aria-label'), rightGap: Math.round(br.right - sr.right), gapBefore: groupGap, sides, first: document.getElementById('player-menu').querySelector('button').getAttribute('data-action'), toggled: isFav(it) !== was, redrawn: now.classList.contains('on') === isFav(it), focusKept: document.activeElement === now };
     activate(now); await wait(200);
     return res;
   });
-  check('star alone, anchored right, apart from the rest', menu.last && menu.text.length === 1 && !!menu.label && menu.rightGap <= 12 && menu.gapBefore > 60, JSON.stringify(menu));
+  check('icon buttons (format, star) anchored right, apart from the rest', menu.last && menu.text.length === 1 && !!menu.label && menu.rightGap <= 12 && menu.gapBefore > 60 && menu.sides === 'aspect,fav', JSON.stringify(menu));
   check('star toggles the favourite and keeps the cursor', menu.toggled && menu.redrawn && menu.focusKept && menu.first !== 'fav', JSON.stringify(menu));
   await p.screenshot({ path: __dirname + '/out/extras-live-menu.jpg', type: 'jpeg', quality: 72 });
   await p.evaluate(() => { hideOverlay(); exitFullscreen(); stopVideo(); });

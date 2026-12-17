@@ -63,21 +63,29 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const serie = await p.evaluate(() => ui.detail.item.name);
     if (!/^Série/.test(el.chip || '') || el.name !== serie || !/^T\d+ E\d+/.test(el.ep || '') || !/^termina às/.test(el.sub)) bad('episode fullscreen: series as the big line, episode under it, end time below (size ' + sc + ')');
     if (em.over > 1 || em.last < 0 || em.rows !== 1) bad('episode menu does not fit (size ' + sc + '): ' + JSON.stringify(em));
-    // ---- nothing in the row moves or rescales when a button's text changes (pause/continue, picture format)
+    // ---- the row holds text buttons for panels and icon buttons at the right; pausing or changing the format moves nothing
     const still = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms));
       const snap = () => { const m = document.getElementById('player-menu'); return JSON.stringify([m.classList.contains('tight')].concat([...m.children].map(x => { const r = x.getBoundingClientRect(); return [x.getAttribute('data-action'), Math.round(r.left), Math.round(r.width), Math.round(r.height)]; }))); };
-      const texts = () => [...document.getElementById('player-menu').children].map(x => x.textContent.trim()).join('|');
-      const first = snap(), seen = [texts()], moved = [];
-      const step = async (what, fn) => { fn(); await wait(350); showOverlay('menu'); await wait(150); seen.push(texts()); if (snap() !== first) moved.push(what + ' ' + snap()); };
+      const first = snap(), moved = [], notes = [], icons = [];
+      const pp = document.getElementById('ppause'), pr = pp.getBoundingClientRect(), pos = document.getElementById('player-pos').getBoundingClientRect(), bar = document.getElementById('pbar').getBoundingClientRect();
+      const step = async (what, fn) => { fn(); await wait(350); showOverlay('menu'); await wait(150); if (snap() !== first) moved.push(what + ' ' + snap()); icons.push(pp.getAttribute('aria-label')); notes.push(document.getElementById('toast').classList.contains('hidden') ? '' : document.getElementById('toast').textContent); };
       await step('pause', () => menuAction('pause')); await step('continue', () => menuAction('pause'));
       for (let i = 0; i < 3; i++) await step('format ' + i, () => menuAction('aspect'));
-      return { first, moved, changed: new Set(seen).size, infos: document.querySelectorAll('#player-menu .pinfo').length, texts: seen[0] }; });
-    console.log('size ' + sc + ' still  :', still.changed, 'texts,', still.moved.length, 'moves', still.texts);
-    if (still.changed < 4) bad('the test did not change the button texts (size ' + sc + ')');
-    if (still.moved.length) bad('fullscreen row moved when a text changed (size ' + sc + '): ' + still.first + ' -> ' + still.moved[0]);
-    if (still.infos || /Formato: Ajustar \(original\)/.test(still.texts)) bad('fullscreen row: only buttons, short format name (size ' + sc + ')');
+      const asp = document.querySelector('#player-menu [data-action="aspect"]');
+      return { first, moved, icons, notes, pauseLeft: pr.right <= pos.left && pos.right <= bar.left && pr.width > 30, barMoved: Math.round(document.getElementById('pbar').getBoundingClientRect().left - bar.left),
+        aspectIcon: !!asp.querySelector('svg') && !asp.textContent.trim() && /Formato/.test(asp.getAttribute('aria-label')), texts: [...document.getElementById('player-menu').children].map(x => x.textContent.trim()).join('|') }; });
+    console.log('size ' + sc + ' still  :', still.moved.length, 'moves', JSON.stringify(still.icons), JSON.stringify(still.notes.slice(2)), still.texts);
+    if (still.moved.length || still.barMoved) bad('fullscreen row moved when pausing or changing the format (size ' + sc + '): ' + still.first + ' -> ' + still.moved[0]);
+    if (still.icons[0] !== 'Continuar' || still.icons[1] !== 'Pausar' || !still.pauseLeft) bad('play/pause icon button left of the time (size ' + sc + ')');
+    if (!still.aspectIcon || new Set(still.notes.slice(2)).size !== 3 || !/^Formato: /.test(still.notes[2])) bad('format is an icon button and a notice names the new format (size ' + sc + ')');
+    if (/Pausar|Continuar|Formato/.test(still.texts)) bad('pause and format must not be text buttons in the row (size ' + sc + ')');
     const labels = await p.evaluate(() => [...document.getElementById('player-menu').children].map(x => x.getAttribute('data-action')));
-    if (labels.indexOf('episodes') !== 1 || labels[labels.length - 1] !== 'fav' || labels[labels.length - 2] !== 'next') bad('episode menu order: ' + labels.join());
+    if (labels[0] !== 'episodes' || labels.slice(-3).join() !== 'next,aspect,fav') bad('episode menu order: ' + labels.join());
+    // remote: Left from the first button reaches play/pause, OK toggles it, Right goes to the bar, Down back to the row
+    await p.evaluate(() => document.querySelector('#player-menu button').focus()); await key('ArrowLeft'); const z1 = await p.evaluate(() => document.activeElement.id);
+    await key('Enter'); await sleep(300); const pz = await p.evaluate(() => player.paused); await key('Enter'); await sleep(300); const pz2 = await p.evaluate(() => player.paused + '/' + document.activeElement.id);
+    await key('ArrowRight'); const z2 = await p.evaluate(() => document.activeElement.id); await key('ArrowDown'); const z3 = await p.evaluate(() => zoneName(zoneOf(document.activeElement)));
+    if (z1 !== 'ppause' || pz !== true || pz2 !== 'false/ppause' || z2 !== 'pbar' || z3 !== 'pmenu') bad('remote path to play/pause (size ' + sc + '): ' + [z1, pz, pz2, z2, z3].join());
     // ---- episode list: opens on the one playing, OK on another plays it, still one stream
     await p.evaluate(() => { const btn = document.querySelector('#player-menu [data-action="episodes"]'); btn.focus(); }); await key('Enter'); await sleep(300);
     const ep = await p.evaluate(() => { const body = document.getElementById('panel-body'), panel = document.getElementById('player-panel').getBoundingClientRect(), bar = document.getElementById('pbar').getBoundingClientRect();

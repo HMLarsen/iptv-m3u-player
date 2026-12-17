@@ -182,11 +182,17 @@ playback:
 - **Category names:** `catPlain` drops the provider's "Canais |",
   "Filmes |", "Séries |" prefix on screen only; keys keep the full name.
 - **Fullscreen menu:** `menuButtons`; entries with `side` are anchored to
-  the right (next episode, favourite star without text). The row holds
-  only buttons. A button whose text changes (pause/continue, format,
-  quality) declares `long`, its widest text: `.fixw[data-long]` keeps
-  that width, so the row never moves. A single audio language and
-  burnt-in subtitles are told in "Sobre" (`aboutAudio`), not in the row. When the row
+  the right (next episode, favourite star without text). Text buttons
+  open panels; actions are icon buttons: play/pause is `#ppause`, left of
+  the time (zone `ppause`: Left from the first row button reaches it,
+  Right goes to the bar; hidden for a channel), and picture format is an
+  icon (`only: true`) beside the star, with a notice naming the new
+  format. A button whose text changes (quality) declares `long`, its
+  widest text: `.fixw[data-long]` keeps that width, so the row never
+  moves. For films and series a single audio language and burnt-in
+  subtitles are told in "Sobre" (`aboutAudio`); a channel keeps the
+  "Áudio: …" text in the row. The quality panel is narrow (class
+  `quality`). When the row
   would not fit (episode menu at the enlarged size) the menu gets the
   class `tight`; that is measured only when the set of buttons (by `long`, never the
   changing text) changes

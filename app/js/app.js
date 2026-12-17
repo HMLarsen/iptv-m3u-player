@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.10';
+const VERSION = '3.4.11';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -54,6 +54,7 @@ const ICONS = {
   recent: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   lock: '<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
   play: '<path class="fill" d="M8 5.5v13l11-6.5z"/>',
+  aspect: '<rect x="3" y="5.5" width="18" height="13" rx="2.2"/><path d="M7 12.5V9.5h3M17 11.5v3h-3"/>',
   pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
   next: '<path class="fill" d="M6 5.5v13l9.5-6.5z"/><path d="M18.5 5.5v13"/>',
   skip: '<path d="m6 6 6 6-6 6M13 6l6 6-6 6"/>',
@@ -4235,7 +4236,6 @@ function menuButtons() {
   const item = player.item;
   if (!item) return [];
   const list = [];
-  if (item.kind !== 'live') list.push({ id: 'pause', icon: player.paused ? 'play' : 'pause', label: player.paused ? 'Continuar' : 'Pausar', long: 'Continuar' });
   if (item.kind === 'episode' && ui.detail && ui.detail.seasons && (ui.detail.seasons[item.season] || []).length > 1) list.push({ id: 'episodes', label: 'Episódios' });
   // `long` is the widest text a button can show: the button keeps that width, so nothing in the row moves
   // when its text changes (pause/continue, picture format, quality)
@@ -4243,7 +4243,6 @@ function menuButtons() {
     const widest = item.variants.reduce((w, v) => { const t = v.label + (v.audio === 'leg' ? ' LEG' : ''); return t.length > w.length ? t : w; }, '');
     list.push({ id: 'quality', label: 'Qualidade: ' + variantLabel(item), long: 'Qualidade: ' + widest });
   }
-  list.push({ id: 'aspect', label: 'Formato: ' + ASPECTS[settings.aspect].short, long: 'Formato: Automático' });
   if (item.kind === 'live') list.push({ id: 'guide', label: 'Programação' });
   else list.push({ id: 'about', label: 'Sobre' });
   if (player.usingAv && player.started) list.push({ id: 'signal', label: 'Sinal' });
@@ -4257,6 +4256,8 @@ function menuButtons() {
   // last in the row and anchored to the right edge, apart from the rest: next episode, then the favourite star
   if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', side: true });
   // the star is for the channel or the film; during an episode, for its series
+  // picture format: an icon beside the star; pressing it changes the format and a notice names the new one
+  list.push({ id: 'aspect', icon: 'aspect', only: true, side: true, label: 'Formato da imagem: ' + ASPECTS[settings.aspect].label });
   const starred = item.kind === 'episode' ? item.series : item;
   if (starred) list.push({ id: 'fav', star: isFav(starred), side: true, label: isFav(starred) ? 'Remover dos favoritos' : 'Favoritar' });
   return list;
@@ -4326,6 +4327,7 @@ function updateOverlay() {
   setTimeout(() => { fitMarquee('player-name'); }, 0);
   $('player-clock').textContent = formatClock(new Date());
   $('player-kicker').classList.toggle('hidden', !live);
+  $('ppause').classList.toggle('hidden', !!live);
   if (!live) $('player-next').classList.add('hidden');
   if (live) {
 
@@ -4376,12 +4378,13 @@ function updateOverlay() {
       if (b.star !== undefined) {   // the star alone says it: filled when the title is a favourite
         return '<button data-focusable data-action="fav" class="side star' + (b.star ? ' on' : '') + '" aria-label="' + escapeHtml(b.label) + '">' + (b.star ? '★' : '☆') + '</button>';
       }
+      if (b.only) return '<button data-focusable data-action="' + b.id + '" class="side iconbtn" aria-label="' + escapeHtml(b.label) + '">' + ic(b.icon) + '</button>';
       return '<button data-focusable data-action="' + b.id + '"' + (b.side ? ' class="side"' : '') + '>' + (b.icon ? ic(b.icon, true) : '') +
         (b.long ? '<span class="fixw" data-long="' + escapeHtml(b.long) + '">' + escapeHtml(b.label) + '</span>' : escapeHtml(b.label)) + '</button>';
     }).join(''));
     // a long row (episode menu at the enlarged size) gets tighter buttons instead of running off the screen;
     // measured only when the set of buttons changes, so the usual redraw costs no layout read
-    const sig = buttons.map(b => b.long || b.label || b.info).join('|') + '@' + settings.uiScale;   // never the changing text: the row must not rescale on pause
+    const sig = buttons.map(b => b.long || b.id || b.info).join('|') + '@' + settings.uiScale;   // never the changing text: the row must not rescale on pause
     if (sig !== ui.menuSig) {
       ui.menuSig = sig;
       menu.classList.remove('tight');
@@ -4390,6 +4393,7 @@ function updateOverlay() {
     const vod = item.kind !== 'live';
     menu.setAttribute('data-up', vod ? 'pbar' : 'panel');
     $('pbar').classList.toggle('static', !vod);
+    if (vod) menu.setAttribute('data-left', 'ppause'); else menu.removeAttribute('data-left');
     menu.__last = null;
     if (focusedId) {
       const again = menu.querySelector('[data-action="' + focusedId + '"]') || menu.querySelector('button');
@@ -4415,6 +4419,11 @@ function vodChip(item) {
 function updateProgress() {
   const item = player.item;
   if (!item || item.kind === 'live') return;
+  if (player.paused !== ui.pauseShown) {   // play/pause button left of the time: redrawn only when the state changes
+    ui.pauseShown = player.paused;
+    setHtml($('ppause'), ic(player.paused ? 'play' : 'pause'));
+    $('ppause').setAttribute('aria-label', player.paused ? 'Continuar' : 'Pausar');
+  }
   const sub = vodSubline(item);
   if (sub !== ui.vodSub) { ui.vodSub = sub; $('player-sub').textContent = sub; }
   const pending = player.seekPending !== null;
@@ -4448,6 +4457,7 @@ function openPanel(id, title, html, head) {
   $('player-panel').classList.toggle('fit', id !== 'guide' && id !== 'chans' && id !== 'episodes');
   $('player-panel').classList.toggle('about', id === 'about');
   $('player-panel').classList.toggle('signal', id === 'signal');
+  $('player-panel').classList.toggle('quality', id === 'quality');
   $('player-panel').classList.toggle('episodes', id === 'episodes');
   $('player-panel').classList.remove('hidden');
   const first = $('panel-body').querySelector('[data-focusable]');
@@ -4551,6 +4561,7 @@ function menuAction(id) {
     case 'aspect':
       settings.aspect = (settings.aspect + 1) % ASPECTS.length;
       saveSettings(); applyAspect(); updateOverlay();
+      toast('Formato: ' + ASPECTS[settings.aspect].label, 1800);
       break;
     case 'quality':
       openQualityPanel();
@@ -4645,7 +4656,8 @@ const ZONE_EXITS = {
   'vod-search': { down: '@main', left: 'vod-cats', up: 'tabs', right: 'vod-filter' },
   'live-preview': { down: 'live-quals', left: 'live-chans' },
   'live-next': { up: 'live-quals', left: 'live-chans' },
-  'pbar': { down: 'pmenu', up: 'panel' }
+  'pbar': { down: 'pmenu', up: 'panel' },
+  'ppause': { down: 'pmenu', up: 'panel', right: 'pbar' }
 };
 
 function isVisible(el) { return !!(el && el.offsetParent !== null); }
@@ -4945,6 +4957,7 @@ function activate(el, fromMouse) {
     playEpisode(d.season, index, start);
     return;
   }
+  if (name === 'ppause') { togglePause(); return; }
   if (name === 'pbar') {
 
     if (player.seekPending !== null) commitSeek(); else togglePause();

@@ -37,6 +37,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('gave up  :', await p.evaluate(() => document.getElementById('full-status-text').textContent + ' / ' + document.getElementById('full-status-hint').textContent), '| still opening?', (await p.evaluate(() => __av.opens())) - o1);
   await p.evaluate(() => { __av.failNext = 0; }); await key('Enter'); await sleep(700); console.log('OK retry :', await cur());
   console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors) + (ui.lastError || '')));
+  // live row: no play/pause button, format is an icon beside the star, the quality panel is narrow and inside the screen
+  const liveRow = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms));
+    switchTab('live', true); const list = getIndex(data.live.items).visible; const ch = list.find(c => c.variants) || list[0]; playItem(ch, { full: true, list }); await wait(1200); showOverlay('menu'); await wait(300);
+    const acts = [...document.getElementById('player-menu').children].map(x => x.getAttribute('data-action') || 'info');
+    const before = settings.aspect; menuAction('aspect'); await wait(250); const note = document.getElementById('toast').textContent; settings.aspect = before; saveSettings(); applyAspect();
+    let panel = null; showOverlay('menu'); await wait(150);
+    if (ch.variants) { menuAction('quality'); await wait(300); const r = document.getElementById('player-panel').getBoundingClientRect(); panel = { w: Math.round(r.width / uiScale()), right: Math.round(innerWidth - r.right), title: document.getElementById('panel-title').textContent, items: document.querySelectorAll('#panel-body [data-focusable]').length }; closePanel(); }
+    const res = { acts, note, pauseShown: document.getElementById('ppause').getBoundingClientRect().width > 0, panel }; hideOverlay(); exitFullscreen(); stopVideo(); return res; });
+  console.log('live row :', JSON.stringify(liveRow));
+  if (liveRow.pauseShown || liveRow.acts.slice(-2).join() !== 'aspect,fav' || !/^Formato: /.test(liveRow.note)) console.log('LASTERROR live row: no pause button, format icon beside the star');
+  if (liveRow.panel && (liveRow.panel.w > 360 || liveRow.panel.right !== 40 || liveRow.panel.title !== 'Qualidade' || liveRow.panel.items < 2)) console.log('LASTERROR quality panel must be narrow, at the right margin');
   await b.close();
   if (errs.length) process.exit(1);
 })();

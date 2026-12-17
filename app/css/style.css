@@ -1137,3 +1137,15 @@ img[data-auto]:not(.ok) { visibility: hidden; }
 /* fullscreen, episode: second line under the series name */
 #player-ep { font-size: 29px; font-weight: 600; color: #efe9ff; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1100px; }
 #player-ep:empty { display: none; }
+
+/* the quality list is a few short words: a narrow panel */
+#player-panel.quality { width: 340px; }
+
+/* fullscreen: play/pause as a round icon button left of the time; picture format as an icon beside the star */
+#ppause { flex: 0 0 auto; width: 52px; height: 52px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .12); color: #fff; }
+#ppause .ico { width: 26px; height: 26px; }
+#ppause:focus { background: var(--accent); color: #1a1206; }
+#ppause.hidden { display: none; }
+#player-menu .iconbtn { align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 64px; padding: 0 18px; color: #e6defc; }
+#player-menu .iconbtn .ico { width: 30px; height: 30px; }
+#player-menu.tight .iconbtn { padding: 0 14px; }
