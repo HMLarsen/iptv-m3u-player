@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.12';
+const VERSION = '3.4.13';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -4421,7 +4421,10 @@ function vodSubline(item) {
 // Text shown in the fullscreen row of a film or an episode, after the buttons: year and audio language.
 function vodFacts(item) {
   const base = item.kind === 'episode' ? item.series : item, bits = [];
-  if (base && +base.year > 1800) bits.push(String(base.year));
+  // the list does not always carry the year; the title's details (already in memory after its page) do
+  const known = base && data.infoCache[currentVariant(base).key], info = (known && known.info) || {};
+  const year = base && +base.year > 1800 ? String(base.year) : String(info.releasedate || info.releaseDate || info.release_date || '').slice(0, 4);
+  if (+year > 1800) bits.push(year);
   const audio = trackList('AUDIO');
   if (audio.length === 1 && audio[0].lang) bits.push('Áudio: ' + audio[0].lang);
   if (!trackList('TEXT').length && isSubtitledVersion(item)) bits.push('Legenda embutida');

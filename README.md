@@ -55,10 +55,11 @@ arrows, OK and Back; there are no colour-button functions.
   card; the title page shows grey bars where the synopsis, facts,
   seasons and episodes will appear, and blank cards in "Parecidos".
   None of them is animated.
-- **One notification area:** reminders and short notices (channel did
-  not open, trying another quality, saved, and so on) appear at the top
-  right, under the clock, on every screen; a notice stacks under the
-  reminder card.
+- **Notifications:** the reminder card appears at the top right, under
+  the clock, on every screen. Short notices (channel did not open,
+  trying another quality, saved, and so on) appear there too while a
+  video is in fullscreen, stacked under the reminder; on the browsing
+  screens they appear at the bottom centre.
 - **Back retraces the way:** a title opened from "Parecidos" (or from the
   "next" card after a film) returns to the title it came from, with the
   focus on the card that was opened, then to the grid or the search.

@@ -224,8 +224,9 @@ playback:
   the class `ok`, so a missing picture never flashes the browser's
   broken mark; on error it is removed and the placeholder stays.
 - **Notifications:** `#notes` (fixed, top right, under the clock) holds
-  `#reminder` and `#toast`, stacked. Same place in and out of
-  fullscreen; do not position either one on its own.
+  `#reminder` and `#toast`, stacked. The reminder is always there; the
+  notice is there in fullscreen only: `body:not(.fullscreen) #toast`
+  puts it at the bottom centre on the browsing screens (owner's choice).
 - **Versions of a title:** `setVodVariant` calls `loadDetailInfo(true)`.
   It is the same work, so nothing on the page is cleared: `fillDetail`
   merges the new answer over what is shown, takes only the file fields

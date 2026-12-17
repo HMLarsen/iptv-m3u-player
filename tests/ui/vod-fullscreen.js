@@ -15,7 +15,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const vis = id => { const e = document.getElementById(id); return !!e && !e.classList.contains('hidden') && e.getBoundingClientRect().width > 0; };
     const chip = document.getElementById('player-chan').getBoundingClientRect(), clock = document.getElementById('player-clock').getBoundingClientRect();
     return { chip: vis('player-chan') ? document.getElementById('player-chan-name').textContent : null, chipLeft: Math.round(chip.left), clockRight: Math.round(innerWidth - clock.right),
-      name: vis('player-name') ? document.getElementById('player-name').textContent : null, nameLeft: Math.round(document.getElementById('player-name').getBoundingClientRect().left), facts: (document.querySelector('#player-menu .pinfo') || {}).textContent || '', year: String((player.item.series || player.item).year || ''), ep: vis('player-ep') ? document.getElementById('player-ep').textContent : null, sub: document.getElementById('player-sub').textContent, logo: vis('player-logo') };
+      name: vis('player-name') ? document.getElementById('player-name').textContent : null, nameLeft: Math.round(document.getElementById('player-name').getBoundingClientRect().left), facts: (document.querySelector('#player-menu .pinfo') || {}).textContent || '', year: (() => { const b = player.item.series || player.item, c = data.infoCache[currentVariant(b).key], i = (c && c.info) || {}; return +b.year > 1800 ? String(b.year) : String(i.releasedate || i.releaseDate || i.release_date || '').slice(0, 4); })(), ep: vis('player-ep') ? document.getElementById('player-ep').textContent : null, sub: document.getElementById('player-sub').textContent, logo: vis('player-logo') };
   });
   const fits = () => p.evaluate(() => {
     const m = document.getElementById('player-menu'), rows = new Set([...m.children].map(x => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); }));
@@ -40,7 +40,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('size ' + sc + ' film   :', JSON.stringify(fl), JSON.stringify(fm));
     const filmName = await p.evaluate(() => player.item.name);
     if (fl.chip !== null || fl.name !== filmName || fl.ep !== null || fl.logo) bad('film fullscreen: no chip at the top left, title as the big line (size ' + sc + ')');
-    if (+fl.year > 1800 && fl.facts.indexOf(fl.year) !== 0) bad('film fullscreen: the year is text in the bottom row (size ' + sc + '): ' + fl.facts);
+    if (!(+fl.year > 1800) || fl.facts.indexOf(fl.year) !== 0) bad('film fullscreen: the year is text in the bottom row (size ' + sc + '): ' + fl.facts);
     if (!/^termina às \d\d:\d\d$/.test(fl.sub)) bad('film fullscreen: no end time under the name (size ' + sc + ')');
     if (fl.nameLeft > 50 * (sc === 2 ? 1.15 : 1) || fl.clockRight < 0 || Math.abs(fl.clockRight - fl.nameLeft) > 1 || Math.abs(fm.last - fl.nameLeft) > 6) bad('film fullscreen: name left / clock right (size ' + sc + ')');
     if (fm.over > 1 || fm.last < 0 || fm.rows !== 1) bad('film menu does not fit (size ' + sc + ')');

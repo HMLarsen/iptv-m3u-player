@@ -1157,3 +1157,5 @@ img[data-auto]:not(.ok) { visibility: hidden; }
 #player-menu .iconbtn { align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 64px; padding: 0 18px; color: #e6defc; }
 #player-menu .iconbtn .ico { width: 30px; height: 30px; }
 #player-menu.tight .iconbtn { padding: 0 14px; }
+/* outside fullscreen a short notice sits at the bottom centre, clear of the lists' headers; in fullscreen it stays in the notification area */
+body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); max-width: 1500px; text-align: center; padding: 16px 28px; }

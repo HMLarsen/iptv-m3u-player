@@ -137,8 +137,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   });
   check('fullscreen notice and reminder card do not overlap', clash.both && clash.apart && clash.toastIn, JSON.stringify(clash));
   check('notices stack at the top right, under the clock', clash.area && clash.clock, JSON.stringify(clash));
-  const out = await p.evaluate(async () => { switchTab('movies', true); toast('Aviso de teste fora da tela cheia'); await new Promise(r => setTimeout(r, 250)); const a = document.getElementById('toast').getBoundingClientRect(), top = document.getElementById('topbar').getBoundingClientRect(); return { right: Math.round(innerWidth - a.right), under: a.top >= top.bottom - 1, upper: a.bottom < innerHeight / 2, moving: document.getElementById('toast').getAnimations().filter(x => x.playState === 'running' && x.effect.getTiming().iterations === Infinity).length }; });
-  check('outside fullscreen the notice uses the same corner', out.right === 40 && out.under && out.upper && !out.moving, JSON.stringify(out));
+  const out = await p.evaluate(async () => { const res = [];
+    for (const sc of [0, 1, 2]) { settings.uiScale = sc; applyUiScale(); const ch = getIndex(data.live.items).visible[1]; switchTab('movies', true); reminders = [{ k: ch.key, name: ch.name, title: 'Programa', start: Date.now() + 60000 }]; saveReminders(); tick(); await new Promise(r => setTimeout(r, 300));
+      toast('Aviso de teste fora da tela cheia, com um texto um pouco mais comprido para ver a largura'); await new Promise(r => setTimeout(r, 250));
+      const a = document.getElementById('toast').getBoundingClientRect(), b = document.getElementById('reminder').getBoundingClientRect();
+      res.push({ centred: Math.abs((a.left + a.right) / 2 - innerWidth / 2) < 3, lower: a.top > innerHeight * 0.7 && a.bottom < innerHeight, inside: a.left >= 0 && a.right <= innerWidth, reminderTopRight: b.width > 0 && b.top < innerHeight / 3 && b.right > innerWidth * 0.9 && b.right <= innerWidth });
+      dismissReminder(); }
+    reminders = []; saveReminders(); settings.uiScale = 0; applyUiScale(); return res; });
+  check('outside fullscreen the notice is at the bottom centre; the reminder stays at the top right', out.every(o => o.centred && o.lower && o.inside && o.reminderTopRight), JSON.stringify(out));
   check('no page errors', errs.length === 0, errs.join(' / '));
   await b.close();
 })();

@@ -89,7 +89,10 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
-**Version 3.4.12, December 2026.** Numbers from `npm run perf` (mock
+**Version 3.4.12, December 2026** (follow-up 3.4.13 the same day: the
+changes asked for during the review were swept again at both sizes, and
+the film's year in the fullscreen row now comes from the title's details
+when the list does not carry it). Numbers from `npm run perf` (mock
 catalogue of 20,000 films, 6,000 series and 1,800 channels; CPU slowed 6×;
 a sandbox, not the TV; it varies from run to run).
 
@@ -134,10 +137,10 @@ Screen sweep: 69 screens at the standard size and 69 enlarged, every one
 looked at. No cut text, overlap or half rows found. Left for the owner to
 decide (design, not defects):
 
-- A notice at the top right of the browsing screens covers the corner of
-  the channel preview for about three seconds.
-- At the enlarged size the episode list over the video shows four rows at
-  a time (it scrolls).
+- Decided by the owner after this review (3.4.13): notices on the
+  browsing screens went back to the bottom centre; in fullscreen they
+  stay at the top right. Four rows in the episode list at the enlarged
+  size is fine.
 - The cover placeholder is a simple film-frame mark; a nicer drawing would
   need a picture per card, which is what was removed.
 
