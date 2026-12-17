@@ -15,7 +15,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const vis = id => { const e = document.getElementById(id); return !!e && !e.classList.contains('hidden') && e.getBoundingClientRect().width > 0; };
     const chip = document.getElementById('player-chan').getBoundingClientRect(), clock = document.getElementById('player-clock').getBoundingClientRect();
     return { chip: vis('player-chan') ? document.getElementById('player-chan-name').textContent : null, chipLeft: Math.round(chip.left), clockRight: Math.round(innerWidth - clock.right),
-      name: vis('player-name') ? document.getElementById('player-name').textContent : null, sub: document.getElementById('player-sub').textContent, logo: vis('player-logo') };
+      name: vis('player-name') ? document.getElementById('player-name').textContent : null, ep: vis('player-ep') ? document.getElementById('player-ep').textContent : null, sub: document.getElementById('player-sub').textContent, logo: vis('player-logo') };
   });
   const fits = () => p.evaluate(() => {
     const m = document.getElementById('player-menu'), rows = new Set([...m.children].map(x => { const r = x.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); }));
@@ -38,8 +38,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       document.getElementById('detail-play').click(); await wait(1200); __av.setPos(1500000); showOverlay('menu'); await wait(900); }, sc);
     const fl = await lines(), fm = await fits();
     console.log('size ' + sc + ' film   :', JSON.stringify(fl), JSON.stringify(fm));
-    if (!fl.chip || fl.name !== null || fl.logo) bad('film fullscreen: the name belongs in the top-left chip only (size ' + sc + ')');
-    if (!/termina às \d\d:\d\d/.test(fl.sub)) bad('film fullscreen: no end time under the name (size ' + sc + ')');
+    const filmName = await p.evaluate(() => player.item.name);
+    if (!/^Filme/.test(fl.chip || '') || fl.name !== filmName || fl.ep !== null || fl.logo) bad('film fullscreen: kind in the top-left chip, title as the big line (size ' + sc + ')');
+    if (!/^termina às \d\d:\d\d$/.test(fl.sub)) bad('film fullscreen: no end time under the name (size ' + sc + ')');
     if (fl.chipLeft > 50 * (sc === 2 ? 1.15 : 1) || fl.clockRight < 0 || Math.abs(fl.clockRight - fl.chipLeft) > 1 || Math.abs(fm.last - fl.chipLeft) > 6) bad('film fullscreen: name left / clock right (size ' + sc + ')');
     if (fm.over > 1 || fm.last < 0 || fm.rows !== 1) bad('film menu does not fit (size ' + sc + ')');
     await p.evaluate(() => menuAction('about')); await sleep(300);
@@ -50,7 +51,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await key('Escape'); await sleep(200);
     if (await p.evaluate(() => ui.panel || !player.item)) bad('Back must close only the About panel');
     await p.evaluate(() => menuAction('pause')); await sleep(300);
-    if (!/Pausado/.test((await lines()).sub)) bad('paused film must say so under the name');
+    if ((await lines()).sub !== 'Pausado') bad('paused film must say so under the name');
     await p.evaluate(() => { menuAction('pause'); hideOverlay(); exitFullscreen(); stopVideo(); closeDetail(); }); await sleep(400);
 
     // ---- episode
@@ -60,7 +61,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const el = await lines(), em = await fits();
     console.log('size ' + sc + ' episode:', JSON.stringify(el), JSON.stringify(em));
     const serie = await p.evaluate(() => ui.detail.item.name);
-    if (el.chip !== serie || !/^T\d+ E\d+/.test(el.name || '') || !/termina às/.test(el.sub)) bad('episode fullscreen: series in the chip, episode as the big line, end time below (size ' + sc + ')');
+    if (!/^Série/.test(el.chip || '') || el.name !== serie || !/^T\d+ E\d+/.test(el.ep || '') || !/^termina às/.test(el.sub)) bad('episode fullscreen: series as the big line, episode under it, end time below (size ' + sc + ')');
     if (em.over > 1 || em.last < 0 || em.rows !== 1) bad('episode menu does not fit (size ' + sc + '): ' + JSON.stringify(em));
     // ---- nothing in the row moves or rescales when a button's text changes (pause/continue, picture format)
     const still = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms));

@@ -62,9 +62,10 @@ arrows, OK and Back; there are no colour-button functions.
 - **Back retraces the way:** a title opened from "Parecidos" (or from the
   "next" card after a film) returns to the title it came from, with the
   focus on the card that was opened, then to the grid or the search.
-- **Film or episode in fullscreen:** the film or series name is at the top
-  left, the clock at the top right; an episode adds its own line
-  ("T1 E3 · title"); under it, the time the title ends. The episode menu
+- **Film or episode in fullscreen:** like a channel: a small chip at the
+  top left ("Filme · 2017", "Série · 2021"), the clock at the top right,
+  and the title as the big line at the bottom; an episode adds its own
+  line under it ("T1 E3 · title"); then the time the title ends. The episode menu
   has **Episódios** (the season's list with season pills, OK plays another one) and the
   star favourites the series. **Sobre** shows year, runtime, rating,
   synopsis, genres, direction and cast.

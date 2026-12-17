@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.9';
+const VERSION = '3.4.10';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -4249,8 +4249,10 @@ function menuButtons() {
   if (player.usingAv && player.started) list.push({ id: 'signal', label: 'Sinal' });
   const audio = trackList('AUDIO'), subs = trackList('TEXT');
 
-  // only things that do something stay in the row; a single audio track or burnt-in subtitles are told in "Sobre"
+  // films and series: only buttons in the row; a single audio track or burnt-in subtitles are told in "Sobre".
+  // A channel has no "Sobre", so its single audio language stays here as a line of text.
   if (audio.length > 1) list.push({ id: 'audio', label: 'Áudio (' + audio.length + ')' });
+  else if (audio.length === 1 && item.kind === 'live') list.push({ info: 'Áudio: ' + (audio[0].lang || 'faixa única') });
   if (item.kind !== 'live' && subs.length) list.push({ id: 'subs', label: 'Legendas (' + subs.length + ')' });
   // last in the row and anchored to the right edge, apart from the rest: next episode, then the favourite star
   if (item.kind === 'episode' && nextEpisodeOf(item)) list.push({ id: 'next', icon: 'next', label: 'Próximo episódio', side: true });
@@ -4315,11 +4317,12 @@ function updateOverlay() {
     if (logo.getAttribute('src') !== item.logo) logo.src = item.logo;
   } else logo.style.display = 'none';
   // top-left always says what is playing (channel, film or series); the clock stays top-right
-  $('player-chan-name').textContent = live ? item.name + (item.variants ? '  ·  ' + variantLabel(item) : '') : (item.kind === 'episode' ? item.series.name : item.name);
+  // top-left: the channel, or what kind of title this is; the title itself is the big line at the bottom
+  $('player-chan-name').textContent = live ? item.name + (item.variants ? '  ·  ' + variantLabel(item) : '') : vodChip(item);
   $('player-fav').classList.toggle('hidden', !fav);
   $('player-chan').classList.remove('hidden');
   $('player-chan').classList.toggle('plain', !live);
-  $('player-name').classList.toggle('hidden', item.kind === 'movie');
+  $('player-ep').textContent = item.kind === 'episode' ? episodeLabel(item) : '';
   setTimeout(() => { fitMarquee('player-name'); }, 0);
   $('player-clock').textContent = formatClock(new Date());
   $('player-kicker').classList.toggle('hidden', !live);
@@ -4357,7 +4360,7 @@ function updateOverlay() {
   } else {
     ui.overlayFor = '';
     // the same two lines for a film and an episode: what it is, then where in it and when it ends
-    $('player-name').textContent = item.kind === 'episode' ? episodeLabel(item) : '';
+    $('player-name').textContent = item.kind === 'episode' ? item.series.name : item.name;
     ui.vodSub = null;
     $('player-progress').classList.remove('hidden');
     updateProgress();
@@ -4369,6 +4372,7 @@ function updateOverlay() {
       ? document.activeElement.getAttribute('data-action') : null;
     const buttons = menuButtons();
     setHtml(menu, buttons.map(b => {
+      if (b.info) return '<span class="pinfo">' + escapeHtml(b.info) + '</span>';
       if (b.star !== undefined) {   // the star alone says it: filled when the title is a favourite
         return '<button data-focusable data-action="fav" class="side star' + (b.star ? ' on' : '') + '" aria-label="' + escapeHtml(b.label) + '">' + (b.star ? '★' : '☆') + '</button>';
       }
@@ -4377,7 +4381,7 @@ function updateOverlay() {
     }).join(''));
     // a long row (episode menu at the enlarged size) gets tighter buttons instead of running off the screen;
     // measured only when the set of buttons changes, so the usual redraw costs no layout read
-    const sig = buttons.map(b => b.long || b.label).join('|') + '@' + settings.uiScale;   // never the changing text: the row must not rescale on pause
+    const sig = buttons.map(b => b.long || b.label || b.info).join('|') + '@' + settings.uiScale;   // never the changing text: the row must not rescale on pause
     if (sig !== ui.menuSig) {
       ui.menuSig = sig;
       menu.classList.remove('tight');
@@ -4399,11 +4403,14 @@ function episodeLabel(item) {
 }
 // Second line of the fullscreen bar for a film or an episode. The clock time it ends at only changes once a minute.
 function vodSubline(item) {
-  const bits = [];
-  if (item.kind === 'movie' && item.year && +item.year > 1800) bits.push(String(item.year));
-  if (player.paused) bits.push('Pausado');
-  else if (player.dur > 0 && player.started) bits.push('termina às ' + formatClock(new Date(Date.now() + Math.max(0, player.dur - player.pos))));
-  return bits.join('  ·  ');
+  if (player.paused) return 'Pausado';
+  return player.dur > 0 && player.started ? 'termina às ' + formatClock(new Date(Date.now() + Math.max(0, player.dur - player.pos))) : '';
+}
+// Top-left chip for a film or an episode: the kind of title and its year.
+function vodChip(item) {
+  const base = item.kind === 'episode' ? item.series : item;
+  const year = base && +base.year > 1800 ? '  ·  ' + base.year : '';
+  return (item.kind === 'episode' ? 'Série' : 'Filme') + year;
 }
 function updateProgress() {
   const item = player.item;
@@ -4549,7 +4556,7 @@ function menuAction(id) {
       openQualityPanel();
       break;
     case 'guide':
-      openPanel('guide', 'Programação · ' + item.name, '<div class="sk-rows"></div>');
+      openPanel('guide', 'Programação', '<div class="sk-rows"></div>');
       getEpg(item, guide => {
         if (ui.panel !== 'guide' || player.item !== item) return;
         let rows = [];
@@ -4610,7 +4617,7 @@ function focusMenu(id) {
 function openQualityPanel() {
   const item = player.item;
   if (!item || !item.variants) return;
-  openPanel('quality', 'Qualidade · ' + item.name, qualityChipsHtml(item, 'panel-item'));
+  openPanel('quality', 'Qualidade', qualityChipsHtml(item, 'panel-item'));
   const current = $('panel-body').querySelector('.active');
   if (current) current.focus();
 }
@@ -5550,7 +5557,9 @@ function bindImages() {
   }, true);
   document.addEventListener('load', event => {
     const img = event.target;
-    if (img && img.tagName === 'IMG' && img.getAttribute('data-auto') === 'gone' && logoGone(img)) img.remove();
+    if (!img || img.tagName !== 'IMG') return;
+    if (img.getAttribute('data-auto') === 'gone' && logoGone(img)) img.remove();
+    else if (img.hasAttribute('data-auto')) img.classList.add('ok');   // shown only once it has really loaded: no broken-picture flash
   }, true);
 }
 function bindUi() {

@@ -1131,3 +1131,9 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
 .fixw { display: inline-grid; justify-items: start; }
 .fixw::after { content: attr(data-long); visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; }
 #player-menu .star { min-width: 64px; justify-content: center; }
+
+/* a picture appears only after it loaded: a missing one never flashes the browser's broken-picture mark */
+img[data-auto]:not(.ok) { visibility: hidden; }
+/* fullscreen, episode: second line under the series name */
+#player-ep { font-size: 29px; font-weight: 600; color: #efe9ff; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1100px; }
+#player-ep:empty { display: none; }

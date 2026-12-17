@@ -192,9 +192,11 @@ playback:
   changing text) changes
   (`ui.menuSig`), never on the periodic redraw.
 - **Film / episode in fullscreen:** one pattern for both. `#player-chan`
-  (top left) carries the film or series name, `#player-name` only the
-  episode line (`episodeLabel`), `#player-sub` comes from `vodSubline`
-  (year for a film, "Pausado" or "termina às HH:MM"). The clock is
+  (top left) carries `vodChip` (kind and year), `#player-name` the film
+  or series name, `#player-ep` the episode line (`episodeLabel`),
+  `#player-sub` comes from `vodSubline` ("Pausado" or "termina às
+  HH:MM"). Panel titles never repeat the channel or title name (only
+  "Sobre" shows the title, inside). The clock is
   always the last item of the top row (`margin-left: auto`).
   Side margins of everything in fullscreen are 40 px, like top and bottom.
   `openPanel(id, title, html, head)`: `head` fills `#panel-head`, fixed
@@ -211,6 +213,9 @@ playback:
   `loadDetailInfo` sets and clears `.loading` (also on failure).
   `SIMILAR_SKELETON` fills "Parecidos" until `renderSimilar` runs. Do
   not put the title text inside `.cover` again.
+- **Pictures:** an `img[data-auto]` is hidden until its `load` event adds
+  the class `ok`, so a missing picture never flashes the browser's
+  broken mark; on error it is removed and the placeholder stays.
 - **Notifications:** `#notes` (fixed, top right, under the clock) holds
   `#reminder` and `#toast`, stacked. Same place in and out of
   fullscreen; do not position either one on its own.

@@ -19,6 +19,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // a cover that fails keeps the mark (the picture is removed)
   const failed = await p.evaluate(async () => { const img = document.querySelector('#vod-home .poster:not(.more) img[src]'); if (!img) return 'removed'; const c = img.closest('.poster');
     img.removeAttribute('data-full'); img.src = 'data:image/png;base64,AAAA'; await new Promise(r => setTimeout(r, 900)); return c.querySelector('img') ? 'img still there' : 'removed'; });
+  // a picture is visible only after it loaded: while pending or broken nothing of it shows
+  const hid = await p.evaluate(async () => { const box = document.querySelector('#vod-home .poster:not(.more) .cover'); const img = document.createElement('img'); img.setAttribute('data-auto', ''); box.appendChild(img);
+    const before = getComputedStyle(img).visibility; img.src = '/img/slow-or-missing-' + Date.now() + '.png'; const during = getComputedStyle(img).visibility;
+    const good = document.createElement('img'); good.setAttribute('data-auto', ''); box.appendChild(good);
+    good.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; await new Promise(r => setTimeout(r, 400));
+    const res = { before, during, loaded: getComputedStyle(good).visibility }; img.remove(); good.remove(); return res; });
+  console.log('img shown  :', JSON.stringify(hid)); if (hid.before !== 'hidden' || hid.during !== 'hidden' || hid.loaded !== 'visible') bad('pictures must stay hidden until they load');
   console.log('failed img :', failed); if (failed !== 'removed') bad('a cover that fails must leave the placeholder');
   await p.screenshot({ path: __dirname + '/out/skeleton-covers.jpg', type: 'jpeg', quality: 72 });
   const others = await p.evaluate(() => { switchTab('live', true); return true; }); await sleep(300); void others;
