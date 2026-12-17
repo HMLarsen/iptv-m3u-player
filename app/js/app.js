@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.18';
+const VERSION = '3.4.20';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -260,6 +260,9 @@ function initialOf(name) {
 
 function toast(message, ms) {
   const el = $('toast');
+  message = String(message);
+  // a notice is a short line, not a sentence: no full stop at the end ("…" stays, for something in progress)
+  if (/[^.]\.$/.test(message)) message = message.slice(0, -1);
   el.textContent = message;
   el.classList.remove('hidden');
   clearTimeout(timers.toast);
@@ -308,10 +311,10 @@ function toggleFav(item, sure) {
 /*
  * Yes / no question over any screen, video included. It does not take the focus: while it is open the
  * keys go only to it (Left/Right choose, OK answers, Back means no), and afterwards the focus is where it was.
- * "Não" is selected at first, so a stray OK changes nothing.
+ * "Não" is on the left; the answer that does what was asked is on the right and selected at first.
  */
 function askConfirm(text, yesLabel, onYes) {
-  ui.confirm = { yes: false, onYes, armed: !ok.down };   // opened by holding OK: wait for the release before taking an answer
+  ui.confirm = { yes: true, onYes, armed: !ok.down };   // opened by holding OK: wait for the release before taking an answer
   $('confirm-text').textContent = text;
   $('confirm-yes').textContent = yesLabel;
   drawConfirm();
@@ -1700,6 +1703,13 @@ function renderCats(which) {
     '</span><span class="c-count">' + (cat.count === '' ? '' : fmt(cat.count)) + '</span></button>').join('');
   setHtml(box, html);
   box.__last = null;
+  // whole rows only, with the arrows; the list opens on the chosen category (or on the focused one)
+  if (isVisible(box)) {
+    box.__above = null; box.__below = null;
+    fitRows(box, CAT_PITCH, CAT_MARKS[box.id]);
+    const chosen = box.querySelector('.active');
+    if (chosen) snapRows(box, Array.prototype.indexOf.call(box.children, chosen), CAT_PITCH);
+  }
   if (focusedCat !== null) {
     const again = box.querySelector('[data-cat="' + cssEscape(focusedCat) + '"]') || box.querySelector('.cat');
     if (again) again.focus();
@@ -1788,7 +1798,7 @@ function searchItems(pool, q) {
 // imgur answers a deleted logo with a 161x81 "removed" picture instead of an error
 function logoGone(img) { return img.naturalWidth === 161 && img.naturalHeight === 81; }
 function logoImg(url, attr) {
-  return '<img decoding="async" data-auto' + (/imgur\.com/i.test(url) ? '="gone"' : '') + ' ' + attr + '="' + escapeHtml(url) + '" alt="">';
+  return '<img decoding="async" data-auto' + (isImgurHost(url) ? '="gone"' : '') + ' ' + attr + '="' + escapeHtml(url) + '" alt="">';
 }
 function chanHtml(item) {
   return '<button class="chan' + (player.item === item ? ' playing' : '') + '" data-focusable data-key="' + escapeHtml(item.key) + '">' +
@@ -1863,6 +1873,8 @@ function winSetup(box, list, html, want) {
   if (!box.__snap) { box.__snap = true; box.addEventListener('scroll', () => { winSnap(box); }); }
   while (w.end - w.start < (rows + 1) * 2 * cols && winAppend(box)) { /* fill two screens */ }
   loadCovers(box, 0, (rows + 1) * cols);
+  const marks = WIN_MARKS[box.id];
+  if (marks) { if (list.length) { placeMarks(box, marks, pitch * rows + 2 * ROW_PAD - ROW_GAP, 22); box.__above = null; box.__below = null; winMarks(box); } else clearRowMarks(box, marks); }
 }
 function winPad(box) {
   const w = box.__win;
@@ -1887,6 +1899,7 @@ function winScroll(box, index) {
   const last = Math.max(0, Math.ceil(w.list.length / w.cols) - w.rows);
   w.top = Math.max(0, Math.min(last, top));
   box.scrollTop = w.top * w.pitch;
+  winMarks(box);
 }
 function winAppend(box) {
   const w = box.__win;
@@ -1970,6 +1983,18 @@ function winWrap(box) {
  * visible items plus the next row (or the next few in a strip), so a cover is
  * already decoded when it scrolls into view.
  */
+// True when the address is on imgur.com itself (the host is compared as a host, not found anywhere in the text).
+function isImgurHost(url) {
+  const m = /^https?:\/\/([^/?#:]+)/i.exec(String(url || ''));
+  const host = m ? m[1].toLowerCase() : '';
+  return host === 'imgur.com' || host.slice(-10) === '.imgur.com';
+}
+// An address taken back from the page is used as a picture only if it is a web address, a path or an inline
+// image: never a script or any other scheme.
+function webUrl(value) {
+  const text = String(value || '').trim();
+  return /^(?:https?:\/\/|\/|data:image\/)/i.test(text) ? text : '';
+}
 function loadCovers(box, from, to) {
   const kids = box.children;
   if (from < 0) from = 0;
@@ -1979,7 +2004,7 @@ function loadCovers(box, from, to) {
     if (el.__cov) continue;
     el.__cov = 1;
     const img = el.querySelector('img[data-src]');
-    if (img) { img.src = img.getAttribute('data-src'); img.removeAttribute('data-src'); }
+    if (img) { const src = webUrl(img.getAttribute('data-src')); img.removeAttribute('data-src'); if (src) img.src = src; else img.remove(); }
   }
 }
 const STRIP_AHEAD = 11;   // covers loaded in a strip: the ones on screen plus a few ahead
@@ -3247,15 +3272,24 @@ function setSeasons(item, seasons) {
   ui.detail.seasonKeys = keys;
   const r = resume.series[item.key];
   ui.detail.season = (r && seasons[r.season]) ? String(r.season) : (keys[0] || null);
-  setHtml($('detail-seasons'), keys.map(k => '<button class="season" data-focusable data-season="' + escapeHtml(k) + '">Temporada ' + escapeHtml(k) + '</button>').join(''));
+  setHtml($('detail-seasons'), keys.map(k => '<button class="season" data-focusable data-season="' + escapeHtml(k) + '">' + ic('check', true) + 'Temporada ' + escapeHtml(k) + '</button>').join(''));
   renderEpisodes();
   updateDetailButtons();
 }
 
+// A season whose episodes were all watched (and that has episodes) gets a tick on its chip.
+function seasonDone(seriesKey, eps) { return !!eps && eps.length > 0 && eps.every(e => isSeen(seriesKey, e.id)); }
+function seasonChips() {
+  const d = ui.detail, chips = $('detail-seasons').querySelectorAll('.season');
+  for (let i = 0; i < chips.length; i++) {
+    const k = chips[i].getAttribute('data-season');
+    chips[i].classList.toggle('active', k === d.season);
+    chips[i].classList.toggle('done', seasonDone(d.item.key, d.seasons && d.seasons[k]));
+  }
+}
 function renderEpisodes() {
   const d = ui.detail;
-  const chips = $('detail-seasons').querySelectorAll('.season');
-  for (let i = 0; i < chips.length; i++) chips[i].classList.toggle('active', chips[i].getAttribute('data-season') === d.season);
+  seasonChips();
   const r = resume.series[d.item.key];
   const list = (d.seasons && d.seasons[d.season]) || [];
   setHtml($('detail-episodes'), list.map((e, index) => {
@@ -3275,16 +3309,35 @@ function renderEpisodes() {
  * the bottom. `pitch` = row height + gap, mirrored in CSS; the 6 px padding leaves room for the focus ring.
  */
 const ROW_GAP = 8, ROW_PAD = 6, EP_PITCH = 60, PEP_PITCH = 56;
-// `marks` = ids of the two floating arrows that say there are more rows above / below.
+const CAT_PITCH = 62;   // category lists: 54 px row + 8 px gap (CSS)
+const WIN_MARKS = { 'live-chans': ['ch-up', 'ch-down'], 'vod-grid': ['vg-up', 'vg-down'] };
+const CAT_MARKS = { 'live-cats': ['lc-up', 'lc-down'], 'vod-cats': ['vc-up', 'vc-down'] };
+/*
+ * Floating arrows: two small marks, one on the top edge and one on the bottom edge of a list, shown only
+ * while there is something beyond that edge. `marks` = their two ids. They are placed once (placeMarks,
+ * the only layout read) and afterwards only switched on and off when the answer changes (setMarks).
+ */
+function placeMarks(box, marks, height, inset) {
+  const up = $(marks[0]), down = $(marks[1]), top = box.offsetTop, mid = box.offsetLeft + box.offsetWidth / 2;
+  up.style.left = mid + 'px'; down.style.left = mid + 'px';
+  // each arrow sits half over the edge of the first / last row, so it reads as floating above the list (38 = its size in CSS)
+  up.style.top = (top + ROW_PAD - 19) + 'px'; down.style.top = (top + height - ROW_PAD - 19 - (inset || 0)) + 'px';   // inset: lists that end at the screen edge keep the arrow inside
+  box.__marks = marks;
+}
+function setMarks(box, above, below) {
+  const marks = box.__marks;
+  if (!marks) return;
+  if (box.__above !== above) { box.__above = above; $(marks[0]).classList.toggle('hidden', !above); }
+  if (box.__below !== below) { box.__below = below; $(marks[1]).classList.toggle('hidden', !below); }
+}
+// Whole-row lists (episodes, categories): fixed height for a whole number of rows.
 function fitRows(box, pitch, marks, keep) {
   box.style.flex = ''; box.style.height = '';          // let it fill its panel, measure once, then fix the height
   const rows = Math.max(1, Math.floor((box.clientHeight - 2 * ROW_PAD + ROW_GAP) / pitch));
   const height = rows * pitch - ROW_GAP + 2 * ROW_PAD;
   box.style.flex = '0 0 auto'; box.style.height = height + 'px';
-  box.__rows = rows; box.__pitch = pitch; box.__marks = marks;
-  const up = $(marks[0]), down = $(marks[1]), top = box.offsetTop;
-  // each arrow sits half over the edge of the first / last row, so it reads as floating above the list (38 = its size in CSS)
-  up.style.top = (top + ROW_PAD - 19) + 'px'; down.style.top = (top + height - ROW_PAD - 19) + 'px';
+  box.__rows = rows; box.__pitch = pitch;
+  placeMarks(box, marks, height);
   const at = keep && box.contains(document.activeElement) ? Array.prototype.indexOf.call(box.children, document.activeElement) : -1;
   box.__first = 0; box.scrollTop = 0;
   if (at > 0) snapRows(box, at, pitch); else rowMarks(box);
@@ -3296,17 +3349,26 @@ function snapRows(box, index, pitch) {
   box.__first = first; box.scrollTop = first * pitch;
   rowMarks(box);
 }
-// The arrows appear only while there is something beyond that edge.
 function rowMarks(box) {
-  const marks = box.__marks;
-  if (!marks) return;
-  const first = box.__first || 0, above = first > 0, below = first + (box.__rows || 1) < box.children.length;
-  if (box.__above !== above) { box.__above = above; $(marks[0]).classList.toggle('hidden', !above); }
-  if (box.__below !== below) { box.__below = below; $(marks[1]).classList.toggle('hidden', !below); }
+  const first = box.__first || 0;
+  setMarks(box, first > 0, first + (box.__rows || 1) < box.children.length);
 }
 function clearRowMarks(box, marks) {
   box.__marks = null; box.__above = false; box.__below = false;
   $(marks[0]).classList.add('hidden'); $(marks[1]).classList.add('hidden');
+}
+// Any other scrolling list (settings): the arrows follow how far it is scrolled.
+function scrollMarks(box, marks) {
+  const height = box.offsetHeight;
+  if (box.__placed !== height) { box.__placed = height; placeMarks(box, marks, height, 22); }   // again after an interface size change
+  // "more below" = the last row is not fully in view yet (the padding under it does not count)
+  const last = box.lastElementChild;
+  setMarks(box, box.scrollTop > 4, !!last && last.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 2);
+}
+// Windowed lists (channels, film and series grid) already scroll by whole rows: the arrows follow their position.
+function winMarks(box) {
+  const w = box.__win;
+  if (w) setMarks(box, w.top > 0, (w.top + w.rows) * w.cols < w.list.length);
 }
 function fitEpisodes(keep) { fitRows($('detail-episodes'), EP_PITCH, ['ep-up', 'ep-down'], keep); }
 
@@ -4253,7 +4315,11 @@ function zap(direction) {
 
 function showSubtitle(text, duration) {
   const el = $('subtitle');
-  text = String(text || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
+  text = String(text || '').replace(/<br\s*\/?>/gi, '\n');
+  // removing a tag can join the pieces around it into a new one ("<scr<b>ipt>"): repeat until nothing changes,
+  // then drop any angle bracket left, so no markup can survive whatever the provider sent
+  for (let before = ''; before !== text;) { before = text; text = text.replace(/<[^>]*>/g, ''); }
+  text = text.replace(/[<>]/g, '').trim();
   clearTimeout(player.subTimer);
   if (!text) { el.classList.add('hidden'); return; }
   el.textContent = text; el.style.whiteSpace = 'pre-line';
@@ -4578,7 +4644,7 @@ function openEpisodesPanel(season, focusPill) {
   ui.panelSeason = String(season);
   const eps = d.seasons[season] || [], playingHere = String(season) === item.season;
   const pills = keys.length > 1
-    ? '<div class="pn-pills">' + keys.map(k => '<button class="season' + (String(k) === String(season) ? ' active' : '') + '" data-focusable data-pseason="' + escapeHtml(k) + '">Temporada ' + escapeHtml(k) + '</button>').join('') + '</div>'
+    ? '<div class="pn-pills">' + keys.map(k => '<button class="season' + (String(k) === String(season) ? ' active' : '') + (seasonDone(item.series.key, d.seasons[k]) ? ' done' : '') + '" data-focusable data-pseason="' + escapeHtml(k) + '">' + ic('check', true) + 'Temporada ' + escapeHtml(k) + '</button>').join('') + '</div>'
     : '';
   openPanel('episodes', 'Episódios', eps.map((e, index) => {
     const done = isSeen(item.series.key, e.id), here = playingHere && index === item.index;
@@ -4949,9 +5015,11 @@ function onFocusIn(event) {
     const head = el.previousElementSibling;
     if (head && head.classList.contains('s-sec')) head.scrollIntoView({ block: 'nearest' });
     settingsSnap(zone, el);
+    scrollMarks(zone, ['st-up', 'st-down']);
   }
   if (name === 'detail-episodes') snapRows(zone, +el.getAttribute('data-ep'), EP_PITCH);
   else if (name === 'panel' && ui.panel === 'episodes' && el.hasAttribute('data-pep')) snapRows(zone, +el.getAttribute('data-pep'), PEP_PITCH);
+  else if (CAT_MARKS[name] && zone.__rows) snapRows(zone, Array.prototype.indexOf.call(zone.children, el), CAT_PITCH);
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
     if (item) showLiveInfo(item);
@@ -5120,6 +5188,18 @@ function longPress(el) {
   const zone = zoneOf(el);
   const name = zone ? zoneName(zone) : '';
   if (name === 'live-chans') toggleFav(liveByKey(el.getAttribute('data-key')));
+  else if (name === 'detail-seasons' && ui.detail && ui.detail.seasons) {
+    // the whole season at once: watched, or back to not watched when every episode already was
+    const season = el.getAttribute('data-season'), eps = ui.detail.seasons[season] || [], key = ui.detail.item.key;
+    if (eps.length) {
+      const all = eps.every(e => isSeen(key, e.id));
+      eps.forEach(e => setSeen(key, e.id, !all));
+      if (String(ui.detail.season) === String(season)) renderEpisodes(); else seasonChips();
+      updateDetailButtons();
+      const again = $('detail-seasons').querySelector('[data-season="' + cssEscape(season) + '"]'); if (again) again.focus();
+      toast('Temporada ' + season + (all ? ' marcada como não assistida' : ' marcada como assistida'));
+    }
+  }
   else if (name === 'detail-episodes' && ui.detail) {
     const eps = ui.detail.seasons[ui.detail.season] || [], ep = eps[+el.getAttribute('data-ep')];
     if (ep) {
@@ -5427,7 +5507,7 @@ function onKeyDown(event) {
   }
   if (ui.confirm) {
     event.preventDefault();
-    if (code === KEY.LEFT || code === KEY.RIGHT) { ui.confirm.yes = code === KEY.LEFT; drawConfirm(); }
+    if (code === KEY.LEFT || code === KEY.RIGHT) { ui.confirm.yes = code === KEY.RIGHT; drawConfirm(); }
     else if (code === KEY.ENTER) { if (!event.repeat && ui.confirm.armed) { ok.down = false; ok.long = true; answerConfirm(ui.confirm.yes); } }
     else if (code === KEY.BACK || code === KEY.ESC) answerConfirm(false);
     return;
@@ -5703,7 +5783,7 @@ function bindImages() {
   document.addEventListener('error', event => {
     const img = event.target;
     if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-auto')) return;
-    const full = img.getAttribute('data-full');
+    const full = webUrl(img.getAttribute('data-full'));
     if (full) { img.removeAttribute('data-full'); img.src = full; } else img.remove();
   }, true);
   document.addEventListener('load', event => {

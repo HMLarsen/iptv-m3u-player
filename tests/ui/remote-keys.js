@@ -64,18 +64,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // hold OK on the channel: the question opens and the held key does not answer it
     const row = findRow(document.getElementById('live-chans'), ch.key) || document.querySelector('#live-chans [data-focusable]'); const target = liveByKey(row.getAttribute('data-key')); if (!isFav(target)) toggleFav(target);
     row.focus(); await wait(100); key(13); await wait(800); key(13); key(13); await wait(100); out.heldOpens = open() && isFav(target); key(13, 'keyup'); await wait(150);
-    out.text = document.getElementById('confirm-text').textContent; out.defaultNo = document.getElementById('confirm-no').classList.contains('sel');
-    await tap(13); out.noKeeps = !open() && isFav(target) && document.activeElement === row;
+    out.text = document.getElementById('confirm-text').textContent;
+    const yes = document.getElementById('confirm-yes'), no = document.getElementById('confirm-no');
+    out.defaultYes = yes.classList.contains('sel') && !no.classList.contains('sel'); out.noOnLeft = no.getBoundingClientRect().right <= yes.getBoundingClientRect().left;
+    await tap(37); out.leftIsNo = no.classList.contains('sel'); await tap(13); out.noKeeps = !open() && isFav(target) && document.activeElement === row;
     key(13); await wait(800); key(13, 'keyup'); await wait(150); await tap(10009); out.backKeeps = !open() && isFav(target);
-    key(13); await wait(800); key(13, 'keyup'); await wait(150); await tap(37); out.yesSel = document.getElementById('confirm-yes').classList.contains('sel'); await tap(13); out.yesRemoves = !open() && !isFav(target);
+    key(13); await wait(800); key(13, 'keyup'); await wait(150); await tap(37); await tap(39); out.yesSel = yes.classList.contains('sel'); await tap(13); out.yesRemoves = !open() && !isFav(target);
     // title page button and fullscreen star
     switchTab('movies', true); await wait(600); const film = getIndex(data.movies.items).visible[4]; openDetail(film); await wait(700); if (!isFav(film)) toggleFav(film);
-    document.getElementById('detail-fav').focus(); await tap(13); out.pageAsks = open() && isFav(film); await tap(39); await tap(13); out.pageNo = !open() && isFav(film);
+    document.getElementById('detail-fav').focus(); await tap(13); out.pageAsks = open() && isFav(film); await tap(37); await tap(13); out.pageNo = !open() && isFav(film);
     document.getElementById('detail-play').click(); await wait(1300); showOverlay('menu'); await wait(300); document.querySelector('#player-menu [data-action="fav"]').focus(); await tap(13);
-    out.fullAsks = open() && isFav(film) && !player.paused; await tap(40); out.keysHeld = open() && ui.overlay === 'menu' && !!player.item; await tap(37); await tap(13); out.fullYes = !open() && !isFav(film) && !!player.item;
+    out.fullAsks = open() && isFav(film) && !player.paused; await tap(40); out.keysHeld = open() && ui.overlay === 'menu' && !!player.item; await tap(13); out.fullYes = !open() && !isFav(film) && !!player.item;
     exitFullscreen(); stopVideo(); closeDetail(); return out; });
   console.log('favourite:', JSON.stringify(fav));
-  ['addNoQuestion', 'heldOpens', 'defaultNo', 'noKeeps', 'backKeeps', 'yesSel', 'yesRemoves', 'pageAsks', 'pageNo', 'fullAsks', 'keysHeld', 'fullYes'].forEach(k => { if (!fav[k]) bad('removing a favourite: ' + k); });
+  ['addNoQuestion', 'heldOpens', 'defaultYes', 'noOnLeft', 'leftIsNo', 'noKeeps', 'backKeeps', 'yesSel', 'yesRemoves', 'pageAsks', 'pageNo', 'fullAsks', 'keysHeld', 'fullYes'].forEach(k => { if (!fav[k]) bad('removing a favourite: ' + k); });
   if (!/^Remover ".+" dos favoritos\?$/.test(fav.text)) bad('question text: ' + fav.text);
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   await b.close();

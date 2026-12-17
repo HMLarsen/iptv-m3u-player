@@ -257,8 +257,34 @@ playback:
 - **Removing a favourite** always asks first: `toggleFav(item)` opens
   `askConfirm`; `toggleFav(item, true)` removes. The question takes no
   focus: while `ui.confirm` is set `onKeyDown` sends keys only to it,
-  "Não" is selected at first, and an OK that was already held when it
-  opened is ignored until released.
+  "Não" is on the left and the removal is selected at first; an OK that
+  was already held when it opened is ignored until released.
+- **Arrows on lists (`.more-rows`):** every list that scrolls shows a
+  floating arrow at the edge where there is more. One pair of elements
+  per list, placed once by `placeMarks`, shown / hidden by `setMarks`
+  (class toggle only, nothing animated). Windowed lists (`WIN_MARKS`:
+  channels, film / series grid) update in `winScroll` through
+  `winMarks`; whole-row lists (episodes, categories: `CAT_MARKS`,
+  `fitRows` / `snapRows`) through `rowMarks`; settings through
+  `scrollMarks`. A new scrolling list must get its pair too.
+- **Category lists** are whole-row lists (`CAT_PITCH`): no row is ever
+  cut at the edge.
+- **Hold OK on a season chip** marks the whole season watched (again:
+  not watched), same as holding OK on an episode.
+  A season with every episode watched shows a tick on its chip (class
+  `done`, set by `seasonChips` on the title page and in the fullscreen
+  episode panel).
+- **Notices (`toast`)** never end with a full stop: `toast()` strips one;
+  "…" stays for something in progress.
+- **Addresses from the provider** (cover, logo) go into `img.src` only
+  through `webUrl` (http, https, site path or `data:image/`). The test
+  server (`tests/ui/server.js`) listens on localhost only and never
+  serves a file outside `app/`.
+- **Scanner findings (CodeQL and the like):** before fixing, answer
+  three questions for the owner: does it need fixing, can it be fixed
+  here, does it make sense. "Client-side request forgery" on the list
+  address is by design (the app exists to fetch the address its owner
+  typed): dismiss it on GitHub, do not "fix" it.
 - **Single version:** `renderVersionChips` shows `versionText(item.v)`
   as a label (`.qchip.only`, not focusable) when a title has one version.
 - **OK over a film or episode** with the bar hidden pauses and shows the

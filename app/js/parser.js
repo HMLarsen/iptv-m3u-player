@@ -196,7 +196,7 @@
     }
     m = url.match(/^(https?:\/\/[^/?#]+)\/(?:get|player_api|panel_api|xmltv)\.php\?([^#]*)$/i);
     if (!m) return null;
-    const params = {};
+    const params = Object.create(null);   // names come from the address: "__proto__" must be just a name
     m[2].split('&').forEach(pair => {
       const eq = pair.indexOf('=');
       if (eq < 1) return;

@@ -311,6 +311,9 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #detail-seasons::-webkit-scrollbar { display: none; }
 .season { font-size: 22px; padding: 10px 22px; border-radius: 999px; flex: 0 0 auto; }
 .season.active { background: rgba(124, 58, 237, .5); }
+/* every episode of the season watched: a tick before its name */
+.season .ico { display: none; }
+.season.done .ico { display: inline-block; color: var(--accent); }
 #detail-episodes { margin-top: 10px; flex: 1; }
 .ep { display: flex; align-items: center; gap: 18px; text-align: left; padding: 12px 18px; flex: 0 0 auto; }
 .ep .num { font-size: 24px; color: var(--accent); width: 54px; flex: 0 0 54px; font-variant-numeric: tabular-nums; }
@@ -817,7 +820,8 @@ img.brand-mark { width: 56px; height: 56px; border-radius: 16px; background: non
    A smaller label next to a title is centred on the title's line instead of sitting on its baseline. */
 .detail-h, .rail h3, .srow h3 { display: flex; align-items: center; }
 .detail-h span, .rail h3 span, .srow h3 span { line-height: 1; }
-.ep.current .t::after { vertical-align: middle; line-height: 1; }
+/* lowercase label after capitals and digits: `middle` leaves it about 2.5 px low to the eye (seen on the TV), so it is lifted */
+.ep.current .t::after { vertical-align: middle; line-height: 1; position: relative; top: -2.5px; }
 /* channel cards (search): the logo covers the initial drawn under it, as in the channel list */
 .chan-card .cover img { background: #2c1a52; }
 
@@ -1190,3 +1194,13 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 
 /* the only version of a title: shown like a chosen chip, but it is a label, not a button */
 .qchip.only { display: inline-block; cursor: default; }
+/* favourite star on a cover: on a dark badge like the versions one, so it shows over any picture */
+.poster .cover .star {
+  right: 8px; top: 8px; z-index: 1; width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center;
+  background: rgba(18, 8, 40, .82); font-size: 22px; line-height: 1; text-shadow: none;
+}
+
+/* category lists: rows of one height, a whole number on screen (fitRows, CAT_PITCH = 54 + 8), with the arrows */
+.col-cats { position: relative; }
+#live-cats, #vod-cats { gap: 8px; padding: 6px; box-sizing: border-box; overflow: hidden; }
+#live-cats .cat, #vod-cats .cat { flex: 0 0 54px; height: 54px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }

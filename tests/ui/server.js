@@ -1,6 +1,6 @@
 // Test server: serves the app files plus a fake Xtream Codes API.
 const http = require('http'), fs = require('fs'), path = require('path'), url = require('url');
-const ROOT = process.argv[2] || path.join(__dirname, '..', '..', 'app');
+const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', 'app'));
 const PORT = +process.env.PORT || 8765;
 const b64 = s => Buffer.from(s, 'utf8').toString('base64');
 const liveCats = [{category_id:'9',category_name:'Canais | Adultos +18'},{category_id:'1',category_name:'Abertos'},{category_id:'2',category_name:'Esportes'},{category_id:'3',category_name:'Filmes e Séries'},{category_id:'4',category_name:'Notícias'}];
@@ -57,6 +57,7 @@ function hostile(value, key) {
   return value;
 }
 function svg(label, w, h, hue) {
+  label = String(label).replace(/[^\w .-]/g, '');   // the label comes from the request: letters and digits only
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="hsl(${hue},55%,35%)"/><text x="50%" y="52%" font-family="Arial" font-size="${Math.round(w/7)}" fill="#fff" text-anchor="middle">${label}</text></svg>`;
 }
 http.createServer((req, res) => {
@@ -98,11 +99,12 @@ http.createServer((req, res) => {
     res.end(isBack ? svg('', 1280, 720, 280) : isPoster ? svg(n, 300, 450, (parseInt(n.slice(6))||0)*50) : svg(n.slice(0,6), 300, 200, n.length*37)); return;
   }
   if (u.pathname.startsWith('/live/') || u.pathname.startsWith('/movie/') || u.pathname.startsWith('/series/')) { res.statusCode = 404; res.end('no video in test'); return; }
-  let file = path.join(ROOT, u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname));
+  let file = path.resolve(ROOT, '.' + path.posix.normalize('/' + (u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname))));
+  if (file !== ROOT && !file.startsWith(ROOT + path.sep)) { res.statusCode = 403; res.end('outside the app'); return; }
   fs.readFile(file, (err, buf) => {
     if (err) { res.statusCode = 404; res.end('nf'); return; }
     const ext = path.extname(file);
     res.setHeader('Content-Type', {'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'}[ext] || 'application/octet-stream');
     res.end(buf);
   });
-}).listen(PORT, () => console.log('mock provider at http://localhost:' + PORT));
+}).listen(PORT, 'localhost', () => console.log('mock provider at http://localhost:' + PORT));

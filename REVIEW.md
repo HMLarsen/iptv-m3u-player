@@ -57,8 +57,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 5. **Security (SAST).** `npm run lint` with zero findings. Read every new
    or changed place that builds markup: provider data must pass
    `escapeHtml`, and markup is written only through `setHtml` / `addHtml`.
-   Extend `tests/ui/hostile.js` to any new screen. Check the CodeQL
-   results on GitHub if the owner can share them.
+   Extend `tests/ui/hostile.js` to any new screen. Ask the owner for the
+   CodeQL screen (Security → Code scanning) and go through it.
 6. **Dependencies (SCA).** `npm outdated`, update, `npm run audit` with zero
    vulnerabilities, regenerate `package-lock.json`. Check the pinned
    hls.js version and recompute its integrity hash if it changes. Check
@@ -170,7 +170,16 @@ Not verified, or left for next time:
 - Versions of the GitHub Actions could not be looked up from here this
   time (checkout v7, setup-node v7, upload-artifact v7, codeql-action v4
   were current on 15 December; Dependabot watches them).
-- CodeQL only runs on GitHub; its results have not been seen here.
+- CodeQL only runs on GitHub. On 17 December the owner showed its 9 open
+  alerts (3.4.19): 8 fixed (sub-title tag stripping, image addresses
+  through `webUrl`, imgur host check, parser object without prototype,
+  test server on localhost only and kept inside `app/`, file read in
+  `repo-check`), 1 is by design and should be dismissed there (request
+  to the list address). ESLint does not follow data through the code
+  the way CodeQL does, so ask for the CodeQL screen at every review.
+- 3.4.19 (arrows on every list, whole-row category lists, season marked
+  by holding OK, star badge, notices without full stop) ran only in the
+  simulator.
 - The desktop hls.js path could not be exercised in the sandbox.
 - With one screen allowed by the provider and two TVs watching, each
   reconnection may close the other TV's stream; the app cannot fix that.

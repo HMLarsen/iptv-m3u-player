@@ -33,6 +33,7 @@
     <main id="screen-live" class="screen">
       <aside class="col-cats">
         <div id="live-cats" class="list" data-zone="live-cats" data-up="tabs" data-right="live-chans"></div>
+        <i id="lc-up" class="more-rows up hidden"></i><i id="lc-down" class="more-rows down hidden"></i>
       </aside>
 
       <section class="col-chans">
@@ -40,6 +41,7 @@
                data-focusable data-zone-item="live-search" readonly>
         <div id="live-count" class="count-line"></div>
         <div id="live-chans" class="list" data-zone="live-chans" data-left="live-cats" data-right="live-quals" data-up="live-search"></div>
+        <i id="ch-up" class="more-rows up hidden"></i><i id="ch-down" class="more-rows down hidden"></i>
         <p id="live-empty" class="empty hidden">Nenhum canal aqui.</p>
       </section>
 
@@ -95,6 +97,7 @@
     <main id="screen-vod" class="screen hidden">
       <aside class="col-cats">
         <div id="vod-cats" class="list" data-zone="vod-cats" data-up="tabs" data-right="@main"></div>
+        <i id="vc-up" class="more-rows up hidden"></i><i id="vc-down" class="more-rows down hidden"></i>
       </aside>
       <section class="col-grid">
         <div class="grid-head">
@@ -115,6 +118,7 @@
           <div id="rails"></div>
         </div>
         <div id="vod-grid" class="grid" data-zone="vod-grid" data-cols="7" data-left="vod-cats" data-up="vod-filter"></div>
+        <i id="vg-up" class="more-rows up hidden"></i><i id="vg-down" class="more-rows down hidden"></i>
         <p id="vod-empty" class="empty hidden">Nada por aqui.</p>
       </section>
     </main>
@@ -189,8 +193,9 @@
             <span class="s-title">Trocar lista</span><span class="s-value"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5V6M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18"/></svg></span>
           </button>
         </div>
+        <i id="st-up" class="more-rows up hidden"></i><i id="st-down" class="more-rows down hidden"></i>
         <div id="settings-info">
-          <div id="set-card"></div>
+        <div id="set-card"></div>
           <p id="version">Mugar IPTV</p>
         </div>
       </div>
@@ -363,7 +368,7 @@
   <div id="confirm" class="hidden">
     <div class="confirm-card">
       <p id="confirm-text"></p>
-      <div class="confirm-btns"><span id="confirm-yes"></span><span id="confirm-no" class="sel">Não</span></div>
+      <div class="confirm-btns"><span id="confirm-no">Não</span><span id="confirm-yes" class="sel"></span></div>
     </div>
   </div>
 

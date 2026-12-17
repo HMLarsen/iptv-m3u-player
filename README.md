@@ -91,6 +91,11 @@ arrows, OK and Back; there are no colour-button functions.
 - **Up next:** over the last 25 seconds a card counts down to the next
   episode (OK starts it at once, Back sends the card away). At the end of
   a film the card offers a similar title and never starts it by itself.
+- **Whole season:** holding OK on a season chip marks every episode of it
+  as watched (again: not watched).
+- **Arrows on lists:** every list that scrolls (channels, categories,
+  films, series, episodes, settings) shows a small floating arrow at the
+  edge where there is more to see; category lists never cut a row.
 - **Watched films** get a tick on the cover (set at 90 % or by hand on the
   title page) and can be hidden with a grid filter.
 - **New since your last visit:** titles the provider added after you last

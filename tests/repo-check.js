@@ -33,7 +33,8 @@ const XC_URL = /xc:\/\/([^\s:@/'"`<>]+):([^\s@/'"`<>]+)@([^\s/:'"`<>]+)/gi;
 files.forEach(file => {
   const full = path.join(root, file);
   let text;
-  try { if (fs.statSync(full).size > 2000000) return; text = fs.readFileSync(full, 'utf8'); } catch (e) { return; }
+  try { text = fs.readFileSync(full, 'utf8'); } catch (e) { return; }
+  if (text.length > 2000000) return;
   let m;
   text.split(/[\s'"`<>]+/).filter(isLoginUrl).forEach(token => {
     const host = (token.match(/^https?:\/\/([^/:?#]+)/i) || [])[1] || '';
