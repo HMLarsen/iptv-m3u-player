@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.30';
+const VERSION = '3.4.33';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -1368,6 +1368,66 @@ function seriesFields(name, res) {
   }
   return lines;
 }
+/*
+ * "Analisar dados das séries": asks the provider for the details of a sample of series, one at a time, and counts
+ * how often each optional field comes filled, so the owner can decide what is worth showing. Runs only when
+ * asked; nothing is kept but the counts.
+ */
+const SURVEY_SIZE = 30;
+function filled(v) { return !(v === null || v === undefined || v === '' || v === 0 || v === '0' || (Array.isArray(v) && !v.length)); }
+function surveySeries() {
+  if (ui.surveyBusy) return;
+  const all = data.series.items.filter(i => !i.adult);
+  if (!all.length || !data.source || data.source.type !== 'xtream') { toast('Só funciona com lista Xtream e séries carregadas'); return; }
+  const step = Math.max(1, Math.floor(all.length / SURVEY_SIZE)), sample = [];
+  for (let i = 0; i < all.length && sample.length < SURVEY_SIZE; i += step) sample.push(all[i]);
+  const c = { series: 0, failed: 0, seasons: 0, eps: 0, trailer: 0, backdrop: 0, sOverview: 0, sCover: 0, sAir: 0, sVote: 0,
+    plot: 0, image: 0, rating: 0, date: 0, subs: 0, dur: 0, added: 0 };
+  ui.surveyBusy = true;
+  const done = () => {
+    ui.surveyBusy = false;
+    const pct = (n, of) => fmt(n) + ' de ' + fmt(of) + (of ? ' (' + Math.round(n * 100 / of) + '%)' : '');
+    ui.seriesSurvey = ['Amostra: ' + c.series + ' séries (' + c.failed + ' sem resposta), ' + fmt(c.seasons) + ' temporadas, ' + fmt(c.eps) + ' episódios',
+      '  Série com trailer: ' + pct(c.trailer, c.series), '  Série com imagem de fundo: ' + pct(c.backdrop, c.series),
+      '  Temporada com descrição: ' + pct(c.sOverview, c.seasons), '  Temporada com capa própria: ' + pct(c.sCover, c.seasons),
+      '  Temporada com data de estreia: ' + pct(c.sAir, c.seasons), '  Temporada com nota: ' + pct(c.sVote, c.seasons),
+      '  Episódio com sinopse: ' + pct(c.plot, c.eps), '  Episódio com imagem: ' + pct(c.image, c.eps),
+      '  Episódio com nota: ' + pct(c.rating, c.eps), '  Episódio com data de estreia: ' + pct(c.date, c.eps),
+      '  Episódio com legendas: ' + pct(c.subs, c.eps), '  Episódio com duração: ' + pct(c.dur, c.eps),
+      '  Episódio com data em que entrou na lista: ' + pct(c.added, c.eps)];
+    openDiag();
+  };
+  const next = index => {
+    if (index >= sample.length) { done(); return; }
+    if (index % 5 === 0) toast('Analisando séries… ' + index + ' de ' + sample.length, 4000);
+    apiGet('get_series_info', '&series_id=' + encodeURIComponent(currentVariant(sample[index]).id)).then(res => {
+      res = res || {}; const info = res.info || {};
+      c.series++;
+      if (filled(info.youtube_trailer)) c.trailer++;
+      if (filled(info.backdrop_path)) c.backdrop++;
+      (Array.isArray(res.seasons) ? res.seasons : []).forEach(sn => {
+        c.seasons++;
+        if (filled(sn.overview)) c.sOverview++;
+        if (filled(sn.cover) || filled(sn.cover_big)) c.sCover++;
+        if (filled(sn.air_date)) c.sAir++;
+        if (filled(sn.vote_average)) c.sVote++;
+      });
+      const eps = res.episodes || {};
+      Object.keys(eps).forEach(k => (Array.isArray(eps[k]) ? eps[k] : []).forEach(e => {
+        const i = (e && e.info) || {};
+        c.eps++;
+        if (filled(i.plot)) c.plot++;
+        if (filled(i.movie_image) || filled(i.cover_big)) c.image++;
+        if (filled(i.rating)) c.rating++;
+        if (filled(i.release_date) || filled(i.releasedate) || filled(i.air_date)) c.date++;
+        if (filled(e.subtitles)) c.subs++;
+        if (filled(i.duration_secs) || filled(i.duration)) c.dur++;
+        if (filled(e.added)) c.added++;
+      }));
+    }).catch(() => { c.failed++; }).then(() => { timers.survey = setTimeout(() => next(index + 1), 250); });
+  };
+  next(0);
+}
 function openDiag() {
   const lines = [];
   const src = data.source || {};
@@ -1430,6 +1490,7 @@ function openDiag() {
   $('diag-hint').textContent = '▲ ▼ rolam · Voltar fecha · usuário e senha ficam ocultos';
   $('audit-body').classList.add('hidden');
   $('diag-body').classList.remove('hidden');
+  if (ui.seriesSurvey) { lines.push(''); lines.push('—— Análise das séries (Ajustes → Analisar dados das séries) ——'); ui.seriesSurvey.forEach(l => { lines.push(l); }); }
   lines.push('');
   lines.push('—— Episódios: o que o provedor manda para uma série ——');
   if (ui.seriesFields) ui.seriesFields.forEach(l => { lines.push(l); });
@@ -2579,7 +2640,7 @@ function renderRails() {
   let rails = [];
   buildCats(items, kind).forEach(cat => {
     if (cat.name === CAT_HOME || cat.name === CAT_ALL || cat.name === CAT_ADULT || !cat.count) return;
-    const title = cat.name === CAT_FAV ? 'Meus favoritos' : (cat.name === CAT_NEW ? 'Adicionados recentemente' : (cat.name === CAT_CONT ? 'Continuar assistindo' : catPlain(cat.name)));
+    const title = cat.name === CAT_FAV ? 'Meus favoritos' : (cat.name === CAT_NEW ? (kind === 'series' ? 'Atualizadas recentemente' : 'Adicionados recentemente') : (cat.name === CAT_CONT ? 'Continuar assistindo' : catPlain(cat.name)));
     rails.push({ title, cat: cat.name, count: cat.count });
   });
 
@@ -2656,7 +2717,7 @@ function setHero(item) {
   const src = currentVariant(item);
   fillHero(item, (data.infoCache[src.key] || {}).info || null);
   if (item.kind !== 'movie' || data.infoCache[src.key] || !data.source || data.source.type !== 'xtream') return;
-  // details on their way: line, synopsis and picture wait as still placeholders (CSS only)
+  // details on their way: line and synopsis wait as still placeholders (CSS only)
   $('hero').classList.add('loading');
   timers.hero = setTimeout(() => {
     apiGet('get_vod_info', '&vod_id=' + encodeURIComponent(src.id)).then(res => {
@@ -2980,6 +3041,11 @@ const SET_INFO = {
     sec: 'Diagnóstico',
     text: ['Mostra o que o provedor informa: tipo de lista, quantidades e campos disponíveis.', 'Usuário e senha aparecem ocultos.']
   },
+  'set-survey': {
+    sec: 'Diagnóstico',
+    text: ['Pede ao provedor os detalhes de 30 séries, uma por vez, e conta quantas trazem sinopse, imagem, nota e legendas nos episódios.',
+      'Leva menos de um minuto. O resultado abre em Dados do provedor.']
+  },
   'btn-reload': {
     sec: 'Lista',
     text: ['Busca de novo canais, filmes e séries no provedor.', 'O app já faz isso sozinho a cada hora.']
@@ -3085,6 +3151,7 @@ function openDetail(item, keepFrom) {
   const poster = $('detail-poster');
   poster.style.display = item.logo ? '' : 'none';
   // the grid already downloaded this size, so the poster shows at once
+  poster.__shown = item.logo || '';
   poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else poster.style.display = 'none'; };
   if (item.logo) poster.src = thumbUrl(item.logo);
   $('detail-series').classList.toggle('hidden', item.kind !== 'series');
@@ -3328,9 +3395,15 @@ function fillDetail(item, res, switching) {
         num: +e.episode_num || 0,
         title: e.title || '',
         ext: e.container_extension || 'mp4',
-        duration: e.info && e.info.duration ? e.info.duration : ''
+        duration: e.info && e.info.duration ? e.info.duration : '',
+        added: +e.added || 0
       }));
     });
+    const about = {};
+    (Array.isArray(res.seasons) ? res.seasons : []).forEach(sn => {
+      if (sn && sn.season_number !== undefined) about[String(sn.season_number)] = { air: String(sn.air_date || ''), cover: fixLogo(sn.cover_big || sn.cover || '') };
+    });
+    ui.detail.seasonAbout = about;
     setSeasons(item, seasons);
     renderDetailInfo(item, info);
   }
@@ -3351,12 +3424,32 @@ function setSeasons(item, seasons) {
 
 // A season whose episodes were all watched (and that has episodes) gets a tick on its chip.
 function seasonDone(seriesKey, eps) { return !!eps && eps.length > 0 && eps.every(e => isSeen(seriesKey, e.id)); }
+// An episode the provider added in the last few days and that was not watched yet.
+const EP_NEW = 7 * 24 * 3600;
+function epNew(seriesKey, e) { return e.added > Date.now() / 1000 - EP_NEW && !isSeen(seriesKey, e.id); }
 function seasonChips() {
   const d = ui.detail, chips = $('detail-seasons').querySelectorAll('.season');
   for (let i = 0; i < chips.length; i++) {
-    const k = chips[i].getAttribute('data-season');
+    const k = chips[i].getAttribute('data-season'), eps = (d.seasons && d.seasons[k]) || [];
     chips[i].classList.toggle('active', k === d.season);
-    chips[i].classList.toggle('done', seasonDone(d.item.key, d.seasons && d.seasons[k]));
+    chips[i].classList.toggle('done', seasonDone(d.item.key, eps));
+    chips[i].classList.toggle('fresh', eps.some(e => epNew(d.item.key, e)));
+  }
+}
+// Line under the season chips (how many episodes, when it first aired, how many are new) and the season's own
+// cover on the page, when the provider has one and the series has more than one season.
+function seasonLine(list) {
+  const d = ui.detail, about = (d.seasonAbout || {})[String(d.season)] || {}, parts = [];
+  if (list.length) parts.push(fmt(list.length) + (list.length === 1 ? ' episódio' : ' episódios'));
+  const aired = fmtDate(about.air);
+  if (aired) parts.push('estreou em ' + aired);
+  const fresh = list.filter(e => epNew(d.item.key, e)).length;
+  if (fresh) parts.push(fresh === 1 ? '1 novo' : fmt(fresh) + ' novos');
+  $('detail-season-info').textContent = parts.join('  ·  ');
+  $('detail-season-info').classList.toggle('fresh', fresh > 0);
+  if (d.seasonKeys && d.seasonKeys.length > 1) {
+    const poster = $('detail-poster'), want = about.cover || d.item.logo || '';
+    if (want && poster.__shown !== want) { poster.__shown = want; poster.style.display = ''; poster.src = thumbUrl(want); }
   }
 }
 function renderEpisodes() {
@@ -3364,12 +3457,14 @@ function renderEpisodes() {
   seasonChips();
   const r = resume.series[d.item.key];
   const list = (d.seasons && d.seasons[d.season]) || [];
+  seasonLine(list);
   setHtml($('detail-episodes'), list.map((e, index) => {
     const current = r && String(r.season) === String(d.season) && String(r.ep) === String(e.id);
     const done = isSeen(d.item.key, e.id);
     return '<button class="ep' + (current ? ' current' : '') + (done ? ' seen' : '') + '" data-focusable data-ep="' + index + '">' +
       '<span class="num">' + (done ? ic('check') : escapeHtml(e.num || index + 1)) + '</span>' +
       '<span class="t">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span>' +
+      (epNew(d.item.key, e) ? '<span class="ep-new">novo</span>' : '') +
       '<span class="d">' + escapeHtml(fmtDuration(e.duration)) + '</span></button>';
   }).join(''));
   $('detail-episodes').__last = null;
@@ -3450,6 +3545,7 @@ function winMarks(box) {
 // episode) must not stay, or the placeholder of the next series would be that small.
 function clearEpisodes() {
   const box = $('detail-episodes');
+  $('detail-season-info').textContent = ''; $('detail-season-info').classList.remove('fresh');
   setHtml(box, ''); clearRowMarks(box, ['ep-up', 'ep-down']);
   box.style.flex = ''; box.style.height = ''; box.__rows = 0; box.__first = 0; box.scrollTop = 0;
 }
@@ -4710,7 +4806,7 @@ function openEpisodesPanel(season, focusPill) {
     : '';
   openPanel('episodes', 'Episódios', eps.map((e, index) => {
     const done = isSeen(item.series.key, e.id), here = playingHere && index === item.index;
-    return '<button class="panel-item' + (here ? ' active' : '') + '" data-focusable data-pep="' + index + '"><span class="t">' + (done && !here ? ic('check') : escapeHtml(e.num || index + 1)) + '</span>' +
+    return '<button class="panel-item' + (here ? ' active' : '') + (done && !here ? ' seen' : '') + '" data-focusable data-pep="' + index + '"><span class="t">' + (done && !here ? ic('check') : escapeHtml(e.num || index + 1)) + '</span>' +
       '<span class="n">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span><span class="d">' + escapeHtml(here ? 'tocando' : fmtDuration(e.duration)) + '</span></button>';
   }).join(''), panelHead(item, pills ? ' ' : 'Temporada ' + season).replace('<p class="pn-sub"> </p>', pills));
   fitRows($('panel-body'), PEP_PITCH, ['pep-up', 'pep-down']);
@@ -5952,6 +6048,7 @@ function bindUi() {
   $('set-pin-change').addEventListener('click', () => { openPin('change'); });
   $('set-audit').addEventListener('click', openAudit);
   $('set-diag').addEventListener('click', openDiag);
+  $('set-survey').addEventListener('click', surveySeries);
   $('btn-reload').addEventListener('click', reloadPlaylist);
   $('btn-setup').addEventListener('click', showSetup);
 

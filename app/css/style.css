@@ -695,8 +695,13 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #vod-filter button.on { background: rgba(255, 215, 94, .2); color: var(--accent); }
 #vod-filter button:focus { border-color: var(--accent); background: var(--accent); color: #1a1206; }
 /* ---------- watched episodes ---------- */
-.ep.seen .num { color: var(--accent); }
-.ep.seen .t { color: var(--muted); }
+/* A watched episode steps back so the ones still to watch stand out: faint row, soft text, tick in violet.
+   With the cursor on it, it reads like any other row. Colours only: nothing here costs while the list moves. */
+.ep.seen:not(:focus), .panel-item.seen:not(:focus) { background: rgba(255, 255, 255, .025); }
+.ep.seen:not(:focus) .t, .panel-item.seen:not(:focus) .n { color: #8f84b8; }
+.ep.seen:not(:focus) .d, .panel-item.seen:not(:focus) .d { color: #6f6596; }
+.ep.seen:not(:focus) .num, .panel-item.seen:not(:focus) .t { color: #8a7fd0; }
+.ep.seen:focus .num { color: var(--accent); }
 
 /* ==== Title page: header with poster and actions, fact sheet, episodes and similar titles; the page scrolls with focus ==== */
 /* The backdrop fades in once decoded; the scroller is its own compositor layer, so scrolling never repaints the image under it. */
@@ -1252,11 +1257,19 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #info-quals .qchip.audio::before { content: ''; position: absolute; left: -20px; top: 6px; bottom: 6px; width: 2px; border-radius: 999px; background: var(--line); }
 
 /* ---------- home banner while the film's details are on their way ----------
-   The title is known at once; the line under it, the synopsis and the picture wait as still blocks in the
-   places they will take (one class on one element: nothing to pay while moving along the row). */
+   The title is known at once; the line under it and the synopsis wait as still blocks in the places they
+   will take; the picture side stays plain until the picture fades in (one class on one element: nothing to pay while moving along the row). */
 #hero.loading #hero-meta { width: 44%; color: transparent; border-radius: var(--r); background: var(--sk); }
 #hero.loading #hero-plot {
   display: block; height: 59px; width: 92%; color: transparent; border-radius: var(--r);
   background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 30px);
 }
-#hero.loading::before { content: ''; position: absolute; top: 26px; right: 34px; bottom: 26px; width: 30%; border-radius: var(--r); background: var(--sk); }
+
+/* ---------- seasons and new episodes ---------- */
+/* one fixed line under the season chips, so the list below never changes size with it */
+#detail-season-info { flex: 0 0 26px; height: 26px; margin: 4px 4px 2px; font-size: 18px; line-height: 26px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ep-new, .season.fresh::after {
+  flex: 0 0 auto; padding: 1px 9px; border-radius: 999px; font-size: 14px; font-weight: 800; letter-spacing: .6px;
+  text-transform: uppercase; color: #1b1033; background: var(--accent);
+}
+.season.fresh::after { content: 'novo'; margin-left: 10px; vertical-align: middle; position: relative; top: -2px; }

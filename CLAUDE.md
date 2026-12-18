@@ -339,10 +339,29 @@ playback:
   film's, never the cover stretched, never an `img` with no picture
   (`#hero-img` is `visibility: hidden` unless `.on`).
   While the request is out, `#hero.loading` draws still blocks for the
-  line, the synopsis and the picture (CSS only); the title shows at once.
+  line and the synopsis (CSS only); the title shows at once and the
+  picture side stays plain (no block there: the owner found it odd).
 - **Preview box:** no "OK para tela cheia" text anywhere; the badge says
   only the channel. On the channel sheet a thin line separates the
   "Legendado" switch from the qualities.
+- **Watched episodes step back** (`.ep.seen`, `.panel-item.seen`): faint
+  row, soft text, violet tick, on the title page and in the fullscreen
+  panel; with the cursor on them they read like any row. Colours only.
+- **New episodes (`epNew`, `EP_NEW` = 7 days):** an episode the provider
+  added in the last week and not watched yet gets a "novo" tag; its
+  season chip too (`.fresh`). Watching it removes both. A series' `added`
+  is the provider's `last_modified`, so the series rail "Atualizadas
+  recentemente" and the "Novo" tag on covers already follow new episodes.
+- **Season line (`seasonLine`, `#detail-season-info`):** one fixed-height
+  line under the chips: episode count, first air date (`seasons[].air_date`)
+  and how many are new. With more than one season the page poster
+  becomes the season's own cover when the provider has one.
+- **Series sampler (`surveySeries`, Ajustes → "Analisar dados das
+  séries"):** asks `get_series_info` for 30 series, one at a time, and
+  reports in "Dados do provedor" how often optional fields come filled
+  (episode synopsis, picture, rating, subtitles; season cover...). It
+  exists because the list can only be seen on the owner's TV: use its
+  numbers before building anything on a field.
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:

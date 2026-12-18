@@ -104,7 +104,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     data.infoCache = {}; const list = getIndex(data.movies.items).visible, a = list[3], b = list[4], c = list[5]; [a, b, c].forEach(i => { i.backdrop = ''; });
     const real = apiGet; apiGet = function (action) { const args = arguments; return real.apply(null, args).then(res => { if (action === 'get_vod_info' && ui.heroItem === c && res && res.info) res.info.backdrop_path = []; return res; }); };
     switchTab('movies', true); await wait(500); setHero(a); await wait(1200); const first = shown() && !!a.backdrop;
-    setHero(b); await wait(40); const during = shown(), cover = img.getAttribute('src') === b.logo, sk = document.getElementById('hero').classList.contains('loading') && /gradient/.test(getComputedStyle(document.getElementById('hero-plot')).backgroundImage) && getComputedStyle(document.getElementById('hero'), '::before').content !== 'none'; await wait(1200); const second = shown(), skGone = !document.getElementById('hero').classList.contains('loading');
+    setHero(b); await wait(40); const during = shown(), cover = img.getAttribute('src') === b.logo, sk = document.getElementById('hero').classList.contains('loading') && /gradient/.test(getComputedStyle(document.getElementById('hero-plot')).backgroundImage) && getComputedStyle(document.getElementById('hero'), '::before').content === 'none'; await wait(1200); const second = shown(), skGone = !document.getElementById('hero').classList.contains('loading');
     setHero(c); await wait(1200); const none = shown(), box = getComputedStyle(img).visibility; setHero(a); await wait(250); const again = shown(); apiGet = real; return { first, during, cover, second, none, box, again, sk, skGone }; });
   console.log('banner   :', JSON.stringify(hero)); if (!hero.first || hero.during || hero.cover || !hero.second || hero.none || hero.box !== 'hidden' || !hero.again || !hero.sk || !hero.skGone) bad('home banner picture');
   // ---- channel sheet: the line before "Legendado" sits midway between the two buttons
@@ -114,6 +114,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const left = parseFloat(getComputedStyle(b, '::before').left), w = parseFloat(getComputedStyle(b, '::before').width), line = r.left / k + parseFloat(getComputedStyle(b).borderLeftWidth) + left;
     return { before: Math.round((line - prev.right / k) * 10) / 10, after: Math.round((r.left / k - line - w) * 10) / 10 }; });
   console.log('separator:', JSON.stringify(sep)); if (!sep || Math.abs(sep.before - sep.after) > 0.6 || sep.before < 8) bad('line before "Legendado" must be centred between the buttons');
+  // ---- seasons: the line under the chips, the season's own cover, new episodes marked until watched; the series sampler
+  const fresh = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), line = () => q('#detail-season-info').textContent;
+    data.infoCache = {}; switchTab('series', true); await wait(400); const it = data.series.items.find(i => /Dark/.test(i.name)); openDetail(it); await wait(1300);
+    const d = ui.detail, out = { line1: line(), chips: [...document.querySelectorAll('#detail-seasons .season')].map(c => c.classList.contains('fresh')).join(), tagsS1: document.querySelectorAll('#detail-episodes .ep-new').length, poster1: q('#detail-poster').getAttribute('src') };
+    d.season = d.seasonKeys[1]; renderEpisodes(); await wait(100); out.line2 = line(); out.poster2 = q('#detail-poster').getAttribute('src');
+    d.season = d.seasonKeys[2]; renderEpisodes(); await wait(100); out.line3 = line(); out.tagsS3 = document.querySelectorAll('#detail-episodes .ep-new').length; out.poster3 = q('#detail-poster').getAttribute('src');
+    const rows = Math.round(q('#detail-episodes').getBoundingClientRect().height); d.seasons[d.season].forEach(e => setSeen(it.key, e.id, true)); renderEpisodes(); await wait(80);
+    out.afterSeen = document.querySelectorAll('#detail-episodes .ep-new').length + '|' + line() + '|' + q('#detail-seasons .season:nth-child(3)').classList.contains('fresh'); out.sameHeight = rows === Math.round(q('#detail-episodes').getBoundingClientRect().height);
+    d.seasons[d.season].forEach(e => setSeen(it.key, e.id, false)); closeDetail();
+    switchTab('settings', true); await wait(300); q('#set-survey').click(); for (let i = 0; i < 80 && ui.surveyBusy; i++) await wait(250); await wait(200);
+    const body = document.getElementById('diag-body').textContent; out.survey = /Amostra: \d+ séries/.test(body) && /Episódio com sinopse: \d+ de \d+ \(50%\)/.test(body) && /Episódio com legendas: 0 de/.test(body) && /Temporada com capa própria: \d+ de \d+ \(50%\)/.test(body); out.open = !document.getElementById('diag').classList.contains('hidden'); closeDiag(); return out; });
+  console.log('seasons  :', JSON.stringify(fresh));
+  if (fresh.line1 !== "8 episódios  ·  estreou em 01/12/2017" || fresh.chips !== 'false,false,true' || fresh.tagsS1 !== 0 || !/21\/06\/2019/.test(fresh.line2) || !/poster3/.test(fresh.poster2) || fresh.poster1 === fresh.poster2 || fresh.poster3 !== fresh.poster1
+    || fresh.line3 !== '8 episódios  ·  2 novos' || fresh.tagsS3 !== 2 || fresh.afterSeen !== '0|8 episódios|false' || !fresh.sameHeight || !fresh.survey || !fresh.open) bad('season line, season cover, new episodes or the series sampler');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   await b.close();
   if (errs.length) process.exit(1);

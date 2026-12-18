@@ -91,6 +91,11 @@ arrows, OK and Back; there are no colour-button functions.
 - **Up next:** over the last 25 seconds a card counts down to the next
   episode (OK starts it at once, Back sends the card away). At the end of
   a film the card offers a similar title and never starts it by itself.
+- **New episodes:** an episode added by the provider in the last 7 days
+  shows "novo" (and so does its season) until it is watched. Under the
+  season chips: episode count, first air date and how many are new.
+- **Series sampler** (Ajustes → Analisar dados das séries): checks 30
+  series and reports which optional data the provider really sends.
 - **Whole season:** holding OK on a season chip marks every episode of it
   as watched (again: not watched).
 - **Arrows on lists:** every list that scrolls (channels, categories,
