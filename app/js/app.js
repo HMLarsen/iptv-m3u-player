@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.37';
+const VERSION = '3.4.38';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3470,6 +3470,18 @@ function seasonPlot() {
   if (!d) return;
   const about = (d.seasonAbout || {})[String(d.season)] || {};
   $('detail-plot').textContent = (d.seasonKeys && d.seasonKeys.length > 1 && about.overview) || d.plot || '';
+  fitSynopsis();
+}
+/*
+ * The cover and the column beside it have one fixed height, so nothing under them ever moves. The synopsis
+ * (or the episode under the cursor) gets what is left of that height and is cut to the whole lines that fit.
+ */
+function fitSynopsis() {
+  const room = $('detail-syn').clientHeight;
+  if (!room) return;
+  const lines = (el, used) => { el.style.webkitLineClamp = String(Math.max(1, Math.floor((room - used) / (parseFloat(getComputedStyle(el).lineHeight) || 32)))); };
+  lines($('detail-plot'), 0);
+  if ($('detail').classList.contains('ep-info')) lines($('de-plot'), $('de-plot').offsetTop - $('detail-ep').offsetTop);
 }
 // Line under the season chips (how many episodes, when it first aired, how many are new) and the season's own
 // cover on the page, when the provider has one and the series has more than one season.
@@ -3517,6 +3529,7 @@ function showEpisodeInfo(e) {
   } else if (e.image && !hidden && img.complete && img.naturalWidth > 0) img.classList.add('ok');
   else if (hidden || !e.image) { img.__src = ''; img.removeAttribute('src'); }
   $('detail').classList.add('ep-info');
+  fitSynopsis();
 }
 function hideEpisodeInfo() {
   clearTimeout(timers.epImage);

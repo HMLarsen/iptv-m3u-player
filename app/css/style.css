@@ -1307,3 +1307,17 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .hm-chip { flex: 0 0 auto; font-size: 19px; font-weight: 600; line-height: 34px; padding: 0 12px; border-radius: var(--r); color: var(--text); background: rgba(170, 130, 255, .18); }
 .hm-chip.star { color: var(--accent); background: rgba(255, 215, 94, .2); }
 .hm-text { flex: 0 1 auto; min-width: 0; margin-left: 6px; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- title page: cover and column of one fixed height ----------
+   Cover 320 x 480 and the column beside it exactly as tall. Title, chips, versions and buttons take what they
+   need; the synopsis (or the episode under the cursor) takes the rest and is cut to whole lines (fitSynopsis).
+   The facts card, the episode panel and the row below therefore never change place. */
+.detail-top #detail-poster-wrap { flex: 0 0 320px; width: 320px; height: 480px; }
+.detail-top .detail-main { height: 480px; min-height: 0; }
+#detail-title { left: 368px; }
+#detail-syn { flex: 1 1 0; min-height: 0; margin-top: 22px; overflow: hidden; }
+#detail-syn #detail-plot, #detail-syn #detail-ep { margin-top: 0; }
+#detail-ep { height: 100%; }
+/* the picture is as tall as the room, so its foot stands on the same line as the cover's */
+.de-pic { flex: 0 0 auto; height: 100%; width: auto; aspect-ratio: 16 / 9; max-width: 46%; }
+#detail.loading #detail-syn #detail-plot:empty { margin-top: 0; max-height: 100%; }

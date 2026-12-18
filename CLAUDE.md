@@ -370,6 +370,12 @@ playback:
   there. There is no "parou aqui" label any more.
 - **Back on an episode** (title page) goes to the active season chip;
   Back on the chips leaves the page.
+- **Title page top has one fixed height (`#detail-syn`, `fitSynopsis`):** the cover is 320 x 480 and
+  `.detail-main` is exactly as tall. Title, chips, versions and buttons take what they need; `#detail-syn`
+  (synopsis or the episode under the cursor) takes the rest, never scrolls, and `fitSynopsis()` sets the line
+  clamp to the whole lines that fit. The episode picture is as tall as that room, so its foot is level with
+  the cover's. Nothing below may move when the cursor goes between buttons, seasons and episodes
+  (`tests/ui/scroll-marks.js` compares positions). Do not give these blocks a height of their own again.
 - **Episode under the cursor (`showEpisodeInfo`, `#detail-ep`):** on the
   series page, an episode that has a synopsis or a picture takes the
   place of the series' synopsis (heading, air date and rating, picture,
