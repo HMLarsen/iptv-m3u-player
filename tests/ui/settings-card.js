@@ -32,7 +32,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       if (!r.title || r.over > 0 || r.wide > 0 || r.rowCut || r.clipped || r.cardBottom > 1080 || r.hint || r.halfTop) bad.push(id + ' ' + JSON.stringify(r));
       if (shots.includes(id) || shots.includes('all')) await p.screenshot({ path: __dirname + '/out/setcard-' + scale + '-' + id + '.jpg', type: 'jpeg', quality: 72 });
     }
-    check('size ' + scale + ': ' + ids.length + ' options, each with its card inside the screen', ids.length >= 18 && bad.length === 0, bad.join(' || '));
+    check('size ' + scale + ': ' + ids.length + ' options, each with its card inside the screen', ids.length >= 17 && bad.length === 0, bad.join(' || '));
   }
   await p.evaluate(() => { settings.uiScale = 0; applyUiScale(); switchTab('settings', true); }); await sleep(300);
   // fixed entries made from what used to be static text

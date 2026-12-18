@@ -317,6 +317,20 @@ playback:
   `object-fit: contain` and no box around it. Both are listed in
   `app/tizen_web_project.yaml` so they go into the package. They are
   the owner's artwork: replace the files, never redraw them.
+- **Episodes** are not part of the catalogue: `get_series_info` is asked
+  per series when its page opens (`loadDetailInfo` -> `fillDetail`).
+  The app keeps `id`, `episode_num`, `title`, `container_extension` and
+  `info.duration` of each episode. "Dados do provedor" lists every
+  field received for the last series opened (`seriesFields`), with
+  addresses hidden (`fieldSample`): they can carry the list's login.
+- **Channel sheet card (`#info-epg`):** fixed height, 16 px padding all
+  round; its placeholder (`#info-load`, `.il-*`) repeats the card's
+  blocks at the same heights and is still, like every placeholder.
+- **Settings list snap (`settingsSnap`):** a row cut by the top edge is
+  hidden unless it is the focused one; at the end of the list it gets
+  just enough bottom padding to scroll that far.
+- **`clearEpisodes`** empties the episode list and removes the height
+  `fitRows` fixed, so the next placeholder fills the panel.
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:
@@ -327,7 +341,8 @@ playback:
 - **Notices (`toast`)** never end with a full stop: `toast()` strips one;
   "…" stays for something in progress.
 - **Addresses from the provider** (cover, logo) go into `img.src` only
-  through `webUrl` (http, https, site path or `data:image/`). The test
+  through `webUrl` (http, https, site path or `data:image/`; it returns
+  the address rebuilt from one of those fixed starts). The test
   server (`tests/ui/server.js`) listens on localhost only and never
   serves a file outside `app/`.
 - **Scanner findings (CodeQL and the like):** before fixing, answer

@@ -172,11 +172,16 @@ Not verified, or left for next time:
   were current on 15 December; Dependabot watches them).
 - CodeQL only runs on GitHub. On 17 December the owner showed its 9 open
   alerts (3.4.19): 8 fixed (sub-title tag stripping, image addresses
-  through `webUrl`, imgur host check, parser object without prototype,
+  through `webUrl`, imgur host check, parser parameters in a `Map`,
   test server on localhost only and kept inside `app/`, file read in
   `repo-check`), 1 is by design and should be dismissed there (request
   to the list address). ESLint does not follow data through the code
   the way CodeQL does, so ask for the CodeQL screen at every review.
+- Three alerts stayed open after 3.4.19 (two image addresses, the parser
+  parameters): CodeQL did not accept the first fixes. 3.4.27 reworks
+  them (`webUrl` rebuilds the address from a fixed start; `Map`). Not
+  confirmed: only GitHub runs the scan. If the image ones stay open,
+  they are false positives (validated address into `img.src`).
 - 3.4.19 (arrows on every list, whole-row category lists, season marked
   by holding OK, star badge, notices without full stop) ran only in the
   simulator.

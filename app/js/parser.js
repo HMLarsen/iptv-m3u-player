@@ -196,20 +196,21 @@
     }
     m = url.match(/^(https?:\/\/[^/?#]+)\/(?:get|player_api|panel_api|xmltv)\.php\?([^#]*)$/i);
     if (!m) return null;
-    const params = Object.create(null);   // names come from the address: "__proto__" must be just a name
+    const params = new Map();   // names come from the address, so they are never used as property names
     m[2].split('&').forEach(pair => {
       const eq = pair.indexOf('=');
       if (eq < 1) return;
       let value = pair.slice(eq + 1);
       try { value = decodeURIComponent(value.replace(/\+/g, ' ')); } catch (e) {}
-      params[pair.slice(0, eq).toLowerCase()] = value;
+      params.set(pair.slice(0, eq).toLowerCase(), value);
     });
-    if (!params.username || !params.password) return null;
+    const username = params.get('username'), password = params.get('password');
+    if (!username || !password) return null;
     return {
       base: m[1],
-      username: params.username,
-      password: params.password,
-      output: /^(m3u8|hls)$/i.test(params.output || '') ? 'm3u8' : 'ts'
+      username,
+      password,
+      output: /^(m3u8|hls)$/i.test(params.get('output') || '') ? 'm3u8' : 'ts'
     };
   }
 

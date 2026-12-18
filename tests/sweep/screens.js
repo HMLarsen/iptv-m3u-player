@@ -59,7 +59,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { openDetail(getIndex(data.series.items).visible.filter(s => /Mist/.test(s.name))[0] || getIndex(data.series.items).visible[0]); });
   for (let i = 0; i < 30 && !(await ev(() => !!(ui.detail && ui.detail.seasons && ui.detail.seasonKeys.length))); i++) await sleep(200);
   await shot('series-page'); await key('ArrowDown', 3); await shot('series-episodes');
-  await ev(() => { playEpisode(ui.detail.seasonKeys[0], 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900); await shot('episode-skip-intro');
+  await ev(() => { playEpisode(ui.detail.seasonKeys[0], 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900);
   await ev(() => showOverlay('menu')); await shot('episode-menu'); await ev(() => menuAction('episodes')); await shot('episode-panel-episodes'); await ev(() => openEpisodesPanel('2', true)); await shot('episode-panel-other-season'); await key('Escape'); await ev(() => menuAction('about')); await shot('episode-panel-about'); await key('Escape'); await ev(() => { hideOverlay(); __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('episode-up-next');
   await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('series-page-after-watching'); await ev(() => closeDetail());
   // ---- search

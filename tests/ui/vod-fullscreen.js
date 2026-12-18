@@ -88,7 +88,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await key('ArrowRight'); const z2 = await p.evaluate(() => document.activeElement.id); await key('ArrowDown'); const z3 = await p.evaluate(() => zoneName(zoneOf(document.activeElement)));
     if (z1 !== 'ppause' || pz !== true || pz2 !== 'false/ppause' || z2 !== 'pbar' || z3 !== 'pmenu') bad('remote path to play/pause (size ' + sc + '): ' + [z1, pz, pz2, z2, z3].join());
     // ---- remote over the video with the bar hidden: Down shows the bar and keeps playing; OK shows it and pauses; OK again continues
-    await p.evaluate(() => { if (player.paused) togglePause(); __av.setPos(900000); hideOverlay(); }); await sleep(1300);   // past the opening: no "skip intro" button to take the OK
+    await p.evaluate(() => { if (player.paused) togglePause(); __av.setPos(900000); hideOverlay(); }); await sleep(1300);
     await key('ArrowDown'); await sleep(250); const d1 = await p.evaluate(() => ({ menu: ui.overlay, paused: player.paused }));
     await p.evaluate(() => hideOverlay()); await sleep(250);
     await key('Enter'); await sleep(350); const o1 = await p.evaluate(() => ({ menu: ui.overlay, paused: player.paused, focus: document.activeElement.id, sub: document.getElementById('player-sub').textContent }));

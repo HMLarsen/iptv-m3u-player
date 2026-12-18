@@ -91,6 +91,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     exitFullscreen(); await wait(300); return out; });
   console.log('bar      :', JSON.stringify(bar));
   if (!bar.heldStays || !bar.downCloses || !bar.upCloses || bar.ups < 2 || !bar.liveUpCloses || !bar.sameChannel || (bar.panel && !bar.panelKeeps)) bad('fullscreen bar: Up at the top / Down at the bottom close it');
+  // ---- "Dados do provedor": says how episodes arrive; after a series was opened, lists the fields received, never an address
+  const diag = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), body = () => document.getElementById('diag-body').textContent;
+    ui.seriesFields = null; openDiag(); await wait(150); const before = body(); closeDiag(); data.infoCache = {};
+    switchTab('series', true); await wait(400); const it = data.series.items.find(i => /Dark/.test(i.name)); const real = apiGet;
+    apiGet = function () { return real.apply(null, arguments).then(res => { if (res && res.episodes) { const k = Object.keys(res.episodes)[0]; res.episodes[k][0].direct_source = 'http://host.example/series/USER/PASSWORD/1.mkv'; res.episodes[k][0].info = Object.assign({ movie_image: 'https://img.example/a.jpg', plot: 'x'.repeat(200) }, res.episodes[k][0].info); } return res; }); };
+    openDetail(it); await wait(1300); apiGet = real; closeDetail(); openDiag(); await wait(150); const after = body(); closeDiag();
+    return { before: /Abra uma série/.test(before), fields: /primeiro episódio/.test(after) && /episode_num/.test(after) && /container_extension/.test(after) && /direct_source: \(endereço, oculto\)/.test(after), noAddress: !/PASSWORD|host\.example|img\.example|segredo/.test(after), short: !/x{70}/.test(after) }; });
+  console.log('diag     :', JSON.stringify(diag)); if (!diag.before || !diag.fields || !diag.noAddress || !diag.short) bad('provider data: episode fields listed without addresses');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   await b.close();
   if (errs.length) process.exit(1);

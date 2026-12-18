@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.25';
+const VERSION = '3.4.27';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -58,7 +58,6 @@ const ICONS = {
   aspect: '<rect x="3" y="5.5" width="18" height="13" rx="2.2"/><path d="M7 12.5V9.5h3M17 11.5v3h-3"/>',
   pause: '<path d="M8.5 5.5v13M15.5 5.5v13"/>',
   next: '<path class="fill" d="M6 5.5v13l9.5-6.5z"/><path d="M18.5 5.5v13"/>',
-  skip: '<path d="m6 6 6 6-6 6M13 6l6 6-6 6"/>',
   restart: '<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -134,7 +133,6 @@ if (settings.sort !== 'list') settings.sort = 'az';
 if (typeof settings.aspect !== 'number' || !ASPECTS[settings.aspect]) settings.aspect = 0;
 if (settings.liveExt !== 'ts' && settings.liveExt !== 'm3u8') settings.liveExt = '';
 settings.autoPreview = !!settings.autoPreview;
-settings.skipIntro = settings.skipIntro !== false;   // on unless turned off in settings
 settings.group = settings.group !== false;
 
 const qualityPref = loadJson(LS_QUALITY, {}) || {};
@@ -1343,6 +1341,33 @@ function redact(value) {
   });
   return text;
 }
+/*
+ * What the provider sends for a series (get_series_info), kept as field names with a short sample each, for
+ * "Dados do provedor". Addresses are never copied: they can carry the user and password of the list.
+ */
+function fieldSample(value) {
+  if (value === null || value === undefined || value === '') return '(vazio)';
+  if (Array.isArray(value)) return '[' + value.length + (value.length === 1 ? ' item]' : ' itens]');
+  if (typeof value === 'object') return '{ ' + Object.keys(value).slice(0, 12).join(', ') + ' }';
+  const text = String(value);
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) || /^\/\//.test(text)) return '(endereço, oculto)';
+  return text.length > 60 ? text.slice(0, 60) + '…' : text;
+}
+function fieldLines(obj, indent) {
+  return Object.keys(obj || {}).slice(0, 40).map(k => indent + k + ': ' + fieldSample(obj[k]));
+}
+function seriesFields(name, res) {
+  const eps = res.episodes || {}, seasons = Object.keys(eps), first = seasons.length && Array.isArray(eps[seasons[0]]) ? eps[seasons[0]][0] : null;
+  let lines = ['Série: ' + name, '  campos da resposta: ' + Object.keys(res).join(', '),
+    '  temporadas em "episodes": ' + seasons.length + ' · episódios: ' + seasons.reduce((n, k) => n + (Array.isArray(eps[k]) ? eps[k].length : 0), 0)];
+  lines.push('  "info" (dados da série):'); lines = lines.concat(fieldLines(res.info, '    '));
+  if (Array.isArray(res.seasons) && res.seasons[0]) { lines.push('  "seasons" (' + res.seasons.length + '), a primeira:'); lines = lines.concat(fieldLines(res.seasons[0], '    ')); }
+  if (first) {
+    lines.push('  primeiro episódio da temporada ' + seasons[0] + ':'); lines = lines.concat(fieldLines(first, '    '));
+    if (first.info && typeof first.info === 'object') { lines.push('    "info" do episódio:'); lines = lines.concat(fieldLines(first.info, '      ')); }
+  }
+  return lines;
+}
 function openDiag() {
   const lines = [];
   const src = data.source || {};
@@ -1405,6 +1430,10 @@ function openDiag() {
   $('diag-hint').textContent = '▲ ▼ rolam · Voltar fecha · usuário e senha ficam ocultos';
   $('audit-body').classList.add('hidden');
   $('diag-body').classList.remove('hidden');
+  lines.push('');
+  lines.push('—— Episódios: o que o provedor manda para uma série ——');
+  if (ui.seriesFields) ui.seriesFields.forEach(l => { lines.push(l); });
+  else lines.push('  Os episódios não vêm com o catálogo: o app pede série por série, quando a página dela abre.', '  Abra uma série e volte aqui para ver os campos que chegaram.');
   $('diag-body').textContent = lines.join('\n');
   $('diag-body').scrollTop = 0;
   $('diag').classList.remove('hidden');
@@ -1844,7 +1873,6 @@ function renderLiveList(keepFocus) {
  *   want.rows  fixed number of rows (poster grid; the columns follow from it)
  *   want.rowH  approximate row height (lists; the number of rows follows)
  */
-const INTRO_END = 90 * 1000;   // "Skip intro" is offered before this point of an episode and jumps to it
 const WIN_BOTTOM = 14;     // space kept between the last row and the bottom of the screen
 const POSTER_EXTRA = 58;   // height a poster needs besides its cover: margins and the title line
 function winSetup(box, list, html, want) {
@@ -2014,8 +2042,11 @@ function isImgurHost(url) {
 // An address taken back from the page is used as a picture only if it is a web address, a path or an inline
 // image: never a script or any other scheme.
 function webUrl(value) {
-  const text = String(value || '').trim();
-  return /^(?:https?:\/\/|\/|data:image\/)/i.test(text) ? text : '';
+  // the start of the address is always one of these fixed texts, never text read from the page or the provider
+  const m = /^(https?:\/\/|\/|data:image\/)(.*)$/i.exec(String(value || '').trim());
+  if (!m) return '';
+  const start = m[1].toLowerCase();
+  return (start === 'https://' ? 'https://' : start === 'http://' ? 'http://' : start === '/' ? '/' : 'data:image/') + m[2];
 }
 function loadCovers(box, from, to) {
   const kids = box.children;
@@ -2775,7 +2806,6 @@ function renderSettings() {
   $('set-ext-value').textContent = settings.liveExt ? (settings.liveExt === 'm3u8' ? 'HLS (m3u8)' : 'MPEG-TS (ts)')
     : 'Padrão (MPEG-TS)';
   $('set-autoprev-value').textContent = settings.autoPreview ? 'Ligado' : 'Desligado';
-  $('set-skip-value').textContent = settings.skipIntro ? 'Ligado' : 'Desligado';
   $('set-backup-value').textContent = !fsOk() ? 'Indisponível'
     : 'Automática ligada';
   $('set-restore-value').textContent = backup.confirm > Date.now() ? 'OK de novo confirma' : '';
@@ -2876,13 +2906,6 @@ const SET_INFO = {
     opts: () => [['Ligado', 'A prévia começa sozinha um instante depois de o cursor parar no canal.', settings.autoPreview],
       ['Desligado', 'A prévia só começa quando você aperta OK no canal.', !settings.autoPreview]]
   },
-  'set-skip': {
-    sec: 'Imagem e reprodução',
-    text: ['Botão no canto inferior direito, no começo de cada episódio, que leva direto para depois da abertura.'],
-    demo: () => dItem('<div class="d-play"></div>', 'Desligado', !settings.skipIntro) + dItem('<div class="d-play"><em>Pular abertura</em></div>', 'Ligado', settings.skipIntro),
-    opts: () => [['Ligado', 'O botão aparece durante o primeiro minuto e meio do episódio.', settings.skipIntro],
-      ['Desligado', 'O botão nunca aparece.', !settings.skipIntro]]
-  },
   'set-trailer': {
     sec: 'Imagem e reprodução',
     text: ['O trailer abre no aplicativo do YouTube da TV. Cada modelo de TV aceita um jeito diferente de receber o vídeo: se o trailer não abrir, troque de modo e tente de novo.'],
@@ -2980,17 +3003,23 @@ function showSetCard(id) {
 }
 // Never leaves a row cut in half at the top of the settings list: the cut one is scrolled out whole.
 function settingsSnap(list, focused) {
+  list.style.paddingBottom = '';   // extra room given by the last snap (see below)
   focused.scrollIntoView({ block: 'nearest' });
   const top = list.getBoundingClientRect().top;
   for (let node = list.firstElementChild; node; node = node.nextElementSibling) {
     const r = node.getBoundingClientRect();
     if (r.bottom <= top + 1) continue;
     if (r.top < top - 1) {
-      const k = uiScale(), atEnd = list.scrollTop >= list.scrollHeight - list.clientHeight - 1;
-      const back = (top - r.top) / k + 12;   // scrolling back shows the cut row whole
-      const roomBelow = (list.getBoundingClientRect().bottom - focused.getBoundingClientRect().bottom) / k;
-      if (node === focused || atEnd || node.nextElementSibling === focused) { if (roomBelow >= back || node === focused) list.scrollTop -= back; }
-      else list.scrollTop += (r.bottom - top) / k + 10;
+      // a row cut by the top edge: shown whole when it is the focused one, otherwise moved out of sight
+      // (8 px is less than the gap between rows, so no sliver of the neighbour shows). At the end of the
+      // list there is nothing left to scroll: it then gets just enough room after its last row.
+      const k = uiScale();
+      if (node === focused) list.scrollTop -= (top - r.top) / k + 8;
+      else {
+        const step = (r.bottom - top) / k + 8, short = list.scrollTop + step - (list.scrollHeight - list.clientHeight);
+        if (short > 0) list.style.paddingBottom = Math.ceil(parseFloat(getComputedStyle(list).paddingBottom) + short) + 'px';
+        list.scrollTop += step;
+      }
     }
     break;
   }
@@ -3055,7 +3084,7 @@ function openDetail(item, keepFrom) {
   poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else poster.style.display = 'none'; };
   if (item.logo) poster.src = thumbUrl(item.logo);
   $('detail-series').classList.toggle('hidden', item.kind !== 'series');
-  setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), ''); clearRowMarks($('detail-episodes'), ['ep-up', 'ep-down']);
+  setHtml($('detail-seasons'), ''); clearEpisodes();
   $('detail-seasons').__last = null; $('detail-episodes').__last = null; $('detail-actions').__last = null;
   $('detail').classList.remove('hidden');
   $('detail-scroll').scrollTop = 0;
@@ -3205,7 +3234,7 @@ function loadDetailInfo(switching) {
   if (!d) return;
   const item = d.item, src = currentVariant(item);
   d.seasons = null; d.seasonKeys = []; d.season = null;
-  setHtml($('detail-seasons'), ''); setHtml($('detail-episodes'), ''); clearRowMarks($('detail-episodes'), ['ep-up', 'ep-down']);
+  setHtml($('detail-seasons'), ''); clearEpisodes();
   // .loading draws still placeholders (CSS only) where the synopsis, facts and episodes will appear;
   // .loading-eps only in the episode panel
   $('detail').classList.remove('loading'); $('detail').classList.remove('loading-eps');
@@ -3285,6 +3314,7 @@ function fillDetail(item, res, switching) {
   }
 
   if (item.kind === 'series') {
+    ui.seriesFields = seriesFields(item.name, res);
     const seasons = {};
     const episodes = res.episodes || {};
     Object.keys(episodes).forEach(season => {
@@ -3411,6 +3441,13 @@ function scrollMarks(box, marks) {
 function winMarks(box) {
   const w = box.__win;
   if (w) setMarks(box, w.top > 0, (w.top + w.rows) * w.cols < w.list.length);
+}
+// Empties the episode list and gives it back the whole panel: the height fixed for the last list (maybe one
+// episode) must not stay, or the placeholder of the next series would be that small.
+function clearEpisodes() {
+  const box = $('detail-episodes');
+  setHtml(box, ''); clearRowMarks(box, ['ep-up', 'ep-down']);
+  box.style.flex = ''; box.style.height = ''; box.__rows = 0; box.__first = 0; box.scrollTop = 0;
 }
 function fitEpisodes(keep) { fitRows($('detail-episodes'), EP_PITCH, ['ep-up', 'ep-down'], keep); }
 
@@ -3767,7 +3804,7 @@ function playItem(item, opts) {
   opts = opts || {};
   const keepExt = opts.retryExt || '';
   const tried = opts.tried || {};
-  if (!player.item || player.item.key !== item.key) { ui.skipDone = false; ui.nextOff = false; ui.endedFast = 0; }
+  if (!player.item || player.item.key !== item.key) { ui.nextOff = false; ui.endedFast = 0; }
   stopVideo(true);
   player.tried = tried;
   player.failed = false;
@@ -4009,26 +4046,6 @@ function onPlaybackEnded() {
 }
 
 /*
- * "Skip intro": a floating button at the bottom right of an episode, shown only
- * while the position is before INTRO_END. OK jumps to that point once; the
- * button then stays away for the rest of the episode.
- */
-function updateSkipIntro() {
-  const it = player.item;
-  const show = settings.skipIntro && !!it && it.kind === 'episode' && player.full && player.started && !player.failed && !ui.skipDone &&
-    ui.overlay !== 'menu' && player.pos < INTRO_END - 5000 && (!player.dur || player.dur > 8 * 60 * 1000);
-  if (show === !!ui.skipShown) return;
-  ui.skipShown = show;
-  $('skip-intro').classList.toggle('hidden', !show);
-}
-function skipIntro() {
-  if (!ui.skipShown) return;
-  ui.skipDone = true;
-  updateSkipIntro();
-  player.seekPending = INTRO_END;
-  commitSeek();
-}
-/*
  * "Up next": a card over the last seconds of a film or episode. For an episode
  * it counts down to the next one, which then starts by itself; for a film it
  * offers a similar title and never starts anything alone. OK takes the offer,
@@ -4083,7 +4100,6 @@ function acceptUpNext() {
 }
 function onTime(ms) {
   player.pos = ms;
-  updateSkipIntro();
   updateUpNext();
   if (ui.overlay !== 'none') updateProgress();
   const item = player.item;
@@ -4250,7 +4266,6 @@ function stopVideo(keepUi) {
   if (player.item && player.item.kind !== 'live' && player.started) saveResume();
   clearTimeout(player.seekTimer); player.seekPending = null;
   hideSubtitle();
-  if (ui.skipShown) { ui.skipShown = false; $('skip-intro').classList.add('hidden'); }
   if (ui.next) hideUpNext();
   clearTimeout(player.openTimer); clearTimeout(player.stallTimer); player.failed = false;
   player.token = (player.token || 0) + 1;
@@ -4478,7 +4493,6 @@ function isSubtitledVersion(item) {
 
 function showOverlay(mode) {
   ui.overlay = mode;
-  updateSkipIntro();
   const root = $('player-ui');
   root.classList.remove('hidden');
   $('player-menu').classList.toggle('hidden', mode !== 'menu');
@@ -4500,7 +4514,6 @@ function showOverlay(mode) {
 }
 function hideOverlay() {
   ui.overlay = 'none';
-  updateSkipIntro();
   clearTimeout(timers.overlay);
   closePanel();
   $('player-ui').classList.add('hidden');
@@ -5603,7 +5616,6 @@ function onKeyDown(event) {
       return;
     }
     if (player.full && ui.overlay !== 'menu' && ui.next) { ok.down = true; ok.long = true; acceptUpNext(); return; }
-    if (player.full && ui.overlay !== 'menu' && ui.skipShown) { ok.down = true; ok.long = true; skipIntro(); return; }
     if (player.full && ui.overlay !== 'menu') {
       ok.down = true; ok.long = true; showOverlay('menu');
       // film or episode: OK over the video pauses and shows the bar (OK again continues); Down shows the bar without pausing
@@ -5921,10 +5933,6 @@ function bindUi() {
   });
   $('set-backup').addEventListener('click', backupToUsb);
   $('set-restore').addEventListener('click', backupRestore);
-  $('set-skip').addEventListener('click', () => {
-    settings.skipIntro = !settings.skipIntro;
-    saveSettings(); renderSettings();
-  });
   $('set-autoprev').addEventListener('click', () => {
     settings.autoPreview = !settings.autoPreview;
     saveSettings(); renderSettings();

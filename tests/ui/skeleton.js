@@ -59,6 +59,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (late.loading || late.after !== 'none' || (tab === 'series' && late.eps < 2)) bad(tab + ': placeholders must go when the details arrive');
     await p.evaluate(() => closeDetail()); await sleep(300);
   }
+  // ---- the episode placeholder fills the panel, whatever height the list had before
+  const fill = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); data.infoCache = {}; window.__delay = 30; switchTab('series', true); await wait(500);
+    const list = getIndex(data.series.items).visible; openDetail(list[2]); await wait(700);
+    // whatever left the list one row high (a list fitted while its panel was not laid out) must not survive the next opening
+    const stale = document.getElementById('detail-episodes'); stale.style.flex = '0 0 auto'; stale.style.height = '64px'; const small = Math.round(stale.getBoundingClientRect().height / uiScale()); closeDetail(); window.__delay = 1600; openDetail(list[5]); await wait(200);
+    const box = document.getElementById('detail-episodes'), panel = box.parentNode.getBoundingClientRect(), r = box.getBoundingClientRect();
+    const out = { small, loading: document.getElementById('detail').classList.contains('loading'), empty: !box.firstChild, h: Math.round(r.height / uiScale()), gap: Math.round((panel.bottom - r.bottom) / uiScale()) }; await wait(1800); closeDetail(); return out; });
+  console.log('episodes   :', JSON.stringify(fill)); if (!fill.loading || !fill.empty || fill.small > 80 || fill.h < 300 || fill.gap > 40) bad('the episode placeholder must fill its panel');
   // ---- another version of the same title: the page stays put (same work), only the episode panel reloads
   for (const tab of ['movies', 'series']) {
     await p.evaluate(t => { data.infoCache = {}; window.__delay = 50; switchTab(t, true); }, tab); await sleep(700);

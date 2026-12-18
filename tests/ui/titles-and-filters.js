@@ -81,14 +81,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => document.getElementById('detail-play').click()); await sleep(800);
   console.log('plays        :', await p.evaluate(() => player.item.name + ' E' + player.item.num));
   await p.evaluate(() => showOverlay('menu')); await sleep(200); console.log('menu         :', await p.evaluate(() => [...document.getElementById('player-menu').children].map(x => x.textContent).join(' | ')));
-  // skip intro: a floating button (not a menu entry), only before INTRO_END; OK jumps there once
-  await p.evaluate(() => { hideOverlay(); settings.skipIntro = false; __av.setPos(15000); }); await sleep(900); console.log('skip disabled:', await p.evaluate(() => 'shown=' + !document.getElementById('skip-intro').classList.contains('hidden'))); if (await p.evaluate(() => !document.getElementById('skip-intro').classList.contains('hidden'))) console.log('LASTERROR skip intro shown although turned off in settings'); await p.evaluate(() => { settings.skipIntro = true; });
-  await p.evaluate(() => { hideOverlay(); __av.setPos(20000); }); await sleep(900);
-  console.log('skip button  :', await p.evaluate(() => 'shown=' + !document.getElementById('skip-intro').classList.contains('hidden') + ' inMenu=' + menuButtons().some(b => b.id === 'skip')));
-  await p.screenshot({ path: __dirname + '/out/titles-skip-intro.jpg', type: 'jpeg', quality: 70 });
-  await p.keyboard.press('Enter'); await sleep(900);
-  console.log('skip         :', await p.evaluate(() => JSON.stringify(__av.log.filter(l => l.name === 'seekTo').slice(-1)[0].args[0]) + ' shown=' + !document.getElementById('skip-intro').classList.contains('hidden') + ' overlay=' + ui.overlay));
-  await p.evaluate(() => __av.setPos(30000)); await sleep(900); console.log('not again    :', await p.evaluate(() => 'shown=' + !document.getElementById('skip-intro').classList.contains('hidden')));
   await p.evaluate(() => showOverlay('menu')); await sleep(300);
   await p.evaluate(() => { player.pos = player.dur * 0.93; saveResume(); }); console.log('93% -> seen  :', await p.evaluate(() => JSON.stringify(Object.values(seen)[0].e)));
   await key('Escape'); await sleep(300); if (await p.evaluate(() => player.full)) { await key('Escape'); await sleep(500); } console.log('detail open  :', await p.evaluate(() => !!ui.detail + ' full=' + player.full)); console.log('after exit   :', await p.evaluate(() => document.getElementById('detail-play').textContent + ' | seen rows ' + document.querySelectorAll('#detail-episodes .ep.seen').length));

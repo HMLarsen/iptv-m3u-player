@@ -86,7 +86,7 @@ arrows, OK and Back; there are no colour-button functions.
   synopsis, genres, direction and cast.
 - **Watched episodes** are ticked; the main button opens the episode in
   progress or the next unseen one. Long-press OK toggles the mark.
-- Auto-play of the next episode, **skip intro** (a floating button during the first 1 min 30 s; OK jumps to that point; can be turned off in settings), trailer in
+- Auto-play of the next episode, trailer in
   the TV's YouTube app when the provider supplies one.
 - **Up next:** over the last 25 seconds a card counts down to the next
   episode (OK starts it at once, Back sends the card away). At the end of
