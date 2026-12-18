@@ -376,6 +376,15 @@ playback:
   clamp to the whole lines that fit. The episode picture is as tall as that room, so its foot is level with
   the cover's. Nothing below may move when the cursor goes between buttons, seasons and episodes
   (`tests/ui/scroll-marks.js` compares positions). Do not give these blocks a height of their own again.
+- **Episode picture states (`#detail-ep` classes):** the box is always 16:9 (size set in `fitSynopsis`) and
+  the picture is shown whole (`object-fit: contain`, TMDB size `w500` via `epImageUrl`). `loading` = still
+  placeholder while a picture seen for the first time comes (250 ms wait, the cursor may be passing by);
+  `noimg` = no picture or it failed: the box stays, with an X and "sem imagem", so the text never shifts;
+  `secret` = hidden by the setting. Pictures already shown are kept decoded in `epPics` (at most `EP_PICS`)
+  and come back at once, with no wait; the rows right above and below are fetched ahead once the cursor
+  rests (never a picture the spoiler setting hides).
+- **Season change with another cover (`season-load` on `#detail`):** the old cover leaves at once and cover
+  and synopsis are still placeholders until the new cover has loaded (or failed, or 4 s).
 - **Episode under the cursor (`showEpisodeInfo`, `#detail-ep`):** on the
   series page, an episode that has a synopsis or a picture takes the
   place of the series' synopsis (heading, air date and rating, picture,

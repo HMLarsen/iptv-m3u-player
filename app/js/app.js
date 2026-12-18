@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.38';
+const VERSION = '3.4.39';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3171,6 +3171,7 @@ function openDetail(item, keepFrom) {
   renderDetailInfo(item, {});
   setBackdrop(item.backdrop);
   const poster = $('detail-poster');
+  clearTimeout(timers.seasonCover); $('detail').classList.remove('season-load');
   poster.style.display = item.logo ? '' : 'none';
   // the grid already downloaded this size, so the poster shows at once
   poster.__shown = item.logo || '';
@@ -3481,7 +3482,11 @@ function fitSynopsis() {
   if (!room) return;
   const lines = (el, used) => { el.style.webkitLineClamp = String(Math.max(1, Math.floor((room - used) / (parseFloat(getComputedStyle(el).lineHeight) || 32)))); };
   lines($('detail-plot'), 0);
-  if ($('detail').classList.contains('ep-info')) lines($('de-plot'), $('de-plot').offsetTop - $('detail-ep').offsetTop);
+  if (!$('detail').classList.contains('ep-info')) return;
+  // the picture box is always 16:9: as tall as the room, or narrower when that would take over half the width
+  const pic = document.querySelector('#detail-ep .de-pic'), wide = Math.min(Math.round(room * 16 / 9), Math.floor($('detail-syn').clientWidth / 2));
+  pic.style.width = wide + 'px'; pic.style.height = Math.round(wide * 9 / 16) + 'px';
+  lines($('de-plot'), $('de-plot').offsetTop - $('detail-ep').offsetTop);
 }
 // Line under the season chips (how many episodes, when it first aired, how many are new) and the season's own
 // cover on the page, when the provider has one and the series has more than one season.
@@ -3497,7 +3502,17 @@ function seasonLine(list) {
   seasonPlot();
   if (d.seasonKeys && d.seasonKeys.length > 1) {
     const poster = $('detail-poster'), want = about.cover || d.item.logo || '';
-    if (want && poster.__shown !== want) { poster.__shown = want; poster.style.display = ''; poster.src = thumbUrl(want); }
+    if (want && poster.__shown !== want) {
+      // another cover: the old one leaves at once and a placeholder stands for cover and synopsis until the
+      // new one is in, so the page never shows the previous season's cover or changes out of nowhere
+      const page = $('detail'), done = () => { if (poster.__shown === want) { clearTimeout(timers.seasonCover); page.classList.remove('season-load'); } };
+      poster.__shown = want; poster.style.display = '';
+      page.classList.add('season-load');
+      poster.addEventListener('load', done, { once: true }); poster.addEventListener('error', () => setTimeout(done, 0), { once: true });
+      clearTimeout(timers.seasonCover); timers.seasonCover = setTimeout(done, 4000);
+      poster.src = thumbUrl(want);
+      if (poster.complete && poster.naturalWidth > 0) done();
+    }
   }
 }
 /*
@@ -3506,33 +3521,66 @@ function seasonLine(list) {
  * series' synopsis back. One picture at a time, asked only once the cursor rests; with "hide pictures of
  * episodes not watched" on, such a picture is never asked for and a crossed-out eye says why.
  */
+/*
+ * Episode pictures already shown are kept decoded (a few of them), so going back to an episode paints its
+ * picture at once. A picture seen for the first time waits a moment (the cursor may be only passing by) and
+ * shows a placeholder meanwhile; an episode with no picture, or whose picture fails, keeps the box with a mark.
+ */
+const EP_PICS = 16, epPics = new Map();
+function epImageUrl(url) { return url.replace(/(image\.tmdb\.org\/t\/p\/)(?:w780|w1280|original)\//, '$1w500/'); }
+function keepEpPicture(src) {
+  if (!src) return;
+  if (epPics.has(src)) { const kept = epPics.get(src); epPics.delete(src); epPics.set(src, kept); return; }
+  const kept = new Image();
+  kept.onload = () => {
+    if (kept.naturalWidth === 0 || (logoGone(kept) && isImgurHost(src))) return;
+    epPics.set(src, kept);
+    if (epPics.size > EP_PICS) epPics.delete(epPics.keys().next().value);
+  };
+  kept.src = src;
+}
+function epPictureOf(d, e) {
+  if (!e || !e.image || (settings.hideEpImages && !isSeen(d.item.key, e.id))) return '';
+  const src = webUrl(e.image);
+  return src ? epImageUrl(src) : '';
+}
 function showEpisodeInfo(e) {
   const d = ui.detail, box = $('detail-ep'), img = $('de-img');
-  clearTimeout(timers.epImage);
+  clearTimeout(timers.epImage); clearTimeout(timers.epNext);
   if (!d || !e || (!e.plot && !e.image)) { hideEpisodeInfo(); return; }
   const aired = fmtDate(e.date);
   $('de-head').textContent = 'T' + d.season + ' E' + (e.num || '?') + (e.title ? '  ·  ' + e.title : '');
   $('de-sub').textContent = [aired, e.rating ? '★ ' + String(Math.round(e.rating * 10) / 10).replace('.', ',') : ''].filter(Boolean).join('  ·  ');
   $('de-plot').textContent = e.plot;
   const hidden = !!(e.image && settings.hideEpImages && !isSeen(d.item.key, e.id));
-  box.classList.toggle('noimg', !e.image);
+  const src = epPictureOf(d, e);
+  if (box.classList.contains('loading') && !img.getAttribute('src')) img.__src = '';   // the wait was cut short: nothing was asked for
   box.classList.toggle('secret', hidden);
-  img.classList.remove('ok');
-  if (e.image && !hidden && img.__src !== e.image) {
-    img.__src = e.image; img.removeAttribute('src');
-    timers.epImage = setTimeout(() => {
-      const src = webUrl(e.image);
-      img.onload = () => { if (img.__src === e.image && img.naturalWidth > 0) img.classList.add('ok'); };
-      img.onerror = () => { if (img.__src === e.image) box.classList.add('noimg'); };
-      if (src) img.src = thumbUrl(src); else box.classList.add('noimg');
-    }, 250);
-  } else if (e.image && !hidden && img.complete && img.naturalWidth > 0) img.classList.add('ok');
-  else if (hidden || !e.image) { img.__src = ''; img.removeAttribute('src'); }
+  const state = name => { box.classList.toggle('loading', name === 'loading'); box.classList.toggle('noimg', name === 'none'); img.classList.toggle('ok', name === 'ok'); };
+  const around = () => {
+    // the pictures next to this one, once the cursor rests: the usual next step is one row up or down
+    timers.epNext = setTimeout(() => {
+      const list = (ui.detail === d && d.seasons && d.seasons[d.season]) || [], at = list.indexOf(e);
+      if (at >= 0) [list[at + 1], list[at - 1]].forEach(n => keepEpPicture(epPictureOf(d, n)));
+    }, 400);
+  };
+  if (!src) { img.__src = ''; img.removeAttribute('src'); state(hidden ? '' : 'none'); }
+  else if (img.__src !== src) {
+    img.__src = src; img.style.display = '';
+    img.onload = () => {
+      if (img.__src !== src) return;
+      if (img.naturalWidth === 0 || (logoGone(img) && isImgurHost(src))) { state('none'); return; }
+      state('ok'); keepEpPicture(src); around();
+    };
+    img.onerror = () => { if (img.__src === src) state('none'); };
+    if (epPics.has(src)) { state('ok'); img.src = src; }
+    else { state('loading'); img.removeAttribute('src'); timers.epImage = setTimeout(() => { img.src = src; }, 250); }
+  } else if (img.classList.contains('ok')) around();
   $('detail').classList.add('ep-info');
   fitSynopsis();
 }
 function hideEpisodeInfo() {
-  clearTimeout(timers.epImage);
+  clearTimeout(timers.epImage); clearTimeout(timers.epNext);
   $('detail').classList.remove('ep-info');
 }
 function renderEpisodes() {

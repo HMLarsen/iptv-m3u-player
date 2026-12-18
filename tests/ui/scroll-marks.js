@@ -161,18 +161,32 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const cut = el => el.scrollHeight - el.clientHeight; out.plotFits = q('#detail-syn').scrollHeight <= q('#detail-syn').clientHeight + 1 && cut(q('#detail-plot')) > 0;
     out.sameHeights = Math.round(q('#detail-poster-wrap').getBoundingClientRect().height) === Math.round(q('.detail-main').getBoundingClientRect().height);
     focusEl(q('#detail-seasons .season')); img.__src = ''; img.removeAttribute('src'); await wait(40);
-    focusEl(rows()[0]); await wait(60); out.head = q('#de-head').textContent + ' | ' + q('#de-sub').textContent; out.plot = q('#de-plot').textContent; out.shown = on() && getComputedStyle(q('#detail-plot')).display === 'none'; out.notYet = !img.getAttribute('src');
+    epPics.clear(); eps[0].image += '?first=' + Date.now(); focusEl(rows()[0]); await wait(60); out.head = q('#de-head').textContent + ' | ' + q('#de-sub').textContent; out.plot = q('#de-plot').textContent; out.shown = on() && getComputedStyle(q('#detail-plot')).display === 'none'; out.notYet = !img.getAttribute('src');
     out.still = spots() === s0; out.epFits = q('#detail-syn').scrollHeight <= q('#detail-syn').clientHeight + 1 && q('#detail-ep').getBoundingClientRect().bottom <= q('#detail-syn').getBoundingClientRect().bottom + 1;
     await wait(700); out.picture = img.classList.contains('ok') && /backdrop/.test(img.getAttribute('src')) && !q('#detail-ep').classList.contains('secret') && getComputedStyle(q('.de-secret')).display === 'none';
     focusEl(rows()[1]); await wait(60); out.plain = !on(); out.stillAfter = spots() === s0;                                   // this episode has nothing to show
     focusEl(rows()[2]); await wait(60); out.third = on() && /^T1 E3/.test(q('#de-head').textContent) && !/★/.test(q('#de-sub').textContent);
     focusEl(q('#detail-seasons .season')); await wait(60); out.left = !on();
+    // picture box: always 16:9, whole picture inside; a placeholder while it comes; a mark when there is none or it fails
+    const box = q('#detail-ep'), pic = q('.de-pic'), cls = n => box.classList.contains(n), shape = () => { const r = pic.getBoundingClientRect(); return Math.abs(r.width / r.height - 16 / 9) < 0.02; };
+    focusEl(rows()[2]); await wait(700); out.shape = shape() && getComputedStyle(img).objectFit === 'contain';
+    const keepHead = Math.round(q('#de-head').getBoundingClientRect().left);
+    eps[6].image = '/nope/none-such.jpg?x=' + Date.now(); focusEl(rows()[6]); await wait(60); out.waiting = cls('loading') && !cls('noimg') && !img.classList.contains('ok') && /rgba/.test(getComputedStyle(pic).backgroundColor);
+    await wait(900); out.failed = cls('noimg') && !cls('loading') && getComputedStyle(q('.de-none')).display !== 'none' && getComputedStyle(pic).display !== 'none' && Math.round(q('#de-head').getBoundingClientRect().left) === keepHead && shape();
+    eps[4].image = ''; focusEl(rows()[4]); await wait(60); out.none = cls('noimg') && getComputedStyle(q('.de-none')).display !== 'none' && q('.de-none small').textContent === 'sem imagem'; eps[4].image = eps[2].image;
+    // a picture already shown comes back at once (no wait, no placeholder), and the one below was fetched ahead
+    focusEl(rows()[2]); await wait(900); focusEl(rows()[0]); await wait(900); focusEl(rows()[2]); out.instant = img.classList.contains('ok') && !cls('loading') && /backdrop/.test(img.getAttribute('src')) && epPics.size >= 1 && epPics.size <= EP_PICS;
+    // another season with another cover: cover and synopsis are placeholders until the new cover is in, never the old cover
+    const pg = q('#detail'), poster = q('#detail-poster'), s3 = d.seasonKeys[2]; d.seasonAbout[s3] = Object.assign({}, d.seasonAbout[s3], { cover: '/img/poster5.svg?n=' + Date.now() });
+    const s1 = d.season; focusEl(q('#detail-play')); await wait(60); d.season = s3; renderEpisodes(); out.coverWaits = pg.classList.contains('season-load') && getComputedStyle(poster).visibility === 'hidden' && getComputedStyle(q('#detail-plot')).visibility === 'hidden' && /gradient/.test(getComputedStyle(q('#detail-syn')).backgroundImage);
+    await wait(900); out.coverIn = !pg.classList.contains('season-load') && /poster5/.test(poster.getAttribute('src')) && getComputedStyle(poster).visibility === 'visible' && getComputedStyle(q('#detail-plot')).visibility === 'visible';
+    d.season = s1; renderEpisodes(); await wait(500);
     settings.hideEpImages = true; img.__src = ''; img.removeAttribute('src'); focusEl(rows()[4]); await wait(700); out.secret = q('#detail-ep').classList.contains('secret') && !img.getAttribute('src') && getComputedStyle(q('.de-secret')).display !== 'none' && /escondida/.test(q('.de-secret').textContent);
     setSeen(it.key, eps[4].id, true); focusEl(rows()[2]); await wait(60); focusEl(rows()[4]); await wait(700); out.seenShows = !q('#detail-ep').classList.contains('secret') && img.classList.contains('ok');
     setSeen(it.key, eps[4].id, false); settings.hideEpImages = false; closeDetail();
     switchTab('settings', true); await wait(300); const b = q('#set-epimg'), v = () => q('#set-epimg-value').textContent; const v0 = v(); b.click(); await wait(80); const v1 = v(), saved = settings.hideEpImages; b.click(); await wait(80); out.setting = v0 === 'Desligado' && v1 === 'Ligado' && saved === true && settings.hideEpImages === false; return out; });
   console.log('episode  :', JSON.stringify(epi));
-  if (!epi.before || !epi.offAtFirst || !epi.plotFits || !epi.sameHeights || !epi.still || !epi.epFits || !epi.stillAfter || epi.head !== 'T1 E1  ·  Capítulo 1 | 01/12/2017  ·  ★ 8,4' || !/^Texto bem comprido/.test(epi.plot) || !epi.shown || !epi.notYet || !epi.picture || !epi.plain || !epi.third || !epi.left || !epi.secret || !epi.seenShows || !epi.setting) bad('episode under the cursor: synopsis, picture, spoiler setting');
+  if (!epi.before || !epi.offAtFirst || !epi.shape || !epi.waiting || !epi.failed || !epi.none || !epi.instant || !epi.coverWaits || !epi.coverIn || !epi.plotFits || !epi.sameHeights || !epi.still || !epi.epFits || !epi.stillAfter || epi.head !== 'T1 E1  ·  Capítulo 1 | 01/12/2017  ·  ★ 8,4' || !/^Texto bem comprido/.test(epi.plot) || !epi.shown || !epi.notYet || !epi.picture || !epi.plain || !epi.third || !epi.left || !epi.secret || !epi.seenShows || !epi.setting) bad('episode under the cursor: synopsis, picture, spoiler setting');
   // ---- what the app remembers is capped: the oldest titles go, and the progress file stays small enough to write every 5 s
   const caps = await p.evaluate(() => { const keepR = JSON.stringify(resume), keepS = JSON.stringify(seen), keepW = JSON.stringify(watched), out = {};
     for (let i = 0; i < KEEP.resume + 60; i++) { const parts = {}; for (let e = 0; e < EP_PARTS; e++) parts['90000' + e] = [1234, 3370]; resume.series['s' + i] = { ep: '1', season: '1', num: 1, pos: 1, dur: 2, t: i, p: parts }; resume.movie['m' + i] = { pos: 1, dur: 2, t: i }; }

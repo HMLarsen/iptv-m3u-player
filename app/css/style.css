@@ -1287,14 +1287,15 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #detail.ep-info #detail-ep { display: flex; }
 #detail.ep-info #detail-plot { display: none; }
 /* 267 x 150: as tall as heading + line + three lines of synopsis, so the block keeps one height */
-.de-pic { flex: 0 0 267px; height: 150px; border-radius: var(--r); overflow: hidden; position: relative; background: var(--sk); }
-#detail-ep.noimg .de-pic { display: none; }
-#de-img { width: 100%; height: 100%; object-fit: cover; display: block; visibility: hidden; }
+.de-pic { flex: 0 0 267px; height: 150px; border-radius: var(--r); overflow: hidden; position: relative; }
+/* placeholder while the picture comes, and behind the two marks; a picture on show has nothing behind it */
+#detail-ep.loading .de-pic, #detail-ep.noimg .de-pic, #detail-ep.secret .de-pic { background: var(--sk); }
+#de-img { width: 100%; height: 100%; object-fit: contain; display: block; visibility: hidden; }
 #de-img.ok { visibility: visible; }
-.de-secret { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
-.de-secret .ico { width: 40px; height: 40px; }
-.de-secret small { font-size: 15px; }
-#detail-ep.secret .de-secret { display: flex; }
+.de-secret, .de-none { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
+.de-secret .ico, .de-none .ico { width: 40px; height: 40px; }
+.de-secret small, .de-none small { font-size: 15px; }
+#detail-ep.secret .de-secret, #detail-ep.noimg:not(.secret) .de-none { display: flex; }
 #detail-ep.secret #de-img { display: none; }
 .de-text { flex: 1 1 auto; min-width: 0; }
 #de-head { display: block; font-size: 21px; font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1319,5 +1320,11 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #detail-syn #detail-plot, #detail-syn #detail-ep { margin-top: 0; }
 #detail-ep { height: 100%; }
 /* the picture is as tall as the room, so its foot stands on the same line as the cover's */
-.de-pic { flex: 0 0 auto; height: 100%; width: auto; aspect-ratio: 16 / 9; max-width: 46%; }
+.de-pic { flex: 0 0 auto; align-self: flex-start; }   /* size set by fitSynopsis: always 16:9 */
 #detail.loading #detail-syn #detail-plot:empty { margin-top: 0; max-height: 100%; }
+
+/* changing season: cover and synopsis wait as placeholders until the new cover is in */
+#detail.season-load #detail-poster-wrap { background: var(--sk); box-shadow: none; }
+#detail.season-load #detail-poster { visibility: hidden; }
+#detail.season-load #detail-plot { visibility: hidden; }
+#detail.season-load:not(.ep-info) #detail-syn { border-radius: var(--r); background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 36px) 0 0 / 88% 128px no-repeat; }
