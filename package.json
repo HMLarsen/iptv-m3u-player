@@ -21,7 +21,7 @@
     "playwright": "^1.66.0"
   },
   "license": "Unlicense",
-  "version": "3.4.24",
+  "version": "3.4.25",
   "engines": {
     "node": ">=20"
   }

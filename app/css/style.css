@@ -557,7 +557,9 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 .tab.active { background: linear-gradient(90deg, #6d3fd0, #4f2aa3); color: #fff; }
 .chan.playing { background: rgba(123, 75, 214, .38); }
 #hero { background: linear-gradient(120deg, #2c1658, #1a0d30); }
-img.brand-mark { width: 56px; height: 56px; border-radius: var(--r); background: none; display: block; }
+/* logo.png is the mascot on a transparent square with some air around it: no box, no rounded corners, never cropped.
+   64 px (was 56) because the drawing fills about 80 % of its canvas; the top bar keeps its height. */
+img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; display: block; object-fit: contain; }
 #sact button, #skeys button { background: rgba(170, 130, 255, .12); }
 
 /* ---------- splash ---------- */
@@ -568,7 +570,8 @@ img.brand-mark { width: 56px; height: 56px; border-radius: var(--r); background:
   transition: opacity .26s ease-out;
 }
 #splash.out { opacity: 0; }
-.sp-logo { width: 232px; height: 232px; animation: sp-pop .55s cubic-bezier(.2, .9, .3, 1.25) both; }
+/* 264 px (was 232), for the same reason: the mascot itself shows about as large as the old square icon did */
+.sp-logo { width: 264px; height: 264px; object-fit: contain; animation: sp-pop .55s cubic-bezier(.2, .9, .3, 1.25) both; }
 .sp-name { font-size: 58px; letter-spacing: .5px; animation: rise .4s .18s ease-out both; }
 .sp-name span { color: var(--accent); }
 .sp-bar { width: 280px; height: 6px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, .14); animation: fade .3s .3s both; }

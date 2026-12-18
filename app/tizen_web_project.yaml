@@ -33,6 +33,7 @@ files:
   - js/app.js
   - js/config.js
   - js/parser.js
+  - logo.png
 
 # list of files to exclude based on the matched patterns
 excludes:

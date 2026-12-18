@@ -311,6 +311,12 @@ playback:
   the clapperboard shows only for a title whose picture is missing.
   If the provider fails, `renderDetailInfo(item, {})` shows what the
   list already knew.
+- **App images:** `app/icon.png` (512x512, opaque) is the launcher icon
+  (`config.xml`) and the favicon; `app/logo.png` (1024x1024, transparent)
+  is the mascot shown in the top bar and on the splash, with
+  `object-fit: contain` and no box around it. Both are listed in
+  `app/tizen_web_project.yaml` so they go into the package. They are
+  the owner's artwork: replace the files, never redraw them.
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:
