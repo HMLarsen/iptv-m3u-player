@@ -57,8 +57,19 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 5. **Security (SAST).** `npm run lint` with zero findings. Read every new
    or changed place that builds markup: provider data must pass
    `escapeHtml`, and markup is written only through `setHtml` / `addHtml`.
-   Extend `tests/ui/hostile.js` to any new screen. Ask the owner for the
-   CodeQL screen (Security → Code scanning) and go through it.
+   Extend `tests/ui/hostile.js` to any new screen. Then run CodeQL, the scanner GitHub runs on
+   every push, in the review workspace (the owner approved this on 17 December
+   2026; never on his PC):
+   - get `codeql-bundle-linux64.tar.gz` from the latest release of
+     `github/codeql-action` (about 700 MB) and unpack it outside the project;
+   - copy `app/` (never `config.js`), `tests/` and `package.json` to a folder;
+   - `codeql database create db --language=javascript-typescript --source-root=<folder>`
+   - `codeql database analyze db codeql/javascript-queries:codeql-suites/javascript-security-extended.qls --format=sarif-latest --output=out.sarif`
+     (the suite `.github/workflows/codeql.yml` asks for).
+   Three results are known and expected (see "Last review"). For anything
+   else answer the owner's three questions before touching code: does it
+   need fixing, can it be fixed here, does it make sense. Re-scan after a fix:
+   a fix that the scan does not confirm is not done.
 6. **Dependencies (SCA).** `npm outdated`, update, `npm run audit` with zero
    vulnerabilities, regenerate `package-lock.json`. Check the pinned
    hls.js version and recompute its integrity hash if it changes. Check
@@ -177,11 +188,15 @@ Not verified, or left for next time:
   `repo-check`), 1 is by design and should be dismissed there (request
   to the list address). ESLint does not follow data through the code
   the way CodeQL does, so ask for the CodeQL screen at every review.
-- Three alerts stayed open after 3.4.19 (two image addresses, the parser
-  parameters): CodeQL did not accept the first fixes. 3.4.27 reworks
-  them (`webUrl` rebuilds the address from a fixed start; `Map`). Not
-  confirmed: only GitHub runs the scan. If the image ones stay open,
-  they are false positives (validated address into `img.src`).
+- CodeQL 2.27.7 was run here on 3.4.28 (security-extended): 3 results,
+  all expected. `js/client-side-request-forgery` on the list address is by
+  design (dismissed on GitHub). Two `js/xss-through-dom` on image addresses
+  (`loadCovers`, `bindImages`) are false positives: the address is checked
+  by `webUrl` and goes to `img.src`. The rule accepts no check for that
+  path (tried: rebuilding the address from a fixed start, `startsWith`
+  guards); only hiding the flow would silence it (an attribute not named
+  `data-*`), which changes nothing real. Dismiss them as false positives.
+  The parser alert (`js/remote-property-injection`) is gone with the `Map`.
 - 3.4.19 (arrows on every list, whole-row category lists, season marked
   by holding OK, star badge, notices without full stop) ran only in the
   simulator.

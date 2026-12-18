@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.27';
+const VERSION = '3.4.28';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2042,11 +2042,8 @@ function isImgurHost(url) {
 // An address taken back from the page is used as a picture only if it is a web address, a path or an inline
 // image: never a script or any other scheme.
 function webUrl(value) {
-  // the start of the address is always one of these fixed texts, never text read from the page or the provider
-  const m = /^(https?:\/\/|\/|data:image\/)(.*)$/i.exec(String(value || '').trim());
-  if (!m) return '';
-  const start = m[1].toLowerCase();
-  return (start === 'https://' ? 'https://' : start === 'http://' ? 'http://' : start === '/' ? '/' : 'data:image/') + m[2];
+  const text = String(value || '').trim();
+  return /^(?:https?:\/\/|\/|data:image\/)/i.test(text) ? text : '';
 }
 function loadCovers(box, from, to) {
   const kids = box.children;
@@ -2381,7 +2378,7 @@ function updatePreviewBadge() {
   if (!playing) { badge.classList.add('hidden'); return; }
 
   if (!player.started) { badge.classList.add('hidden'); return; }
-  badge.textContent = '● ' + player.item.name + (ui.focusedLive === player.item ? ' · OK para tela cheia' : '');
+  badge.textContent = '● ' + player.item.name;
   badge.classList.remove('hidden');
 }
 
@@ -2663,7 +2660,7 @@ function setHero(item) {
       data.infoCache[src.key] = res || {}; capInfoCache();
       if (ui.heroItem === item) fillHero(item, (res || {}).info || null);
     }).catch(() => {});
-  }, 420);
+  }, 300);
 }
 function fillHero(item, info) {
   info = info || {};
@@ -2673,13 +2670,17 @@ function fillHero(item, info) {
   $('hero-meta').textContent = [year, duration, info.genre || item.genre, rating && +rating ? '★ ' + rating : '', catPlain(item.cat)]
     .filter(Boolean).join('  ·  ');
   $('hero-plot').textContent = info.plot || info.description || item.plot || '';
-  const backdrop = fixLogo(Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || item.backdrop || item.logo || '';
+  // The wide picture of a film comes only with its details (one request per film), so it is remembered on the
+  // item once seen. Until the right picture has loaded the banner is plain: never the previous film's picture,
+  // never the cover stretched, never an image without a picture in it.
+  const backdrop = fixLogo(Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path) || item.backdrop || '';
+  if (backdrop && !item.backdrop) item.backdrop = backdrop;
   const img = $('hero-img');
-  if (img.getAttribute('data-src') === backdrop) return;
-  img.setAttribute('data-src', backdrop);
+  if (ui.heroSrc === backdrop) return;
+  ui.heroSrc = backdrop;
   img.classList.remove('on');
-  if (!backdrop) { img.removeAttribute('src'); return; }
-  img.onload = () => { if (img.getAttribute('data-src') === backdrop) img.classList.add('on'); };
+  if (!backdrop) return;
+  img.onload = () => { if (ui.heroSrc === backdrop && img.naturalWidth > 0) img.classList.add('on'); };
   img.onerror = () => { img.classList.remove('on'); };
   img.src = backdrop;
 }

@@ -331,6 +331,16 @@ playback:
   just enough bottom padding to scroll that far.
 - **`clearEpisodes`** empties the episode list and removes the height
   `fitRows` fixed, so the next placeholder fills the panel.
+- **Home banner (`setHero` / `fillHero`):** the wide picture of a film
+  comes only with `get_vod_info`, asked 300 ms after the cursor stops
+  (one request per film, never while passing by). Once seen it is kept
+  on the item (`item.backdrop`), so the next visit is immediate. The
+  banner is plain until that picture has loaded: never the previous
+  film's, never the cover stretched, never an `img` with no picture
+  (`#hero-img` is `visibility: hidden` unless `.on`).
+- **Preview box:** no "OK para tela cheia" text anywhere; the badge says
+  only the channel. On the channel sheet a thin line separates the
+  "Legendado" switch from the qualities.
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:
@@ -341,8 +351,7 @@ playback:
 - **Notices (`toast`)** never end with a full stop: `toast()` strips one;
   "…" stays for something in progress.
 - **Addresses from the provider** (cover, logo) go into `img.src` only
-  through `webUrl` (http, https, site path or `data:image/`; it returns
-  the address rebuilt from one of those fixed starts). The test
+  through `webUrl` (http, https, site path or `data:image/`). The test
   server (`tests/ui/server.js`) listens on localhost only and never
   serves a file outside `app/`.
 - **Scanner findings (CodeQL and the like):** before fixing, answer
@@ -350,6 +359,8 @@ playback:
   here, does it make sense. "Client-side request forgery" on the list
   address is by design (the app exists to fetch the address its owner
   typed): dismiss it on GitHub, do not "fix" it.
+  The full review runs CodeQL itself (steps in `REVIEW.md`); the two
+  `xss-through-dom` results on image addresses are known false positives.
 - **Single version:** `renderVersionChips` shows `versionText(item.v)`
   as a label (`.qchip.only`, not focusable) when a title has one version.
 - **OK over a film or episode** with the bar hidden pauses and shows the

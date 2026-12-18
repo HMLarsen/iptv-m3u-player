@@ -264,9 +264,9 @@ button {
 #hero.empty { visibility: hidden; }
 #hero-img {
   position: absolute; right: 0; top: 0; width: 66%; height: 100%; object-fit: cover; object-position: center 22%;
-  opacity: 0; transition: opacity .28s ease-out;
+  opacity: 0; visibility: hidden;   /* hidden at once when the film changes; only a loaded picture fades in */
 }
-#hero-img.on { opacity: .62; }
+#hero-img.on { opacity: .62; visibility: visible; transition: opacity .28s ease-out; }
 #hero::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, #1e0f38 36%, rgba(30, 15, 56, .72) 58%, rgba(30, 15, 56, 0) 92%);
@@ -522,10 +522,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 /* focusable preview box: OK opens fullscreen */
 #preview-btn { position: absolute; inset: 0; z-index: 2; background: transparent; border: 0; border-radius: var(--r); padding: 0; outline: 0; }
 #preview-btn:focus { box-shadow: inset 0 0 0 5px var(--accent); }
-#preview-btn:focus::after {
-  content: "OK · tela cheia"; position: absolute; right: 16px; bottom: 14px;
-  font-size: 20px; font-weight: 600; padding: 6px 14px; border-radius: 999px; background: rgba(14, 6, 28, .8); color: var(--text);
-}
 
 #sres.chans { grid-template-columns: repeat(2, 1fr); gap: 10px 16px; padding-right: 8px; }
 
@@ -1249,3 +1245,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .il-h { height: 24px; margin-top: 14px; display: flex; align-items: center; } .il-h i { width: 104px; height: 13px; }
 .il-next { height: 42px; display: flex; align-items: center; gap: 16px; } .il-next i { width: 62px; height: 17px; } .il-next i + i { width: 44%; }
 .il-next:nth-child(7) i + i { width: 36%; } .il-next:nth-child(8) i + i { width: 52%; }
+
+/* channel sheet: a thin vertical line sets the "Legendado" switch apart from the qualities */
+#info-quals .qchip.audio { position: relative; margin-left: 30px; }
+#info-quals .qchip.audio::before { content: ''; position: absolute; left: -20px; top: 6px; bottom: 6px; width: 2px; border-radius: 999px; background: var(--line); }

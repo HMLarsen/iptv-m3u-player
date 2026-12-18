@@ -99,6 +99,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     openDetail(it); await wait(1300); apiGet = real; closeDetail(); openDiag(); await wait(150); const after = body(); closeDiag();
     return { before: /Abra uma série/.test(before), fields: /primeiro episódio/.test(after) && /episode_num/.test(after) && /container_extension/.test(after) && /direct_source: \(endereço, oculto\)/.test(after), noAddress: !/PASSWORD|host\.example|img\.example|segredo/.test(after), short: !/x{70}/.test(after) }; });
   console.log('diag     :', JSON.stringify(diag)); if (!diag.before || !diag.fields || !diag.noAddress || !diag.short) bad('provider data: episode fields listed without addresses');
+  // ---- home banner: plain until the film's own wide picture has loaded (never the cover, never the previous film's, never an empty image)
+  const hero = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), img = document.getElementById('hero-img'), shown = () => getComputedStyle(img).visibility === 'visible' && img.classList.contains('on');
+    data.infoCache = {}; const list = getIndex(data.movies.items).visible, a = list[3], b = list[4], c = list[5]; [a, b, c].forEach(i => { i.backdrop = ''; });
+    const real = apiGet; apiGet = function (action) { const args = arguments; return real.apply(null, args).then(res => { if (action === 'get_vod_info' && ui.heroItem === c && res && res.info) res.info.backdrop_path = []; return res; }); };
+    switchTab('movies', true); await wait(500); setHero(a); await wait(1200); const first = shown() && !!a.backdrop;
+    setHero(b); await wait(40); const during = shown(), cover = img.getAttribute('src') === b.logo; await wait(1200); const second = shown();
+    setHero(c); await wait(1200); const none = shown(), box = getComputedStyle(img).visibility; setHero(a); await wait(250); const again = shown(); apiGet = real; return { first, during, cover, second, none, box, again }; });
+  console.log('banner   :', JSON.stringify(hero)); if (!hero.first || hero.during || hero.cover || !hero.second || hero.none || hero.box !== 'hidden' || !hero.again) bad('home banner picture');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   await b.close();
   if (errs.length) process.exit(1);
