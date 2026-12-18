@@ -132,13 +132,8 @@ What changed in this review:
 - **Season cover handlers no longer pile up.** Each season change added a
   `load` and an `error` listener to the cover; the `error` one only went
   away on an error. It is now one handler slot, replaced each time.
-- **Settings list: no row cut at the bottom, none under the arrow.** A row
-  cut by the bottom edge was drawn in half under the "more below" arrow,
-  and at the enlarged size the arrow covered the label of the last row.
-  Rows end at the arrow now (`settingsFloor`), a cut row or a heading left
-  alone is not drawn (`settingsTrim`, by opacity so it can still take the
-  cursor), and the focused row never sits under the arrow. Checked by
-  walking all 20 options at the three sizes; `settings-card.js` asserts it.
+- A change that ended the settings rows at the "more below" arrow was made here and undone the same day
+  (3.4.41): the owner prefers the arrow over the last row, as in the other lists. Do not redo it.
 - **Hostile-data test** now poisons the season and episode fields added
   since the last review (`overview`, `air_date`, `release_date`, `added`)
   and checks the season with its own description and the episode block.
@@ -158,13 +153,8 @@ Checked, nothing to do:
   at `loadCovers` and `bindImages`).
 - 22 UI scripts pass before and after.
 
-Screen sweep: 70 screens at each size looked at before the changes, the
-settings list walked again at the three sizes after them, and the three
-new shots looked at. Left for the owner to decide (design, not defects):
+Screen sweep: 70 screens at each size looked at, and the three new shots. Left for the owner to decide (design, not defects):
 
-- The "more above" arrow of the settings list still sits over the top
-  edge of the first row; at the enlarged size it can touch a long label.
-  Treating it like the bottom one would cost one more row of the list.
 - On a title page with a short synopsis there is now empty room under it
   (the cover grew to 320 × 480 in 3.4.38 so that nothing moves).
 - At the enlarged size the third season chip of the title page is cut at
