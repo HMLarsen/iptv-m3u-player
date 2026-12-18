@@ -159,6 +159,9 @@
           <button class="setting" id="set-sort" data-focusable>
             <span class="s-title">Ordem das listas</span><span class="s-value" id="set-sort-value"></span>
           </button>
+          <button class="setting" id="set-epimg" data-focusable>
+            <span class="s-title">Esconder imagem de episódio não visto</span><span class="s-value" id="set-epimg-value"></span>
+          </button>
           <button class="setting" id="set-group" data-focusable>
             <span class="s-title">Agrupar qualidades</span><span class="s-value" id="set-group-value"></span>
           </button>
@@ -229,6 +232,10 @@
                 <button id="detail-fav" data-focusable>☆ Favoritar</button>
               </div>
               <p id="detail-plot"></p>
+              <div id="detail-ep">
+                <div class="de-pic"><img id="de-img" alt=""><span class="de-secret"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.5 4.5l15 15"/></svg><small>escondida nos ajustes</small></span></div>
+                <div class="de-text"><b id="de-head"></b><small id="de-sub"></small><p id="de-plot"></p></div>
+              </div>
             </div>
           </div>
           <dl id="detail-facts"></dl>

@@ -96,6 +96,13 @@ arrows, OK and Back; there are no colour-button functions.
   season chips: episode count, first air date and how many are new.
 - **Series sampler** (Ajustes → Analisar dados das séries): checks 30
   series and reports which optional data the provider really sends.
+- **Every episode keeps its own stopping point:** an unfinished episode
+  shows a bar and "faltam N min" and resumes from there, so two people
+  at different points of a series do not lose their place.
+- **Episode details:** with the cursor on an episode, its picture,
+  synopsis, air date and rating (when the provider sends them) replace
+  the series' synopsis. Ajustes → "Esconder imagem de episódio não
+  visto" keeps pictures of unwatched episodes hidden (no spoilers).
 - **Whole season:** holding OK on a season chip marks every episode of it
   as watched (again: not watched).
 - **Arrows on lists:** every list that scrolls (channels, categories,

@@ -353,8 +353,8 @@ playback:
   is the provider's `last_modified`, so the series rail "Atualizadas
   recentemente" and the "Novo" tag on covers already follow new episodes.
 - **Season line (`seasonLine`, `#detail-season-info`):** one fixed-height
-  line under the chips: episode count, first air date (`seasons[].air_date`)
-  and how many are new. With more than one season the page poster
+  line under the chips: first air date (`seasons[].air_date`) on the
+  left; on the right how many are new, then the episode count. With more than one season the page poster
   becomes the season's own cover when the provider has one.
 - **Series sampler (`surveySeries`, Ajustes → "Analisar dados das
   séries"):** asks `get_series_info` for 30 series, one at a time, and
@@ -362,6 +362,26 @@ playback:
   (episode synopsis, picture, rating, subtitles; season cover...). It
   exists because the list can only be seen on the owner's TV: use its
   numbers before building anything on a field.
+- **Stopping point per episode (`epPart`, `resume.series[key].p`):** every
+  unfinished episode keeps its own point (`{ id: [pos s, dur s] }`, at
+  most `EP_PARTS` = 30 per series, cleared when the episode is watched),
+  beside the series' last-watched pointer that "Continuar" uses. Its row
+  shows a thin bar (`.ep-bar`) and "faltam N min"; opening it resumes
+  there. There is no "parou aqui" label any more.
+- **Back on an episode** (title page) goes to the active season chip;
+  Back on the chips leaves the page.
+- **Episode under the cursor (`showEpisodeInfo`, `#detail-ep`):** on the
+  series page, an episode that has a synopsis or a picture takes the
+  place of the series' synopsis (heading, air date and rating, picture,
+  synopsis); leaving the list brings the series' synopsis back. About 4
+  series in 10 send this (sampler, 18 Dec 2026); the others look as
+  before. One picture at a time, asked 250 ms after the cursor rests.
+  Setting "Esconder imagem de episódio não visto" (`settings.hideEpImages`,
+  off by default): the picture of an unwatched episode is never
+  requested and a crossed-out eye says so. Subtitles from the provider
+  were checked and are never sent (0 of 798): nothing is built on them.
+- **A boolean passed to `classList.toggle` must be a real boolean**
+  (`!!value`): `undefined` makes it flip instead of turning off.
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:
