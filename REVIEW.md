@@ -78,7 +78,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    few of its screenshots.
 8. **Screen sweep.** Run `npm run sweep` (standard size) and
    `npm run sweep 2` (enlarged). It photographs every screen and state
-   into `tests/sweep/out/` (about 70 shots per size). Look at all of them,
+   into `tests/sweep/out/` (about 73 shots per size). Look at all of them,
    a few at a time, as a user would on the TV, and note:
    - text cut, overlapping or misaligned; rows cut in half; empty boxes
      much larger than their content;
@@ -99,6 +99,95 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Version 3.4.40, 18 December 2026** (started from 3.4.39). Numbers from
+`npm run perf`, two runs each (mock catalogue of 20,000 films, 6,000 series
+and 1,800 channels; CPU slowed 6×; a sandbox, not the TV).
+
+| | 3.4.12 (last review) | 3.4.39 (start) | 3.4.40 |
+|---|---|---|---|
+| Start from cache: longest freeze | 163–197 ms | 139–222 ms | 176–260 ms |
+| Start from cache: total time frozen | 0.64–0.70 s | 0.49–0.78 s | 0.70–0.71 s |
+| First visit to Films | 81–88 ms | 109–123 ms | 91–112 ms |
+| Opening the general search | 111–113 ms | 100–102 ms | 86–141 ms |
+| 40 rows down the films grid: freezes | 0–1 | 0, 3 | 0, 0 |
+| 60 channels down: freezes | – | 0, 0 | 0, 1 |
+| Hourly refresh with nothing new: total time frozen | 0.46–0.47 s | 0.39–0.52 s | 0.32–0.53 s |
+| Memory after loading everything | 20 MB | 20 MB | 20 MB |
+
+Nothing in these numbers moved beyond the noise between runs, and no
+speed change was made. CPU profiles of opening Films, opening Series and
+the hourly refresh: the first two are dominated by the one layout the new
+screen needs (reported under `isVisible`, which is only where it is asked
+for); the refresh by hashing the provider's answer (kept by the owner's
+choice). No cost worth a rewrite was found.
+
+What changed in this review:
+
+- **Title page leaves nothing behind when it closes.** `closeDetail` now
+  stops the episode-picture and season-cover timers, drops the kept episode
+  pictures (`epPics`) and clears the handlers on the two images. Before, a
+  picture could still be asked for after the page was closed and up to 16
+  decoded pictures stayed in memory until the next page.
+- **Season cover handlers no longer pile up.** Each season change added a
+  `load` and an `error` listener to the cover; the `error` one only went
+  away on an error. It is now one handler slot, replaced each time.
+- **Settings list: no row cut at the bottom, none under the arrow.** A row
+  cut by the bottom edge was drawn in half under the "more below" arrow,
+  and at the enlarged size the arrow covered the label of the last row.
+  Rows end at the arrow now (`settingsFloor`), a cut row or a heading left
+  alone is not drawn (`settingsTrim`, by opacity so it can still take the
+  cursor), and the focused row never sits under the arrow. Checked by
+  walking all 20 options at the three sizes; `settings-card.js` asserts it.
+- **Hostile-data test** now poisons the season and episode fields added
+  since the last review (`overview`, `air_date`, `release_date`, `added`)
+  and checks the season with its own description and the episode block.
+- **Sweep** has three new shots (episode with no picture, picture hidden by
+  the setting, season change waiting for its cover): 73 per size.
+- Playwright 1.66.0 → 1.66.1 in the lock file.
+
+Checked, nothing to do:
+
+- Platform table: 2024 TVs are still Tizen 8.0 / M108; newest row is 2026,
+  Tizen 10.0 / M130.
+- Dependencies at their latest version, `npm audit` 0 vulnerabilities,
+  hls.js 1.7.5 still the latest.
+- ESLint 0 findings. CodeQL 2.27.7 (security-extended) on this code: the
+  same 3 expected results and nothing else (`js/client-side-request-forgery`
+  on the list address, by design; two `js/xss-through-dom` false positives
+  at `loadCovers` and `bindImages`).
+- 22 UI scripts pass before and after.
+
+Screen sweep: 70 screens at each size looked at before the changes, the
+settings list walked again at the three sizes after them, and the three
+new shots looked at. Left for the owner to decide (design, not defects):
+
+- The "more above" arrow of the settings list still sits over the top
+  edge of the first row; at the enlarged size it can touch a long label.
+  Treating it like the bottom one would cost one more row of the list.
+- On a title page with a short synopsis there is now empty room under it
+  (the cover grew to 320 × 480 in 3.4.38 so that nothing moves).
+- At the enlarged size the third season chip of the title page is cut at
+  the right edge of its row (the row scrolls sideways).
+- A reminder notice at the bottom centre covers the programme rows for its
+  few seconds (the owner's choice of place, 3.4.13).
+
+Not verified, or left for next time:
+
+- 3.4.19 to 3.4.40 ran only in the simulator, except what the owner
+  confirmed on the TV ("tudo está perfeito" on 3.4.39). The episode
+  pictures of the real provider (their shape, how fast they come) can only
+  be judged on the TV.
+- Versions of the GitHub Actions were not looked up this time (Dependabot
+  watches them). The state of the CodeQL alerts on GitHub was not seen: the
+  two false positives and the by-design one are to be dismissed there.
+- Picking an episode in the fullscreen panel still starts it from the
+  beginning (it does not use the per-episode stopping point).
+- The older notes below still stand: the refresh hashing on the main
+  thread, `style.css` growing by appended blocks (now about 1,340 lines),
+  `required_version` 3.0 in `config.xml`, the desktop hls.js path.
+
+### Previous review
 
 **Version 3.4.12, December 2026** (follow-up 3.4.13 the same day: the
 changes asked for during the review were swept again at both sizes, and

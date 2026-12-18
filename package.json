@@ -18,10 +18,10 @@
     "eslint-plugin-no-unsanitized": "^4.1.5",
     "eslint-plugin-security": "^4.2.1",
     "globals": "^17.15.0",
-    "playwright": "^1.66.0"
+    "playwright": "^1.66.1"
   },
   "license": "Unlicense",
-  "version": "3.4.39",
+  "version": "3.4.40",
   "engines": {
     "node": ">=20"
   }

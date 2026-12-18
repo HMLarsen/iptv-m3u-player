@@ -376,6 +376,12 @@ playback:
   clamp to the whole lines that fit. The episode picture is as tall as that room, so its foot is level with
   the cover's. Nothing below may move when the cursor goes between buttons, seasons and episodes
   (`tests/ui/scroll-marks.js` compares positions). Do not give these blocks a height of their own again.
+- **Settings list edges (`settingsSnap`, `settingsFloor`, `settingsTrim`):** rows end at the bottom edge or,
+  while there is more to scroll to, at the top of the "more below" arrow. A row cut there, or a heading left
+  with none of its rows, is hidden with `opacity: 0` (never `visibility`: a hidden row must still take the
+  cursor when the user moves onto it), and the focused row is scrolled clear of the arrow.
+- **Closing the title page (`closeDetail`)** stops its timers (`epImage`, `epNext`, `seasonCover`), empties
+  `epPics` and clears the image handlers. Anything new the page starts must be stopped there too.
 - **Episode picture states (`#detail-ep` classes):** the box is always 16:9 (size set in `fitSynopsis`) and
   the picture is shown whole (`object-fit: contain`, TMDB size `w500` via `epImageUrl`). `loading` = still
   placeholder while a picture seen for the first time comes (250 ms wait, the cursor may be passing by);

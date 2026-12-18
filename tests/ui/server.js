@@ -37,7 +37,7 @@ if (process.env.BULK) {
 }
 // Username "hostil": every text field of every answer carries markup, to prove the app never renders provider data as HTML.
 const PAYLOAD = '"><img src=x onerror="window.__xss=1"><b class="xss">\'&lt;';
-const TEXT_KEYS = new Set(['name','category_name','title','plot','cast','director','genre','description','country','age','mpaa_rating','status','releaseDate','releasedate','rating','year','duration','codec_name','youtube_trailer','epg_channel_id']);
+const TEXT_KEYS = new Set(['name','category_name','title','plot','cast','director','genre','description','country','age','mpaa_rating','status','releaseDate','releasedate','rating','year','duration','codec_name','youtube_trailer','epg_channel_id','overview','air_date','release_date','added']);
 const URL_KEYS = new Set(['stream_icon','cover','movie_image','cover_big']);
 function hostile(value, key) {
   if (Array.isArray(value)) return value.map(v => hostile(v, key));

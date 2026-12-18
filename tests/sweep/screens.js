@@ -59,6 +59,11 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { openDetail(getIndex(data.series.items).visible.filter(s => /Mist/.test(s.name))[0] || getIndex(data.series.items).visible[0]); });
   for (let i = 0; i < 30 && !(await ev(() => !!(ui.detail && ui.detail.seasons && ui.detail.seasonKeys.length))); i++) await sleep(200);
   await shot('series-page'); await key('ArrowDown', 3); await shot('series-episodes');
+  // the episode picture's other states: none, hidden by the setting, and a season change waiting for its cover
+  await p.evaluate(() => { const d = ui.detail, eps = d.seasons[d.season]; d.__img = eps[4].image; eps[4].image = ''; focusEl(document.querySelectorAll('#detail-episodes .ep')[4]); }); await sleep(500); await shot('series-episode-no-picture');
+  await p.evaluate(() => { const d = ui.detail, eps = d.seasons[d.season]; eps[4].image = d.__img; settings.hideEpImages = true; focusEl(document.querySelectorAll('#detail-episodes .ep')[6]); }); await sleep(500); await shot('series-episode-picture-hidden');
+  await p.evaluate(() => { settings.hideEpImages = false; focusEl(document.querySelectorAll('#detail-episodes .ep')[2]); $('detail').classList.add('season-load'); hideEpisodeInfo(); }); await sleep(300); await shot('series-season-loading');
+  await p.evaluate(() => { $('detail').classList.remove('season-load'); focusEl(document.querySelectorAll('#detail-episodes .ep')[2]); }); await sleep(600);
   await ev(() => { playEpisode(ui.detail.seasonKeys[0], 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900);
   await ev(() => showOverlay('menu')); await shot('episode-menu'); await ev(() => menuAction('episodes')); await shot('episode-panel-episodes'); await ev(() => openEpisodesPanel('2', true)); await shot('episode-panel-other-season'); await key('Escape'); await ev(() => menuAction('about')); await shot('episode-panel-about'); await key('Escape'); await ev(() => { hideOverlay(); __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('episode-up-next');
   await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('series-page-after-watching'); await ev(() => closeDetail());

@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.39';
+const VERSION = '3.4.40';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2859,6 +2859,7 @@ function switchTab(tab, focusContent) {
     if (data[tab].loaded) showVod(); else loadVod(tab).then(showVod);
   } else if (tab === 'settings') {
     renderSettings();
+    settingsTrim($('settings-list'));
     if (focusContent) focusZone('settings');
   }
 }
@@ -3096,7 +3097,11 @@ function showSetCard(id) {
 // Never leaves a row cut in half at the top of the settings list: the cut one is scrolled out whole.
 function settingsSnap(list, focused) {
   list.style.paddingBottom = '';   // extra room given by the last snap (see below)
+  if (list.__placed !== list.offsetHeight) { list.__placed = list.offsetHeight; placeMarks(list, ['st-up', 'st-down'], list.offsetHeight, 22); }   // the arrow's place is needed below
   focused.scrollIntoView({ block: 'nearest' });
+  // the focused row never sits under the "more below" arrow
+  const under = focused.getBoundingClientRect().bottom - settingsFloor(list);
+  if (under > 0) list.scrollTop += under / uiScale();
   const top = list.getBoundingClientRect().top;
   for (let node = list.firstElementChild; node; node = node.nextElementSibling) {
     const r = node.getBoundingClientRect();
@@ -3114,6 +3119,32 @@ function settingsSnap(list, focused) {
       }
     }
     break;
+  }
+  settingsTrim(list);
+}
+// Where the rows of the settings list end on screen: the list's bottom edge, or the top of the "more below"
+// arrow while there is more to scroll to (the arrow floats over the list and would cover a label).
+function settingsFloor(list) {
+  const bottom = list.getBoundingClientRect().bottom, down = $('st-down'), at = parseFloat(down.style.top);
+  if (isNaN(at) || list.scrollTop + list.clientHeight >= list.scrollHeight - 2) return bottom;
+  const host = down.parentNode.getBoundingClientRect();
+  return Math.min(bottom, host.top + at * uiScale() - 4);
+}
+// A row or heading cut by the bottom edge of the settings list is not drawn (the arrow says there is more).
+function settingsTrim(list) {
+  // opacity, not visibility: the row must still take the cursor when the user moves down onto it
+  (list.__cut || []).forEach(node => { node.style.opacity = ''; });
+  list.__cut = [];
+  const edge = list.getBoundingClientRect().bottom, floor = settingsFloor(list);
+  for (let node = list.lastElementChild; node; node = node.previousElementSibling) {
+    const r = node.getBoundingClientRect();
+    if (!r.height || r.top >= edge) continue;
+    if (r.bottom <= floor + 1) {
+      // a group heading left with none of its rows in view says nothing: it goes too
+      if (list.__cut.length && node.classList.contains('s-sec')) { node.style.opacity = '0'; list.__cut.push(node); }
+      break;
+    }
+    node.style.opacity = '0'; list.__cut.push(node);
   }
 }
 // Redraws the card for the option it is showing, unless the cursor is inside it.
@@ -3175,7 +3206,7 @@ function openDetail(item, keepFrom) {
   poster.style.display = item.logo ? '' : 'none';
   // the grid already downloaded this size, so the poster shows at once
   poster.__shown = item.logo || '';
-  poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else poster.style.display = 'none'; };
+  poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else { poster.style.display = 'none'; clearTimeout(timers.seasonCover); $('detail').classList.remove('season-load'); } };
   if (item.logo) poster.src = thumbUrl(item.logo);
   $('detail-series').classList.toggle('hidden', item.kind !== 'series');
   setHtml($('detail-seasons'), ''); clearEpisodes();
@@ -3508,7 +3539,8 @@ function seasonLine(list) {
       const page = $('detail'), done = () => { if (poster.__shown === want) { clearTimeout(timers.seasonCover); page.classList.remove('season-load'); } };
       poster.__shown = want; poster.style.display = '';
       page.classList.add('season-load');
-      poster.addEventListener('load', done, { once: true }); poster.addEventListener('error', () => setTimeout(done, 0), { once: true });
+      // one handler slot, replaced on every change: nothing piles up on the element over a long session
+      poster.onload = done;
       clearTimeout(timers.seasonCover); timers.seasonCover = setTimeout(done, 4000);
       poster.src = thumbUrl(want);
       if (poster.complete && poster.naturalWidth > 0) done();
@@ -3769,6 +3801,9 @@ function closeDetail() {
   const from = ui.detail && ui.detail.from;
   ui.detail = null;
   $('detail').classList.add('hidden');
+  // nothing of the page keeps running or holding memory once it is closed
+  hideEpisodeInfo(); clearTimeout(timers.seasonCover); $('detail').classList.remove('season-load');
+  epPics.clear(); const epImg = $('de-img'); epImg.__src = ''; epImg.onload = epImg.onerror = null; epImg.removeAttribute('src'); $('detail-poster').onload = null;
   if (ui.search) {
 
     if (from && document.body.contains(from) && isVisible(from)) from.focus();
