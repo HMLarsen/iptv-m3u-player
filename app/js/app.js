@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.28';
+const VERSION = '3.4.30';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2649,17 +2649,20 @@ function onRailFocus(strip, el) {
 function setHero(item) {
   ui.heroItem = item || null;
   clearTimeout(timers.hero);
+  $('hero').classList.remove('loading');
   if (!item) { $('hero').classList.add('empty'); return; }
   $('hero').classList.remove('empty');
   $('hero-title').textContent = item.name;
   const src = currentVariant(item);
   fillHero(item, (data.infoCache[src.key] || {}).info || null);
   if (item.kind !== 'movie' || data.infoCache[src.key] || !data.source || data.source.type !== 'xtream') return;
+  // details on their way: line, synopsis and picture wait as still placeholders (CSS only)
+  $('hero').classList.add('loading');
   timers.hero = setTimeout(() => {
     apiGet('get_vod_info', '&vod_id=' + encodeURIComponent(src.id)).then(res => {
       data.infoCache[src.key] = res || {}; capInfoCache();
-      if (ui.heroItem === item) fillHero(item, (res || {}).info || null);
-    }).catch(() => {});
+      if (ui.heroItem === item) { $('hero').classList.remove('loading'); fillHero(item, (res || {}).info || null); }
+    }).catch(() => { if (ui.heroItem === item) $('hero').classList.remove('loading'); });
   }, 300);
 }
 function fillHero(item, info) {

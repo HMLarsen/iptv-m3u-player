@@ -1247,5 +1247,16 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .il-next:nth-child(7) i + i { width: 36%; } .il-next:nth-child(8) i + i { width: 52%; }
 
 /* channel sheet: a thin vertical line sets the "Legendado" switch apart from the qualities */
-#info-quals .qchip.audio { position: relative; margin-left: 30px; }
+/* 8 px gap + 24 px margin = 32 px between the buttons; the 2 px line sits in the middle (15 px each side) */
+#info-quals .qchip.audio { position: relative; margin-left: 24px; }
 #info-quals .qchip.audio::before { content: ''; position: absolute; left: -20px; top: 6px; bottom: 6px; width: 2px; border-radius: 999px; background: var(--line); }
+
+/* ---------- home banner while the film's details are on their way ----------
+   The title is known at once; the line under it, the synopsis and the picture wait as still blocks in the
+   places they will take (one class on one element: nothing to pay while moving along the row). */
+#hero.loading #hero-meta { width: 44%; color: transparent; border-radius: var(--r); background: var(--sk); }
+#hero.loading #hero-plot {
+  display: block; height: 59px; width: 92%; color: transparent; border-radius: var(--r);
+  background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 30px);
+}
+#hero.loading::before { content: ''; position: absolute; top: 26px; right: 34px; bottom: 26px; width: 30%; border-radius: var(--r); background: var(--sk); }

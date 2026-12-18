@@ -338,6 +338,8 @@ playback:
   banner is plain until that picture has loaded: never the previous
   film's, never the cover stretched, never an `img` with no picture
   (`#hero-img` is `visibility: hidden` unless `.on`).
+  While the request is out, `#hero.loading` draws still blocks for the
+  line, the synopsis and the picture (CSS only); the title shows at once.
 - **Preview box:** no "OK para tela cheia" text anywhere; the badge says
   only the channel. On the channel sheet a thin line separates the
   "Legendado" switch from the qualities.
