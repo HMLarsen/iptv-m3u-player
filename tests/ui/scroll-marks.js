@@ -167,6 +167,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     switchTab('settings', true); await wait(300); const b = q('#set-epimg'), v = () => q('#set-epimg-value').textContent; const v0 = v(); b.click(); await wait(80); const v1 = v(), saved = settings.hideEpImages; b.click(); await wait(80); out.setting = v0 === 'Desligado' && v1 === 'Ligado' && saved === true && settings.hideEpImages === false; return out; });
   console.log('episode  :', JSON.stringify(epi));
   if (!epi.before || !epi.offAtFirst || epi.head !== 'T1 E1  ·  Capítulo 1 | 01/12/2017  ·  ★ 8,4' || !/episódio 1 da temporada 1/.test(epi.plot) || !epi.shown || !epi.notYet || !epi.picture || !epi.plain || !epi.third || !epi.left || !epi.secret || !epi.seenShows || !epi.setting) bad('episode under the cursor: synopsis, picture, spoiler setting');
+  // ---- what the app remembers is capped: the oldest titles go, and the progress file stays small enough to write every 5 s
+  const caps = await p.evaluate(() => { const keepR = JSON.stringify(resume), keepS = JSON.stringify(seen), keepW = JSON.stringify(watched), out = {};
+    for (let i = 0; i < KEEP.resume + 60; i++) { const parts = {}; for (let e = 0; e < EP_PARTS; e++) parts['90000' + e] = [1234, 3370]; resume.series['s' + i] = { ep: '1', season: '1', num: 1, pos: 1, dur: 2, t: i, p: parts }; resume.movie['m' + i] = { pos: 1, dur: 2, t: i }; }
+    capResume(); out.series = Object.keys(resume.series).length; out.movie = Object.keys(resume.movie).length; out.oldestGone = !resume.series.s0 && !!resume.series['s' + (KEEP.resume + 59)]; out.kb = Math.round(JSON.stringify(resume).length / 1024);
+    const t0 = performance.now(); JSON.stringify(resume); out.ms = Math.round(performance.now() - t0);
+    for (let i = 0; i < KEEP.seen + 30; i++) seen['x' + i] = { t: i, e: { a: 1 } }; setSeen('x-last', 'a', true); out.seen = Object.keys(seen).length;
+    Object.keys(resume.series).forEach(k => { delete resume.series[k]; }); Object.keys(resume.movie).forEach(k => { delete resume.movie[k]; }); Object.assign(resume, JSON.parse(keepR));
+    Object.keys(seen).forEach(k => { delete seen[k]; }); Object.assign(seen, JSON.parse(keepS)); Object.keys(watched).forEach(k => { delete watched[k]; }); Object.assign(watched, JSON.parse(keepW));
+    saveJson(LS_RESUME, resume); saveJson(LS_SEEN, seen); return out; });
+  console.log('caps     :', JSON.stringify(caps)); if (caps.series !== 800 || caps.movie !== 800 || !caps.oldestGone || caps.kb > 1000 || caps.ms > 60 || caps.seen > 611) bad('limits of what the app remembers');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   await b.close();
   if (errs.length) process.exit(1);

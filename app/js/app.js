@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.36';
+const VERSION = '3.4.37';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -88,6 +88,12 @@ const LS_VISIT = 'mugarIptv.visit';       // last visit to Films and Series (s)
 const SS_RESTORED = 'mugarIptv.restored';
 const RECENT_MAX = 12;
 let RECENT_AFTER = 20000;     // a channel counts as watched after playing this long
+/*
+ * How many titles the app remembers before the oldest go (worst case about 0.9 MB of the ~5 MB the TV gives).
+ * EP_PARTS (stopping points per series) stays small on purpose: the progress file is written whole every 5 s
+ * while something plays, so its size is what must not grow.
+ */
+const KEEP = { resume: 800, seen: 600, films: 2800 };   // titles with a stopping point (films and series each), series with watched episodes, watched films
 const NEW_KEEP = 12 * 3600;   // "new" marks survive this long after a visit in the same session (s)
 let QUICK_END = 8000;          // a live stream that ends sooner than this after starting did not really play
 const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end
@@ -2458,7 +2464,7 @@ function setWatched(item, on) {
   if (!item || item.kind !== 'movie' || on === !!watched[item.key]) return;
   if (on) watched[item.key] = Math.floor(Date.now() / 1000); else delete watched[item.key];
   const keys = Object.keys(watched);
-  if (keys.length > 800) keys.sort((a, b) => watched[a] - watched[b]).slice(0, keys.length - 700).forEach(k => { delete watched[k]; });
+  if (keys.length > KEEP.films + 100) keys.sort((a, b) => watched[a] - watched[b]).slice(0, keys.length - KEEP.films).forEach(k => { delete watched[k]; });
   saveJson(LS_WATCHED, watched);
   const nodes = document.querySelectorAll('.poster[data-key="' + cssEscape(item.key) + '"] .cover');
   for (let i = 0; i < nodes.length; i++) {
@@ -4321,15 +4327,15 @@ function setSeen(seriesKey, epId, on) {
   if (on && resume.series[seriesKey] && resume.series[seriesKey].p) delete resume.series[seriesKey].p[epId];   // watched: no stopping point left
   rec.t = Date.now();
   const keys = Object.keys(seen);
-  if (keys.length > 160) keys.sort((a, b) => seen[a].t - seen[b].t).slice(0, keys.length - 150).forEach(k => { delete seen[k]; });
+  if (keys.length > KEEP.seen + 10) keys.sort((a, b) => seen[a].t - seen[b].t).slice(0, keys.length - KEEP.seen).forEach(k => { delete seen[k]; });
   saveJson(LS_SEEN, seen);
 }
 
 function capResume() {
   ['movie', 'series'].forEach(kind => {
     const map = resume[kind], keys = Object.keys(map);
-    if (keys.length <= 220) return;
-    keys.sort((a, b) => (map[b].t || 0) - (map[a].t || 0)).slice(200).forEach(k => { delete map[k]; });
+    if (keys.length <= KEEP.resume + 20) return;
+    keys.sort((a, b) => (map[b].t || 0) - (map[a].t || 0)).slice(KEEP.resume).forEach(k => { delete map[k]; });
   });
 }
 

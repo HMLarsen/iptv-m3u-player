@@ -389,6 +389,11 @@ playback:
   chips (`.hm-chip`, rating with a comma), then up to three genres and
   the category as plain text, without repeats. While it waits:
   `HERO_SKELETON` (three chips and a bar).
+- **Limits of what is remembered (`KEEP`, `EP_PARTS`):** 800 titles with a
+  stopping point (films and series each), 600 series with watched
+  episodes, 2,800 watched films; the oldest go first. Stopping points per
+  series stay at 30: the progress file is rewritten whole every 5 s
+  during playback, so its size (worst case under 1 MB) must not grow.
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:
