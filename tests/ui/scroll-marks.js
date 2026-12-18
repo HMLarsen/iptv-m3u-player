@@ -24,15 +24,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // ---- categories: whole rows and arrows (a long list of categories is made up for the test)
     const cats = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); const box = document.getElementById('live-cats');
       const keep = box.innerHTML; let html = ''; for (let i = 0; i < 40; i++) html += '<button class="cat" data-focusable data-cat="c' + i + '"><span class="c-name">Categoria ' + i + '</span><span class="c-count">9</span></button>';
-      setHtml(box, html); box.__above = null; box.__below = null; fitRows(box, CAT_PITCH, CAT_MARKS['live-cats']); await wait(80);
+      setHtml(box, html); box.__above = null; box.__below = null; fitRows(box, CAT_PITCH, CAT_MARKS['live-cats'], false, true); await wait(80);
       const k = uiScale(), view = () => { const b = box.getBoundingClientRect(), top = b.top + 6 * k, bottom = b.bottom - 6 * k, r = [...box.children].map(e => e.getBoundingClientRect()); return r.filter(x => x.top >= top - 1 && x.bottom <= bottom + 1).length + '/' + r.filter(x => x.bottom > b.top + 1 && x.top < b.bottom - 1 && !(x.top >= top - 1 && x.bottom <= bottom + 1)).length; };
       const m = () => (document.getElementById('lc-up').getBoundingClientRect().width ? 'U' : '-') + (document.getElementById('lc-down').getBoundingClientRect().width ? 'D' : '-');
       const out = { rows: box.__rows, h: [...new Set([...box.children].map(e => Math.round(e.getBoundingClientRect().height / k)))].join(), steps: [view() + m()] };
       focusEl(box.children[0]); for (let i = 0; i < box.__rows + 2; i++) { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, which: 40, bubbles: true })); await wait(50); } out.steps.push(view() + m());
-      focusEl(box.children[39]); await wait(60); out.steps.push(view() + m()); out.inScreen = box.getBoundingClientRect().bottom <= innerHeight;
+      focusEl(box.children[39]); await wait(60); out.steps.push(view() + m()); out.inScreen = box.getBoundingClientRect().bottom <= innerHeight; out.gap = Math.round((box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom) / k); out.vsChans = Math.round((document.getElementById('live-chans').getBoundingClientRect().bottom - box.getBoundingClientRect().bottom) / k);
+      // down on the last category: stops and says so; held key and quick presses never wrap; a separate press does
+      const down = rep => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, which: 40, bubbles: true, repeat: !!rep })), at = () => Array.prototype.indexOf.call(box.children, document.activeElement), note = () => document.getElementById('toast').classList.contains('hidden') ? '' : document.getElementById('toast').textContent;
+      document.getElementById('toast').classList.add('hidden'); down(); const w1 = at() + '|' + (/aperte/.test(note()) ? 'note' : ''); for (let i = 0; i < 5; i++) down(true); down(); const w2 = at(); await wait(450); down(true); const w3 = at(); await wait(450); down(); await wait(60); out.wrap = [w1, w2, w3, at(), note() === '' ? 'gone' : 'shown', box.__first].join(' ');
       setHtml(box, keep); renderCats('live'); await wait(60); out.afterReal = view(); return out; });
     console.log('size ' + sc + ' categories:', JSON.stringify(cats));
-    if (cats.h !== '54' || cats.rows < 4 || cats.steps[0] !== cats.rows + '/0-D' || cats.steps[1] !== cats.rows + '/0UD' || cats.steps[2] !== cats.rows + '/0U-' || !cats.inScreen || cats.afterReal.slice(-2) !== "/0") bad('category list: whole rows and arrows (size ' + sc + ')');
+    if (!(+cats.h >= 54 && +cats.h < 62) || cats.gap < 0 || cats.gap > cats.rows || Math.abs(cats.vsChans) > 16 || cats.wrap !== '39|note 39 39 0 gone 0' || cats.rows < 4 || cats.steps[0] !== cats.rows + '/0-D' || cats.steps[1] !== cats.rows + '/0UD' || cats.steps[2] !== cats.rows + '/0U-' || !cats.inScreen || cats.afterReal.slice(-2) !== "/0") bad('category list: whole rows and arrows (size ' + sc + ')');
     // ---- film grid
     await p.evaluate(() => { switchTab('movies', true); }); await sleep(800);
     await p.evaluate(() => { const all = document.querySelector('#vod-cats [data-cat="Todos"]') || document.querySelectorAll('#vod-cats .cat')[4]; all.focus(); }); await key('Enter'); await sleep(900);
@@ -63,6 +66,31 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('season   :', JSON.stringify(season));
   if (season.chipAll.indexOf('true') !== 0 || season.chipAll.indexOf('true', 1) > 0 || /true/.test(season.chipNone) || /true/.test(season.chipPart)) bad('season chip shows a tick only when every episode was watched');
   if (season.all !== season.n || season.ticks < 1 || season.none !== 0 || season.other !== 0 || !season.focus || !/marcada como assistida$/.test(season.note) || !/não assistida$/.test(season.note2)) bad('holding OK on a season marks all its episodes');
+  // ---- a gradient under a transparent border must start at the border edge (else a strip of another colour shows at the edges)
+  const strips = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = [];
+    const scan = () => document.querySelectorAll('*').forEach(e => { const cs = getComputedStyle(e); if (/gradient/.test(cs.backgroundImage) && parseFloat(cs.borderLeftWidth) > 0 && cs.backgroundOrigin.split(', ').some(o => o !== 'border-box') && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.borderLeftColor)) out.push(e.tagName + '#' + e.id + '.' + e.className); });
+    switchTab('live', true); await wait(300); scan(); switchTab('movies', true); await wait(400); scan(); openDetail(data.movies.items[0]); await wait(600); scan(); closeDetail(); switchTab('settings', true); await wait(300); scan(); return out; });
+  console.log('strips   :', JSON.stringify(strips)); if (strips.length) bad('gradient strip at the edge of: ' + strips.join(' '));
+  // ---- a logo that is imgur's "removed" picture (161x81) is never shown over the video; a real logo is
+  const gone = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); const pic = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').fillRect(0, 0, w, h); return c.toDataURL(); };
+    switchTab('live', true); await wait(300); const list = getIndex(data.live.items).visible, a = list[0], b = list[1], keepA = a.logo, keepB = b.logo; a.logo = pic(161, 81); b.logo = pic(120, 80);
+    const shown = () => { const l = document.getElementById('player-logo'); return l.getBoundingClientRect().width > 0; };
+    playItem(a, { full: true, list }); await wait(900); showOverlay('menu'); await wait(300); const removed = shown();
+    playItem(b, { full: true, list }); await wait(900); showOverlay('menu'); await wait(300); const real = shown();
+    exitFullscreen(); await wait(300); a.logo = keepA; b.logo = keepB; return { removed, real }; });
+  console.log('logo     :', JSON.stringify(gone)); if (gone.removed || !gone.real) bad('removed imgur picture shown in fullscreen, or a real logo hidden');
+  // ---- fullscreen bar: Up on its top row or Down on its bottom row closes it; in between they only move; a panel stays
+  const bar = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+    const press = (code, rep) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, which: code, bubbles: true, repeat: !!rep })), open = () => ui.overlay === 'menu';
+    switchTab('movies', true); await wait(400); playItem(data.movies.items[0], { full: true }); await wait(1200);
+    showOverlay('menu'); await wait(200); focusMenu(''); await wait(60); press(40, true); out.heldStays = open(); press(40); await wait(60); out.downCloses = !open();
+    showOverlay('menu'); await wait(200); focusMenu(''); await wait(60); let ups = 0; while (open() && ups < 5) { press(38); await wait(60); ups++; } out.upCloses = !open(); out.ups = ups;
+    exitFullscreen(); await wait(300); switchTab('live', true); await wait(300); const list = getIndex(data.live.items).visible; playItem(list[2], { full: true, list }); await wait(1000);
+    showOverlay('menu'); await wait(200); focusMenu(''); await wait(60); const ch = player.item.key; ups = 0; while (open() && ups < 5) { press(38); await wait(60); ups++; } out.liveUpCloses = !open(); out.sameChannel = player.item.key === ch;
+    showOverlay('menu'); await wait(200); focusMenu(''); await wait(60); const b = document.querySelector('#player-menu [data-focusable]'); b.click(); await wait(250); out.panel = !!ui.panel; if (ui.panel) { for (let i = 0; i < 12; i++) { press(38); await wait(30); } for (let i = 0; i < 12; i++) { press(40); await wait(30); } out.panelKeeps = open(); }
+    exitFullscreen(); await wait(300); return out; });
+  console.log('bar      :', JSON.stringify(bar));
+  if (!bar.heldStays || !bar.downCloses || !bar.upCloses || bar.ups < 2 || !bar.liveUpCloses || !bar.sameChannel || (bar.panel && !bar.panelKeeps)) bad('fullscreen bar: Up at the top / Down at the bottom close it');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   await b.close();
   if (errs.length) process.exit(1);

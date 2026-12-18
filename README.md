@@ -56,7 +56,7 @@ arrows, OK and Back; there are no colour-button functions.
 - **Still placeholders while things load:** a cover that has not arrived
   (or failed) shows a film mark, with the name on the line under the
   card; the title page shows grey bars where the synopsis, facts,
-  seasons and episodes will appear, and blank cards in "Parecidos".
+  seasons and episodes will appear, and blank cards in "Você também pode gostar".
   None of them is animated.
 - **Notifications:** the reminder card appears at the top right, under
   the clock, on every screen. Short notices (channel did not open,
@@ -69,7 +69,7 @@ arrows, OK and Back; there are no colour-button functions.
   in a series.
 - **Removing a favourite asks first** (channel, film or series); "Não"
   is selected, so a stray OK changes nothing.
-- **Back retraces the way:** a title opened from "Parecidos" (or from the
+- **Back retraces the way:** a title opened from "Você também pode gostar" (or from the
   "next" card after a film) returns to the title it came from, with the
   focus on the card that was opened, then to the grid or the search.
 - **Film or episode in fullscreen:** the clock at the top right and the
@@ -96,6 +96,10 @@ arrows, OK and Back; there are no colour-button functions.
 - **Arrows on lists:** every list that scrolls (channels, categories,
   films, series, episodes, settings) shows a small floating arrow at the
   edge where there is more to see; category lists never cut a row.
+- **Fullscreen bar:** Back hides it; Up on its top row or Down on its
+  bottom row hide it too.
+- **Back to the top:** on the last channel or category, Down shows
+  "Fim da lista" and a second press goes back to the first item.
 - **Watched films** get a tick on the cover (set at 90 % or by hand on the
   title page) and can be hidden with a grid filter.
 - **New since your last visit:** titles the provider added after you last

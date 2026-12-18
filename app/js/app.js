@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.20';
+const VERSION = '3.4.24';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -1519,7 +1519,7 @@ function qualityChipsHtml(item, cls) {
   }).join('');
   if (hasBothAudios(item)) {
     html += '<button class="' + cls + ' audio' + (audio === 'leg' ? ' on' : '') + '" data-focusable data-audio="1">' +
-      (audio === 'leg' ? '✓ Legendado' : 'Legendado') + '</button>';
+      (audio === 'leg' ? ic('check', true) + 'Legendado' : 'Legendado') + '</button>';
   }
   return html;
 }
@@ -1706,9 +1706,9 @@ function renderCats(which) {
   // whole rows only, with the arrows; the list opens on the chosen category (or on the focused one)
   if (isVisible(box)) {
     box.__above = null; box.__below = null;
-    fitRows(box, CAT_PITCH, CAT_MARKS[box.id]);
+    fitRows(box, CAT_PITCH, CAT_MARKS[box.id], false, true);
     const chosen = box.querySelector('.active');
-    if (chosen) snapRows(box, Array.prototype.indexOf.call(box.children, chosen), CAT_PITCH);
+    if (chosen) snapRows(box, Array.prototype.indexOf.call(box.children, chosen), box.__pitch);
   }
   if (focusedCat !== null) {
     const again = box.querySelector('[data-cat="' + cssEscape(focusedCat) + '"]') || box.querySelector('.cat');
@@ -1969,7 +1969,29 @@ function winOnFocus(box, el) {
   loadCovers(box, pos - edge, pos + edge + w.cols);
   winScroll(box, w.start + pos);
 }
-// Down on the last item of a list goes back to its first one.
+/*
+ * Lists that go back to the top (channels, categories): Down on the last item first stops there and says
+ * so; only another, separate press goes to the top. A held key or a fast run of presses never wraps.
+ */
+const wrap = { el: null, at: 0 };
+let keyRepeat = false;
+const WRAP_PAUSE = 400;
+function listWrap(zone) {
+  const name = zoneName(zone), cats = !!CAT_MARKS[name], w = zone.__win;
+  if (cats) { if (zone.children.length <= (zone.__rows || 1)) return false; }
+  else if (name !== 'live-chans' || !w || w.end < w.list.length || w.list.length <= w.rows * w.cols) return false;
+  const now = Date.now(), el = document.activeElement, armed = wrap.el === el, quick = keyRepeat || now - wrap.at < WRAP_PAUSE;
+  wrap.at = now;
+  if (!armed || quick) {
+    if (!armed) toast('Fim da lista · aperte ▼ de novo para voltar ao início', 2600);
+    wrap.el = el;
+    return true;
+  }
+  wrap.el = null;
+  clearTimeout(timers.toast); $('toast').classList.add('hidden');
+  if (cats) return focusEl(zone.firstElementChild);
+  return winWrap(zone);
+}
 function winWrap(box) {
   const w = box.__win;
   if (!w || w.list.length <= w.rows * w.cols) return false;
@@ -3006,6 +3028,20 @@ function setCardAct(btn) {
 /* ---------- title page (movie / series) ---------- */
 
 const SIMILAR_SKELETON = new Array(11).join('<span class="poster sk"><span class="cover"></span><span class="title"></span></span>');
+/*
+ * Title page while the provider answers: one still placeholder with the shape most titles end up with
+ * (three chips; a card with five facts and three rows of pills: genres, direction, cast). Everything in
+ * those blocks waits behind it, also what is already known (year, category), so nothing pops in piece by piece.
+ */
+const SK_FACT = '<div class="fact sk"><dt></dt><dd></dd></div>';
+const skPills = n => '<div class="fact wide row sk"><dt></dt><dd class="people">' + new Array(n + 1).join('<span></span>') + '</dd></div>';
+const DETAIL_SKELETON = { chips: '<span class="sk"></span><span class="sk"></span><span class="sk"></span>',
+  facts: new Array(6).join(SK_FACT) + skPills(3) + skPills(1) + skPills(5) };
+function renderDetailSkeleton() {
+  setHtml($('detail-chips'), DETAIL_SKELETON.chips);
+  $('detail-plot').textContent = '';
+  setHtml($('detail-facts'), DETAIL_SKELETON.facts);
+}
 function openDetail(item, keepFrom) {
   if (!keepFrom) ui.detailTrail = [];
   const from = keepFrom && ui.detail ? ui.detail.from : document.activeElement;
@@ -3027,7 +3063,7 @@ function openDetail(item, keepFrom) {
   updateDetailButtons();
   // placeholders hold the row's place until the similar titles are worked out
   setHtml($('detail-similar'), SIMILAR_SKELETON); $('detail-similar').__last = null;
-  $('detail-similar-wrap').classList.remove('hidden');
+  $('detail-similar-wrap').classList.remove('hidden'); $('detail-similar-wrap').classList.add('sk');
   clearTimeout(timers.similar);
   timers.similar = setTimeout(() => { if (ui.detail && ui.detail.item === item) renderSimilar(item); }, 350);
   $('detail-play').focus();
@@ -3141,7 +3177,7 @@ function renderSimilar(item) {
   box.__last = null;
   setHtml(box, list.map(posterHtml).join(''));
   loadStripCovers(box, 0);
-  $('detail-similar-wrap').classList.toggle('hidden', !list.length);
+  $('detail-similar-wrap').classList.toggle('hidden', !list.length); $('detail-similar-wrap').classList.remove('sk');
   // coming back from a similar title: put the focus on its card again, unless the user already moved
   const want = ui.detail.focusSim;
   ui.detail.focusSim = null;
@@ -3177,7 +3213,7 @@ function loadDetailInfo(switching) {
   if (!data.source || data.source.type !== 'xtream') return;
   const cached = data.infoCache[src.key];
   const settle = () => { if (ui.detail && ui.detail.item === item && currentVariant(item) === src) { $('detail').classList.remove('loading'); $('detail').classList.remove('loading-eps'); } };
-  if (!cached) $('detail').classList.add(switching ? 'loading-eps' : 'loading');
+  if (!cached) { $('detail').classList.add(switching ? 'loading-eps' : 'loading'); if (!switching) renderDetailSkeleton(); }
   const task = cached ? Promise.resolve(cached)
     : apiGet(item.kind === 'movie' ? 'get_vod_info' : 'get_series_info',
         (item.kind === 'movie' ? '&vod_id=' : '&series_id=') + encodeURIComponent(src.id));
@@ -3188,6 +3224,8 @@ function loadDetailInfo(switching) {
     fillDetail(item, res || {}, switching);
   }).catch(() => {
     settle();
+    // no answer: show what the list already knew about the title instead of the placeholders
+    if (!switching && ui.detail && ui.detail.item === item && currentVariant(item) === src) renderDetailInfo(item, {});
     if (ui.detail && ui.detail.item === item && item.kind === 'series') toast('Não consegui carregar os episódios desta série.');
   });
 }
@@ -3296,7 +3334,7 @@ function renderEpisodes() {
     const current = r && String(r.season) === String(d.season) && String(r.ep) === String(e.id);
     const done = isSeen(d.item.key, e.id);
     return '<button class="ep' + (current ? ' current' : '') + (done ? ' seen' : '') + '" data-focusable data-ep="' + index + '">' +
-      '<span class="num">' + (done ? '✓' : escapeHtml(e.num || index + 1)) + '</span>' +
+      '<span class="num">' + (done ? ic('check') : escapeHtml(e.num || index + 1)) + '</span>' +
       '<span class="t">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span>' +
       '<span class="d">' + escapeHtml(fmtDuration(e.duration)) + '</span></button>';
   }).join(''));
@@ -3309,7 +3347,7 @@ function renderEpisodes() {
  * the bottom. `pitch` = row height + gap, mirrored in CSS; the 6 px padding leaves room for the focus ring.
  */
 const ROW_GAP = 8, ROW_PAD = 6, EP_PITCH = 60, PEP_PITCH = 56;
-const CAT_PITCH = 62;   // category lists: 54 px row + 8 px gap (CSS)
+const CAT_PITCH = 62;   // category lists: at least a 54 px row + 8 px gap; rows grow to fill the column (--row-h)
 const WIN_MARKS = { 'live-chans': ['ch-up', 'ch-down'], 'vod-grid': ['vg-up', 'vg-down'] };
 const CAT_MARKS = { 'live-cats': ['lc-up', 'lc-down'], 'vod-cats': ['vc-up', 'vc-down'] };
 /*
@@ -3321,7 +3359,8 @@ function placeMarks(box, marks, height, inset) {
   const up = $(marks[0]), down = $(marks[1]), top = box.offsetTop, mid = box.offsetLeft + box.offsetWidth / 2;
   up.style.left = mid + 'px'; down.style.left = mid + 'px';
   // each arrow sits half over the edge of the first / last row, so it reads as floating above the list (38 = its size in CSS)
-  up.style.top = (top + ROW_PAD - 19) + 'px'; down.style.top = (top + height - ROW_PAD - 19 - (inset || 0)) + 'px';   // inset: lists that end at the screen edge keep the arrow inside
+  up.style.top = (top + ROW_PAD - 19) + 'px'; const room = down.offsetParent ? down.offsetParent.clientHeight : 0;   // never past the bottom of its column (the screen edge)
+  down.style.top = Math.min(top + height - ROW_PAD - 19 - (inset || 0), room > 60 ? room - 38 - 10 : 1e6) + 'px';   // inset: lists that end at the screen edge keep the arrow inside
   box.__marks = marks;
 }
 function setMarks(box, above, below) {
@@ -3331,9 +3370,12 @@ function setMarks(box, above, below) {
   if (box.__below !== below) { box.__below = below; $(marks[1]).classList.toggle('hidden', !below); }
 }
 // Whole-row lists (episodes, categories): fixed height for a whole number of rows.
-function fitRows(box, pitch, marks, keep) {
+function fitRows(box, pitch, marks, keep, fill) {
   box.style.flex = ''; box.style.height = '';          // let it fill its panel, measure once, then fix the height
-  const rows = Math.max(1, Math.floor((box.clientHeight - 2 * ROW_PAD + ROW_GAP) / pitch));
+  const room = box.clientHeight - 2 * ROW_PAD + ROW_GAP;
+  const rows = Math.max(1, Math.floor(room / pitch));
+  // fill: the rows grow a little so the last one ends where the panel ends (as the channel list does)
+  if (fill) { pitch = Math.max(pitch, Math.floor(room / rows)); box.style.setProperty('--row-h', (pitch - ROW_GAP) + 'px'); }
   const height = rows * pitch - ROW_GAP + 2 * ROW_PAD;
   box.style.flex = '0 0 auto'; box.style.height = height + 'px';
   box.__rows = rows; box.__pitch = pitch;
@@ -4473,8 +4515,11 @@ function updateOverlay() {
 
   const logo = $('player-logo');
   if (item.logo && live) {
-    logo.style.display = ''; logo.onerror = () => { logo.style.display = 'none'; };
-    if (logo.getAttribute('src') !== item.logo) logo.src = item.logo;
+    // shown only once it has loaded and is a real picture (imgur answers a deleted logo with a "removed" picture)
+    const show = () => { logo.style.display = logo.getAttribute('src') === item.logo && logo.naturalWidth > 0 && !logoGone(logo) ? '' : 'none'; };
+    logo.onerror = () => { logo.style.display = 'none'; };
+    logo.onload = show;
+    if (logo.getAttribute('src') !== item.logo) { logo.style.display = 'none'; logo.src = item.logo; } else show();
   } else logo.style.display = 'none';
   // top-left always says what is playing (channel, film or series); the clock stays top-right
   // top-left: the channel, or what kind of title this is; the title itself is the big line at the bottom
@@ -4648,7 +4693,7 @@ function openEpisodesPanel(season, focusPill) {
     : '';
   openPanel('episodes', 'Episódios', eps.map((e, index) => {
     const done = isSeen(item.series.key, e.id), here = playingHere && index === item.index;
-    return '<button class="panel-item' + (here ? ' active' : '') + '" data-focusable data-pep="' + index + '"><span class="t">' + (done && !here ? '✓' : escapeHtml(e.num || index + 1)) + '</span>' +
+    return '<button class="panel-item' + (here ? ' active' : '') + '" data-focusable data-pep="' + index + '"><span class="t">' + (done && !here ? ic('check') : escapeHtml(e.num || index + 1)) + '</span>' +
       '<span class="n">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span><span class="d">' + escapeHtml(here ? 'tocando' : fmtDuration(e.duration)) + '</span></button>';
   }).join(''), panelHead(item, pills ? ' ' : 'Temporada ' + season).replace('<p class="pn-sub"> </p>', pills));
   fitRows($('panel-body'), PEP_PITCH, ['pep-up', 'pep-down']);
@@ -4913,8 +4958,9 @@ function move(dir) {
       else if (Math.floor(i / cols) < Math.floor((n - 1) / cols)) target = items[n - 1];
     }
   }
+  if (wrap.el && (target || dir !== 'down')) wrap.el = null;
   if (target) focusEl(target);
-  else if (dir === 'down' && zoneName(zone) === 'live-chans' && i === n - 1 && zone.__win && zone.__win.end >= zone.__win.list.length && winWrap(zone)) return;
+  else if (dir === 'down' && i === n - 1 && listWrap(zone)) return;
   else exitZone(zone, dir);
 }
 
@@ -5019,7 +5065,7 @@ function onFocusIn(event) {
   }
   if (name === 'detail-episodes') snapRows(zone, +el.getAttribute('data-ep'), EP_PITCH);
   else if (name === 'panel' && ui.panel === 'episodes' && el.hasAttribute('data-pep')) snapRows(zone, +el.getAttribute('data-pep'), PEP_PITCH);
-  else if (CAT_MARKS[name] && zone.__rows) snapRows(zone, Array.prototype.indexOf.call(zone.children, el), CAT_PITCH);
+  else if (CAT_MARKS[name] && zone.__rows) snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch);
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
     if (item) showLiveInfo(item);
@@ -5500,6 +5546,7 @@ const ok = { down: false, long: false, timer: null, target: null };
 // OK is handled on keyup so that a long press (650 ms) can mean "favourite" instead.
 function onKeyDown(event) {
   const code = event.keyCode;
+  keyRepeat = !!event.repeat;
   ui.lastKey = Date.now();
   if (ui.saver) {
     event.preventDefault(); hideSaver(); ok.down = false; ok.long = true; ui.lastKey = Date.now();
@@ -5635,7 +5682,12 @@ function onFullscreenKey(event, code) {
     if (DIRS[code]) {
       event.preventDefault();
       if (player.seekPending !== null) commitSeek();
-      move(DIRS[code]); return;
+      // Up on the top row or Down on the bottom row, with nowhere left to go: the bar goes away (as Back does).
+      // Never with a panel open, and never from a held key (the next repeat would change channel).
+      const before = document.activeElement, vertical = code === KEY.UP || code === KEY.DOWN;
+      move(DIRS[code]);
+      if (vertical && !ui.panel && !event.repeat && document.activeElement === before && ui.overlay === 'menu') hideOverlay();
+      return;
     }
     if (code === KEY.BACK || code === KEY.ESC) {
       event.preventDefault();
@@ -5789,7 +5841,8 @@ function bindImages() {
   document.addEventListener('load', event => {
     const img = event.target;
     if (!img || img.tagName !== 'IMG') return;
-    if (img.getAttribute('data-auto') === 'gone' && logoGone(img)) img.remove();
+    // imgur's "removed" picture is never shown, wherever the image is (lists, title page, fullscreen)
+    if (logoGone(img) && (img.getAttribute('data-auto') === 'gone' || isImgurHost(img.currentSrc || img.src))) { if (img.hasAttribute('data-auto')) img.remove(); else img.style.display = 'none'; }
     else if (img.hasAttribute('data-auto')) img.classList.add('ok');   // shown only once it has really loaded: no broken-picture flash
   }, true);
 }

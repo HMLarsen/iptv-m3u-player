@@ -268,7 +268,51 @@ playback:
   `fitRows` / `snapRows`) through `rowMarks`; settings through
   `scrollMarks`. A new scrolling list must get its pair too.
 - **Category lists** are whole-row lists (`CAT_PITCH`): no row is ever
-  cut at the edge.
+  cut at the edge, and `fitRows(..., fill)` grows the rows a little
+  (`--row-h`) so the last one ends where the column ends, level with
+  the channel list.
+- **Back to the top (`listWrap`):** channels and category lists go back
+  to the first item from the last one, but never at once: the first
+  Down on the last item stops and shows a notice, a later separate
+  press goes to the top. A held key (`keyRepeat`) or presses less than
+  `WRAP_PAUSE` apart never wrap. Any new list that wraps must go
+  through `listWrap`.
+- **Gradient on something with a transparent border** (tabs, chosen
+  category, primary buttons): `background-origin: border-box`, set once
+  for every button and focusable element. Without it the gradient
+  repeats under the border and a strip of another colour shows at the
+  left and right edges.
+- **Two corner shapes only:** `var(--r)` (14 px) for every box (rows,
+  cards, covers, panels, dialogs, fields, tags, the preview frame) and
+  `999px` for pills (tabs, season chips, filters) and bars; `50%` for
+  round things. Never a literal radius (the small drawings inside the
+  settings card are the one exception: they are scaled-down pictures).
+- **One grid:** everything in a column starts and ends on the column's
+  edges (rows, fields, headings, covers, cards), and the page edges are
+  those of the top bar (`--edge`). Lists and grids have no side padding:
+  the focus ring is a border of the item itself. The preview frame is
+  drawn inside its box, so frame, channel name and programme card share
+  the same left and right lines.
+- **Preview hole:** `#preview` is transparent and its huge box-shadow is
+  the page background, so its `border-radius` is what rounds the video.
+- **Fullscreen bar:** Back closes it; so do Up on its top row and Down
+  on its bottom row (not with a panel open, not from a held key).
+- **imgur's "removed" picture** (161x81, `logoGone`) is never shown: the
+  captured `load` listener in `bindImages` removes or hides it for any
+  image, and the fullscreen logo shows only after it loaded as a real
+  picture.
+- **Title page placeholders:** while the provider answers
+  (`#detail.loading`) `renderDetailSkeleton` draws one shaped, still
+  placeholder (`DETAIL_SKELETON`: three chips, five facts, three rows of
+  pills) over chips, synopsis and facts card, hiding also what is
+  already known, so the page fills in one step. All placeholders use
+  `--sk`. "Você também pode gostar" (was "Parecidos"): heading and
+  covers wait as plain blocks (`.sk`, and `.cover:has(img:not(.ok))`);
+  the clapperboard shows only for a title whose picture is missing.
+  If the provider fails, `renderDetailInfo(item, {})` shows what the
+  list already knew.
+- **One check mark:** every tick in the app is `ic('check')` (the drawn
+  icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:
   not watched), same as holding OK on an episode.
   A season with every episode watched shows a tick on its chip (class

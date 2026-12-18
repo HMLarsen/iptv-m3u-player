@@ -38,7 +38,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(t => openDetail(getIndex(data[t].items).visible[7]), tab); await sleep(120);
     const early = await p.evaluate(() => { const h = id => Math.round(document.getElementById(id).getBoundingClientRect().height); const bg = (id, pseudo) => getComputedStyle(document.getElementById(id), pseudo || null).backgroundImage;
       return { loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent ? 'text' : h('detail-plot'), plotBg: /gradient/.test(bg('detail-plot')),
-        facts: /gradient/.test(bg('detail-facts', '::after')), eps: document.getElementById('detail-series').classList.contains('hidden') ? 'film' : /gradient/.test(bg('detail-episodes')),
+        facts: document.querySelectorAll('#detail-facts .fact.sk').length === 8 && document.querySelectorAll('#detail-facts .fact:not(.sk)').length === 0 && document.querySelectorAll('#detail-chips .sk').length === 3 && document.querySelectorAll('#detail-chips span:not(.sk)').length === 0 && document.getElementById('detail-similar-wrap').classList.contains('sk') && getComputedStyle(document.querySelector('#detail-similar-wrap h3')).color === 'rgba(0, 0, 0, 0)', eps: document.getElementById('detail-series').classList.contains('hidden') ? 'film' : /gradient/.test(bg('detail-episodes')),
         sim: document.querySelectorAll('#detail-similar .poster.sk').length, simShown: !document.getElementById('detail-similar-wrap').classList.contains('hidden'),
         focus: document.activeElement.id, moving: document.getAnimations().filter(a => a.effect && a.effect.target && document.getElementById('detail').contains(a.effect.target)).length }; });
     console.log(tab, 'loading :', JSON.stringify(early));
@@ -54,6 +54,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await sleep(1500);
     const late = await p.evaluate(() => ({ loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent.length, eps: document.getElementById('detail-episodes').children.length, after: getComputedStyle(document.getElementById('detail-facts'), '::after').content }));
     console.log(tab, 'loaded  :', JSON.stringify(late));
+    const left = await p.evaluate(() => document.querySelectorAll('#detail .sk').length + (document.getElementById('detail-facts').children.length ? 0 : 100));
+    if (left) bad(tab + ': shaped placeholders must be replaced by the facts: ' + left);
     if (late.loading || late.after !== 'none' || (tab === 'series' && late.eps < 2)) bad(tab + ': placeholders must go when the details arrive');
     await p.evaluate(() => closeDetail()); await sleep(300);
   }
@@ -83,6 +85,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const f1 = await p.evaluate(() => document.getElementById('detail').classList.contains('loading')); await sleep(900);
   const f2 = await p.evaluate(() => document.getElementById('detail').classList.contains('loading'));
   console.log('failure    :', f1, '->', f2); if (!f1 || f2) bad('placeholders must go when the provider fails');
+  const f3 = await p.evaluate(() => document.querySelectorAll('#detail-chips .sk, #detail-facts .sk').length); if (f3) bad('after a failure the page shows what it knows, not placeholders');
   // leaving in the middle and opening a cached title leaves nothing behind
   await p.evaluate(() => { window.__fail = false; window.__delay = 1200; closeDetail(); openDetail(getIndex(data.movies.items).visible[3]); }); await sleep(100);
   await p.evaluate(() => { closeDetail(); apiGet = window.__realGet; }); await sleep(1500);

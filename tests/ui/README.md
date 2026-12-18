@@ -32,9 +32,9 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `search` | unified search (channels, movies, series) and search by programme |
 | `reminders` | creating, firing, accepting and dismissing reminders |
 | `titles-and-filters` | grid filters, title page (button order, facts card, episode panel beside the title), similar titles, watched episodes, skip intro |
-| `skeleton` | cover placeholders, title page placeholders with a slow and a failing provider, nothing animated |
+| `skeleton` | cover placeholders, title page placeholders (shaped chips, facts and pills; heading and covers of the similar row) with a slow and a failing provider, nothing animated |
 | `remote-keys` | privilege present, keys asked one by one, play/pause, forward/back, next/previous, channel up/down; removing a favourite asks first ("Não" on the left, removal selected) |
-| `scroll-marks` | arrows on channels, film grid, categories and settings (start, middle, end, short list) at two sizes; category rows never cut; notices without full stop; holding OK on a season, tick on the chip of a fully watched season |
+| `scroll-marks` | arrows on channels, film grid, categories and settings (start, middle, end, short list) at two sizes; category rows never cut and filling the column; last item needs two separate presses to go back to the top; notices without full stop; holding OK on a season, tick on the chip of a fully watched season; no gradient strip at button edges; removed imgur logo hidden in fullscreen; Up / Down at the edge of the fullscreen bar close it |
 | `routes` | Back retraces title pages opened from similar titles, also after playing and from the search |
 | `vod-fullscreen` | film and episode in fullscreen at the three sizes: name and clock, menu fits, episode list, About panel |
 | `extras` | recent channels, watched films, new marks, up-next card, backup and restore |
