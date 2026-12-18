@@ -382,6 +382,13 @@ playback:
   were checked and are never sent (0 of 798): nothing is built on them.
 - **A boolean passed to `classList.toggle` must be a real boolean**
   (`!!value`): `undefined` makes it flip instead of turning off.
+- **Season description (`seasonPlot`):** with more than one season, the
+  page synopsis becomes the chosen season's `overview` when the provider
+  sends one (about 1 in 5), else the series' synopsis (`ui.detail.plot`).
+- **Home banner line (`#hero-meta`):** year, length and rating as small
+  chips (`.hm-chip`, rating with a comma), then up to three genres and
+  the category as plain text, without repeats. While it waits:
+  `HERO_SKELETON` (three chips and a bar).
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
 - **Hold OK on a season chip** marks the whole season watched (again:

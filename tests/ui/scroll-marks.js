@@ -118,7 +118,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const fresh = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), line = () => [q('.si-air').textContent, q('.si-new') ? q('.si-new').textContent : '', q('.si-count').textContent].join('|');
     data.infoCache = {}; switchTab('series', true); await wait(400); const it = data.series.items.find(i => /Dark/.test(i.name)); openDetail(it); await wait(1300);
     const d = ui.detail, out = { line1: line(), chips: [...document.querySelectorAll('#detail-seasons .season')].map(c => c.classList.contains('fresh')).join(), tagsS1: document.querySelectorAll('#detail-episodes .ep-new').length, poster1: q('#detail-poster').getAttribute('src') };
-    d.season = d.seasonKeys[1]; renderEpisodes(); await wait(100); out.line2 = line(); out.poster2 = q('#detail-poster').getAttribute('src');
+    out.plot1 = q('#detail-plot').textContent;
+    d.season = d.seasonKeys[1]; renderEpisodes(); await wait(100); out.line2 = line(); out.poster2 = q('#detail-poster').getAttribute('src'); out.plot2 = q('#detail-plot').textContent;
     d.season = d.seasonKeys[2]; renderEpisodes(); await wait(100); out.line3 = line(); out.tagsS3 = document.querySelectorAll('#detail-episodes .ep-new').length; out.poster3 = q('#detail-poster').getAttribute('src');
     const rows = Math.round(q('#detail-episodes').getBoundingClientRect().height); d.seasons[d.season].forEach(e => setSeen(it.key, e.id, true)); renderEpisodes(); await wait(80);
     out.afterSeen = document.querySelectorAll('#detail-episodes .ep-new').length + '|' + line() + '|' + q('#detail-seasons .season:nth-child(3)').classList.contains('fresh'); out.sameHeight = rows === Math.round(q('#detail-episodes').getBoundingClientRect().height);
@@ -132,7 +133,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const body = document.getElementById('diag-body').textContent; out.survey = /Amostra: \d+ séries/.test(body) && /Episódio com sinopse: \d+ de \d+ \(50%\)/.test(body) && /Episódio com legendas: 0 de/.test(body) && /Temporada com capa própria: \d+ de \d+ \(50%\)/.test(body); out.open = !document.getElementById('diag').classList.contains('hidden'); closeDiag(); return out; });
   console.log('seasons  :', JSON.stringify(fresh));
   if (fresh.line1 !== "estreou em 01/12/2017||8 episódios" || fresh.chips !== 'false,false,true' || fresh.tagsS1 !== 0 || !/21\/06\/2019/.test(fresh.line2) || !/poster3/.test(fresh.poster2) || fresh.poster1 === fresh.poster2 || fresh.poster3 !== fresh.poster1
-    || fresh.line3 !== '|2 novos|8 episódios' || fresh.tagsS3 !== 2 || fresh.afterSeen !== '0|||8 episódios|false' || !fresh.sameHeight || !fresh.survey || !fresh.open || !fresh.backToChip || !fresh.backLeaves || fresh.panel !== '2|false,false,true') bad('season line, season cover, new episodes or the series sampler');
+    || fresh.line3 !== '|2 novos|8 episódios' || fresh.tagsS3 !== 2 || fresh.afterSeen !== '0|||8 episódios|false' || !fresh.sameHeight || !fresh.survey || !fresh.open || !/vinda da API/.test(fresh.plot1) || fresh.plot2 !== 'A segunda temporada, contada pelo provedor.' || !fresh.backToChip || !fresh.backLeaves || fresh.panel !== '2|false,false,true') bad('season line, season cover, new episodes or the series sampler');
   // ---- every unfinished episode keeps its own stopping point: bar + time left on its row, and it resumes from there
   const parts = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
     switchTab('series', true); await wait(400); const it = data.series.items.find(i => /Dark/.test(i.name)); delete resume.series[it.key]; openDetail(it); await wait(1300);
@@ -165,7 +166,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     setSeen(it.key, eps[4].id, false); settings.hideEpImages = false; closeDetail();
     switchTab('settings', true); await wait(300); const b = q('#set-epimg'), v = () => q('#set-epimg-value').textContent; const v0 = v(); b.click(); await wait(80); const v1 = v(), saved = settings.hideEpImages; b.click(); await wait(80); out.setting = v0 === 'Desligado' && v1 === 'Ligado' && saved === true && settings.hideEpImages === false; return out; });
   console.log('episode  :', JSON.stringify(epi));
-  if (!epi.before || !epi.offAtFirst || epi.head !== 'T1 E1  ·  Capítulo 1 | estreou em 01/12/2017  ·  ★ 8,4' || !/episódio 1 da temporada 1/.test(epi.plot) || !epi.shown || !epi.notYet || !epi.picture || !epi.plain || !epi.third || !epi.left || !epi.secret || !epi.seenShows || !epi.setting) bad('episode under the cursor: synopsis, picture, spoiler setting');
+  if (!epi.before || !epi.offAtFirst || epi.head !== 'T1 E1  ·  Capítulo 1 | 01/12/2017  ·  ★ 8,4' || !/episódio 1 da temporada 1/.test(epi.plot) || !epi.shown || !epi.notYet || !epi.picture || !epi.plain || !epi.third || !epi.left || !epi.secret || !epi.seenShows || !epi.setting) bad('episode under the cursor: synopsis, picture, spoiler setting');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   await b.close();
   if (errs.length) process.exit(1);

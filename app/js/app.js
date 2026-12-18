@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.35';
+const VERSION = '3.4.36';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2721,20 +2721,26 @@ function setHero(item) {
   if (item.kind !== 'movie' || data.infoCache[src.key] || !data.source || data.source.type !== 'xtream') return;
   // details on their way: line and synopsis wait as still placeholders (CSS only)
   $('hero').classList.add('loading');
+  setHtml($('hero-meta'), HERO_SKELETON);
   timers.hero = setTimeout(() => {
     apiGet('get_vod_info', '&vod_id=' + encodeURIComponent(src.id)).then(res => {
       data.infoCache[src.key] = res || {}; capInfoCache();
       if (ui.heroItem === item) { $('hero').classList.remove('loading'); fillHero(item, (res || {}).info || null); }
-    }).catch(() => { if (ui.heroItem === item) $('hero').classList.remove('loading'); });
+    }).catch(() => { if (ui.heroItem === item) { $('hero').classList.remove('loading'); fillHero(item, null); } });
   }, 300);
 }
+// the line under the title while it waits: the three chips most films end up with, then the genres
+const HERO_SKELETON = '<span class="hm-chip">0000</span><span class="hm-chip">0h 00min</span><span class="hm-chip">★ 0,0</span><span class="hm-text"></span>';
 function fillHero(item, info) {
   info = info || {};
   const year = String(info.releasedate || info.releaseDate || item.year || '').slice(0, 4);
   const rating = info.rating || item.rating;
   const duration = fmtDuration(info.duration);
-  $('hero-meta').textContent = [year, duration, info.genre || item.genre, rating && +rating ? '★ ' + rating : '', catPlain(item.cat)]
-    .filter(Boolean).join('  ·  ');
+  // year, length and rating as small chips (the look of the title page), then genres and category as plain text
+  const chip = (text, cls) => text ? '<span class="hm-chip' + (cls || '') + '">' + escapeHtml(text) + '</span>' : '';
+  const genres = String(info.genre || item.genre || '').split(/\s*[,/|]\s*/).filter(Boolean).slice(0, 3);
+  setHtml($('hero-meta'), chip(year) + chip(duration) + chip(rating && +rating ? '★ ' + String(Math.round(+rating * 10) / 10).replace('.', ',') : '', ' star') +
+    '<span class="hm-text">' + escapeHtml(genres.concat(catPlain(item.cat) || []).filter((g, i, all) => all.findIndex(x => normalize(x) === normalize(g)) === i).join('  ·  ')) + '</span>');
   $('hero-plot').textContent = info.plot || info.description || item.plot || '';
   // The wide picture of a film comes only with its details (one request per film), so it is remembered on the
   // item once seen. Until the right picture has loaded the banner is plain: never the previous film's picture,
@@ -3229,7 +3235,8 @@ function renderDetailInfo(item, info) {
   setHtml($('detail-chips'), chips.join(''));
   const genres = String(info.genre || item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean).slice(0, 6);
   setHtml($('detail-genres'), '');   // genres are a row of the card below, with cast and direction
-  $('detail-plot').textContent = info.plot || info.description || item.plot || '';
+  ui.detail.plot = info.plot || info.description || item.plot || '';
+  seasonPlot();
 
   const facts = [];
   const fact = (label, value) => { if (value) facts.push('<div class="fact"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>'); };
@@ -3415,7 +3422,7 @@ function fillDetail(item, res, switching) {
     });
     const about = {};
     (Array.isArray(res.seasons) ? res.seasons : []).forEach(sn => {
-      if (sn && sn.season_number !== undefined) about[String(sn.season_number)] = { air: String(sn.air_date || ''), cover: fixLogo(sn.cover_big || sn.cover || '') };
+      if (sn && sn.season_number !== undefined) about[String(sn.season_number)] = { air: String(sn.air_date || ''), cover: fixLogo(sn.cover_big || sn.cover || ''), overview: String(sn.overview || '').trim() };
     });
     ui.detail.seasonAbout = about;
     setSeasons(item, seasons);
@@ -3450,6 +3457,14 @@ function seasonChips() {
     chips[i].classList.toggle('fresh', eps.some(e => epNew(d.item.key, e)));
   }
 }
+// The synopsis on the page: the chosen season's own description when the provider sends one (few do) and the
+// series has more than one season; otherwise the series' synopsis.
+function seasonPlot() {
+  const d = ui.detail;
+  if (!d) return;
+  const about = (d.seasonAbout || {})[String(d.season)] || {};
+  $('detail-plot').textContent = (d.seasonKeys && d.seasonKeys.length > 1 && about.overview) || d.plot || '';
+}
 // Line under the season chips (how many episodes, when it first aired, how many are new) and the season's own
 // cover on the page, when the provider has one and the series has more than one season.
 function seasonLine(list) {
@@ -3461,6 +3476,7 @@ function seasonLine(list) {
   setHtml($('detail-season-info'), '<span class="si-air">' + (aired ? 'estreou em ' + escapeHtml(aired) : '') + '</span>' +
     (fresh ? '<b class="si-new">' + (fresh === 1 ? '1 novo' : fmt(fresh) + ' novos') + '</b>' : '') +
     '<span class="si-count">' + escapeHtml(parts.join('')) + '</span>');
+  seasonPlot();
   if (d.seasonKeys && d.seasonKeys.length > 1) {
     const poster = $('detail-poster'), want = about.cover || d.item.logo || '';
     if (want && poster.__shown !== want) { poster.__shown = want; poster.style.display = ''; poster.src = thumbUrl(want); }
@@ -3478,7 +3494,7 @@ function showEpisodeInfo(e) {
   if (!d || !e || (!e.plot && !e.image)) { hideEpisodeInfo(); return; }
   const aired = fmtDate(e.date);
   $('de-head').textContent = 'T' + d.season + ' E' + (e.num || '?') + (e.title ? '  ·  ' + e.title : '');
-  $('de-sub').textContent = [aired ? 'estreou em ' + aired : '', e.rating ? '★ ' + String(Math.round(e.rating * 10) / 10).replace('.', ',') : ''].filter(Boolean).join('  ·  ');
+  $('de-sub').textContent = [aired, e.rating ? '★ ' + String(Math.round(e.rating * 10) / 10).replace('.', ',') : ''].filter(Boolean).join('  ·  ');
   $('de-plot').textContent = e.plot;
   const hidden = !!(e.image && settings.hideEpImages && !isSeen(d.item.key, e.id));
   box.classList.toggle('noimg', !e.image);

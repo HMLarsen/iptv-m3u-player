@@ -82,7 +82,7 @@ http.createServer((req, res) => {
         const eps = {};
         for (let s = 1; s <= 3; s++) { eps[s] = []; for (let e = 1; e <= 8; e++) eps[s].push({id:String(900000+ (+q.series_id)*100 + s*10+e),episode_num:e,title:'Capítulo '+e,container_extension:'mp4',added:String(Math.floor(Date.now()/1000) - (s === 3 && e >= 7 ? 86400 : 90 * 86400)),subtitles:[],info:{duration:'00:4'+e+':00',duration_secs:2400+e*60,plot:e % 2 ? 'Sinopse do episódio ' + e + ' da temporada ' + s + '.' : '',movie_image:e % 2 ? '/img/backdrop.svg' : '',release_date:e % 2 ? '2017-12-0' + e : '',rating:e === 1 ? '8.4' : ''}}); }
         // seasons 1 and 2 are described by the provider (the second with its own cover); the third is not
-        const seasons = [{season_number:1,air_date:'2017-12-01',episode_count:8,name:'Temporada 1',overview:'',cover:'',cover_big:'',vote_average:0},{season_number:2,air_date:'2019-06-21',episode_count:8,name:'Temporada 2',overview:'',cover:'/img/poster3.svg',cover_big:'/img/poster3.svg',vote_average:0}];
+        const seasons = [{season_number:1,air_date:'2017-12-01',episode_count:8,name:'Temporada 1',overview:'',cover:'',cover_big:'',vote_average:0},{season_number:2,air_date:'2019-06-21',episode_count:8,name:'Temporada 2',overview:'A segunda temporada, contada pelo provedor.',cover:'/img/poster3.svg',cover_big:'/img/poster3.svg',vote_average:0}];
         out = {seasons,info:{name:'x',plot:'Sinopse completa da série, vinda da API.',cast:'Fulano, Beltrana',genre:'Drama',releaseDate:'2021-03-01',rating:'8.1',backdrop_path:['/img/backdrop.svg']},episodes:eps}; break; }
       case 'get_short_epg': {
         const now = Math.floor(Date.now()/1000), start = now - 1500, id = +q.stream_id;

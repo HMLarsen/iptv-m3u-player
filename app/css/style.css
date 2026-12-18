@@ -1256,7 +1256,8 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 /* ---------- home banner while the film's details are on their way ----------
    The title is known at once; the line under it and the synopsis wait as still blocks in the places they
    will take; the picture side stays plain until the picture fades in (one class on one element: nothing to pay while moving along the row). */
-#hero.loading #hero-meta { width: 44%; color: transparent; border-radius: var(--r); background: var(--sk); }
+#hero.loading #hero-meta > * { color: transparent; background: var(--sk); border-radius: var(--r); }
+#hero.loading .hm-text { flex: 0 0 240px; height: 20px; }
 #hero.loading #hero-plot {
   display: block; height: 59px; width: 92%; color: transparent; border-radius: var(--r);
   background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 30px);
@@ -1300,3 +1301,9 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #de-sub { display: block; margin-top: 2px; font-size: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #de-sub:empty { display: none; }
 #de-plot { margin-top: 6px; font-size: 22px; line-height: 1.4; color: #e9e2ff; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---------- home banner: the line under the title ---------- */
+#hero-meta { display: flex; align-items: center; gap: 10px; height: 34px; margin-top: 10px; color: var(--muted); }
+.hm-chip { flex: 0 0 auto; font-size: 19px; font-weight: 600; line-height: 34px; padding: 0 12px; border-radius: var(--r); color: var(--text); background: rgba(170, 130, 255, .18); }
+.hm-chip.star { color: var(--accent); background: rgba(255, 215, 94, .2); }
+.hm-text { flex: 0 1 auto; min-width: 0; margin-left: 6px; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
