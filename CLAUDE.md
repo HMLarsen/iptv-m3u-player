@@ -378,6 +378,10 @@ playback:
   (`tests/ui/scroll-marks.js` compares positions). Do not give these blocks a height of their own again.
 - **Settings list, bottom edge:** the "more below" arrow floats over the last row and a row may show cut
   under it. The owner prefers it this way (a version that ended the rows at the arrow was undone in 3.4.41).
+- **Playback speed is not possible on this TV (tested 19 December 2026, do not build it):** AVPlay `setSpeed`
+  only takes whole numbers and is trick play by seeking. A web `<video>` with `playbackRate` was tried on the TV
+  with a temporary test (3.4.42, removed in 3.4.43): sound only at 1x (silent at 0.5x, 1.5x and 3x), and the real
+  speed was wrong (1.5x asked ran at 0.77x, 3x at 1.53x, even 1x at 0.87x).
 - **Closing the title page (`closeDetail`)** stops its timers (`epImage`, `epNext`, `seasonCover`), empties
   `epPics` and clears the image handlers. Anything new the page starts must be stopped there too.
 - **Episode picture states (`#detail-ep` classes):** the box is always 16:9 (size set in `fitSynopsis`) and
