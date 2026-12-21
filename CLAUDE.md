@@ -21,10 +21,35 @@ Overview and install steps are in `README.md`.
 - **Markup is written only by `setHtml` / `addHtml`**, and every value that
   comes from the provider goes through `escapeHtml` first. No inline
   handlers, no `eval`, no remote script on the TV.
-- **Syntax:** ES2020 at most (`const`/`let`, arrows, `async`/`await`); the
-  target is the TV browser, Chromium 108 (Tizen 8.0), written to also run
-  on Chromium 94. Check the Samsung web engine table before using a newer
-  web feature. `npm run lint` must report nothing.
+- **Two TVs, both must work perfectly (owner's rule, 21 Dec 2026).** Every
+  change and every review is checked against both:
+  - the owner's TV: Samsung QN55QN85DBGXZD, 2024, Tizen 8.0, **Chromium 108**;
+  - his mother's TV: Samsung QN55Q80AAGXZD, 2021, Tizen 6.0, **Chromium 76**.
+  Write for Chromium 108 and use its features; anything newer than
+  Chromium 76 needs a fallback that gives the same result there, without
+  costing the new TV speed or memory:
+  - **JavaScript:** ES2019 syntax (no `?.`, no `??`: lint parses at 2019);
+    no built-in newer than Chromium 76 unless checked first (lint blocks
+    the usual ones: `.at()`, `replaceAll`, `structuredClone`, ...).
+  - **CSS:** `app/js/compat.js` runs in `<head>`, marks `<html>` with what
+    the engine lacks (`no-fgap`, `no-inset`, `no-ar`, `no-clip`, `no-has`)
+    and only then loads `app/css/old.css`. Its first part is generated from
+    `style.css` by `npm run build:old` (flex `gap` → margins, `inset` →
+    four sides, `overflow: clip` → hidden); the hand-written part below it
+    covers `aspect-ratio`, `:has()` and the few cases margins get wrong.
+    After any change to `style.css`, run `npm run build:old`
+    (`npm run check` fails when it is stale).
+  - **Check it:** `npm run test:old` runs the screen sweep in Chromium 76
+    (Electron 6, fetched by the test into `tests/old/.engine`) and in
+    today's Chromium, at the three interface sizes, and compares every
+    screen; side-by-side pictures of the ones that differ go to
+    `tests/old/out/`. Look at them.
+  - Look up the Samsung web engine table before using a web feature.
+- **Three interface sizes, always (owner's rule).** Normal, reduced and
+  enlarged (`settings.uiScale` 0, 1, 2) must all look right on both TVs.
+  Every layout change is checked at the three (`tests/ui/layout.js`,
+  `npm run sweep 0|1|2`, `npm run test:old`).
+- `npm run lint` must report nothing.
 - **On every change:** maximum performance and a polished UI. Navigation
   is instant: no transition on focus, tab change or opening a layer.
   Animation only for things that wait or arrive (loading, notices). The
@@ -402,7 +427,10 @@ playback:
     is probed first (`remoteProbe`); then adopted (saved, app restarts) or held while something plays in full
     screen (`remoteAdopt`, `remote.pending`); a list that does not open is refused, remembered
     (`remote.failed`) and reported. Once a list is on screen the TV reports what it found
-    (`remoteReportLoaded`).
+    (`remoteReportLoaded`), with the account's end date (`accountExp`; sent again by `remoteExpiryCheck`
+    when the hourly re-read finds a new one, after a renewal).
+  - `{"t":"reload"}` on the live connection (the portal's "Recarregar o app na TV", 3.8.0): `remoteRestart()`
+    stops the video, writes the backup and restarts the app.
   - **Only an answer with `mugar: 1` and status 404 marks the TV unpaired**; any other answer is "offline" and
     changes nothing. Two 401s with `mugar: 1` make a new identity. The list on screen is kept in every case.
   - Every request to the server goes to a fixed path (`/api/device/check`, `/status`): ids in the body.

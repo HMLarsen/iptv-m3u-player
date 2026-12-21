@@ -49,6 +49,9 @@ button:disabled { opacity: .55; cursor: default; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255, 255, 255, .04); font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip.dim { color: var(--muted); }
+.chip.warn { color: var(--warn); border-color: rgba(255, 209, 102, .45); }
+.chip.bad { color: var(--bad); border-color: rgba(255, 122, 138, .5); }
+button.reload { margin-top: 12px; }
 .dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #5d5485; }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgba(123, 227, 160, .18); }
 .live { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(123, 227, 160, .16); }

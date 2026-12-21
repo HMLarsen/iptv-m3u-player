@@ -99,6 +99,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (!(await until(async () => /Aplicada · \d/.test(await tvCard('TV da sala')), 20000))) fail('portal does not show it applied: ' + await tvCard('TV da sala'));
   if (!(await until(() => tv.evaluate(() => liveOpen()), 8000))) fail('no live connection after the restart');
   const listA = s.id;
+  // the account's end date (the mock says 40 days from now) reaches the portal with the report
+  if (!(await until(async () => /Vence em \d\d\/\d\d\/\d{4}/.test(await tvCard('TV da sala')), 20000))) fail('end date not on the portal: ' + await tvCard('TV da sala'));
+
+  /* 4b. "Recarregar o app na TV" from the phone: the app starts again, with the same list, and is back online */
+  await tv.evaluate(() => { window.__before = 1; });
+  await portal.click('#tvs .card button.reload'); await portal.waitForSelector('#ask[open]'); await portal.click('#ask-ok');
+  if (!(await until(() => tv.evaluate(() => !window.__before).catch(() => false), 15000))) fail('the TV did not restart');
+  await runningOn(tv, 'localhost');
+  if (!(await until(() => tv.evaluate(() => liveOpen()), 10000))) fail('no live connection after the restart from the portal');
+  if (!(await until(async () => /Ligada agora/.test(await tvCard('TV da sala')), 15000))) fail('portal does not see it back');
 
   /* 5. a change while a film plays in full screen waits for the film to stop */
   await tv.evaluate(() => { const film = data.movies.items[0]; playItem(film, { full: true }); });

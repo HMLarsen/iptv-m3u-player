@@ -24,6 +24,8 @@ node_modules/
 tests/ui/out/
 tests/sweep/out/
 remote/test/out/
+tests/old/out/
+tests/old/.engine/
 *.log
 
 # Cloudflare tooling for remote/

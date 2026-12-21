@@ -26,6 +26,15 @@ The portal shows per TV, live: online or when it was last seen, the list chosen,
 not open it), plus its app version and the short code it shows on screen. Each list shows its server (never
 the rest of the address) and a chip for every TV on it.
 
+**End date of the account.** With an Xtream list the TV reads, from the provider, when the account ends and
+sends it in its report (again when the hourly re-read finds a new date, after a renewal). The TV and its list
+show "Vence em dd/mm/aaaa", yellow a week before with the days left, red "Venceu em" after, or "Sem
+vencimento". Plain M3U lists have no such date.
+
+**Recarregar o app na TV.** On a TV that is on, the portal can restart the Mugar app (a stuck TV, or to read
+the list again now) after a confirmation. The server sends only `{"t":"reload"}` over that TV's live
+connection; at most once every 20 seconds per TV, and never to a TV that is off (`409`).
+
 ## Pairing and keys
 
 A TV makes its identity on first use: an id, a token and an ECDH key pair (P-256). Its QR code holds
@@ -151,7 +160,8 @@ All requests are `POST` with a JSON body and `Authorization: Bearer <token>`; id
   `HKDF-SHA256(ECDH(tv private, pub), salt "mugar-pair-v2", info "tv|" + id)`. `payload` is
   base64url(iv ‖ AES-GCM) of `{url, name}`, or `null`.
 - `POST /api/device/status {id, status}`, status sealed the same way:
-  `{for: <at>, ok, pending?, live, movies, series, app, error?}`.
+  `{for: <at>, ok, pending?, live, movies, series, exp?, app, error?}` (`exp`: when the provider account
+  ends, Unix seconds, `0` for never; only for Xtream lists).
 - Live: `wss://<portal>/api/live` with subprotocols `mugar.v1` and `tv.<id>.<token>` (paired) or
   `wait.<id>` (showing its code). Send `ping` every 25 s (answered `pong` without waking the Hub). Messages:
-  `{"t":"check"}`.
+  `{"t":"check"}` (ask again), `{"t":"reload"}` (restart the app: sent by the owner from the portal).

@@ -334,6 +334,17 @@ async function owner(request, env, ctx, path) {
     ring(env, ctx, { owner: true, tvs: [data.id] });
     return json({ ok: true });
   }
+  if (path === 'tv/reload') {
+    // restart the app on a TV that is on now (to unstick it from afar); the TV gets only {"t":"reload"}
+    if (!TV_ID.test(data.id || '')) return json({ error: 'dados inválidos' }, 400);
+    const tv = await db.prepare('SELECT token_hash FROM tvs WHERE id = ?').bind(data.id).first();
+    if (!tv || !tv.token_hash) return json({ error: 'esta TV não existe mais' }, 404);
+    let sent = { sent: 0 };
+    try { sent = await (await hub(env).fetch('https://hub/reload', { method: 'POST', body: JSON.stringify({ id: data.id }) })).json(); } catch (e) { /* hub away */ }
+    if (sent.wait) return json({ error: 'a TV acabou de receber esse pedido: espere alguns segundos' }, 429);
+    if (!sent.sent) return json({ error: 'a TV está desligada' }, 409);
+    return json({ ok: true });
+  }
   if (path === 'tv/remove') {
     if (!TV_ID.test(data.id || '')) return json({ error: 'dados inválidos' }, 400);
     await db.prepare('DELETE FROM tvs WHERE id = ?').bind(data.id).run();
@@ -377,6 +388,7 @@ export class Hub extends DurableObject {
     if (path === '/connect') return this.connect(request);
     if (path === '/notify') { this.notify(await request.json()); return new Response(null, { status: 204 }); }
     if (path === '/presence') return Response.json({ online: this.online() });
+    if (path === '/reload') return Response.json(this.reload(String((await request.json()).id || '')));
     return new Response('not found', { status: 404 });
   }
   connect(request) {
@@ -416,6 +428,17 @@ export class Hub extends DurableObject {
     if (what.owner) this.send('owner', '{"t":"refresh"}');
     if (what.closeOwners) for (const ws of this.ctx.getWebSockets('owner')) this.close(ws, 4003, 'signed out');
     if ((what.drop || []).length) this.presence();
+  }
+  // one restart per TV every 20 seconds at most; only to a TV that is on now
+  reload(id) {
+    this.reloaded = this.reloaded || new Map();
+    const at = Date.now(), last = this.reloaded.get(id) || 0;
+    if (!this.online().includes(id)) return { sent: 0 };
+    if (at - last < 20000) return { sent: 0, wait: true };
+    this.reloaded.set(id, at);
+    if (this.reloaded.size > 500) this.reloaded.clear();
+    this.send('tv:' + id, '{"t":"reload"}');
+    return { sent: 1 };
   }
   webSocketMessage(ws, message) { if (message === 'ping') ws.send('pong'); }
   webSocketClose(ws) { this.gone(ws); }

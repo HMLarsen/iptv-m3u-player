@@ -91,7 +91,7 @@ let tv1, tv2;
 try {
   /* ---------- an outsider, before and after the account exists ---------- */
   check('state before set-up', (await (await api('state')).json()).setup === false);
-  for (const route of ['data', 'list/save', 'list/remove', 'tv/pair', 'tv/note', 'tv/rename', 'tv/assign', 'tv/remove', 'logout', 'logout-all', 'password']) {
+  for (const route of ['data', 'list/save', 'list/remove', 'tv/pair', 'tv/note', 'tv/rename', 'tv/assign', 'tv/reload', 'tv/remove', 'logout', 'logout-all', 'password']) {
     const res = await api(route, {});
     if (res.status !== 401) check('no session: ' + route + ' refused', false, String(res.status));
   }
@@ -170,7 +170,34 @@ try {
   check('the list carries a chip for the TV on it, with its online dot', await page.evaluate(() => !!document.querySelector('#lists .card .chip .dot.on')));
   await tv1.report(pairPub, { for: r.body.at, ok: true, live: 1800, movies: 20000, series: 6000, app: '3.7.0' });
   check('the portal shows it applied, live, without reloading', await until(() => page.evaluate(() => /Aplicada · 1\.800 canais/.test(document.querySelector('#tvs .state').textContent))));
+  // the end date of the list's account, as the TV read it from the provider
+  const day = 86400, nowS = () => Math.floor(Date.now() / 1000), full = { for: r.body.at, ok: true, live: 1800, movies: 20000, series: 6000, app: '3.7.0' };
+  await tv1.report(pairPub, Object.assign({ exp: nowS() + 3 * day + 3600 }, full));
+  check('the end date shows on the TV and on its list, marked a week before', await until(() => page.evaluate(() => {
+    const t = document.querySelector('#tvs .chip.warn'), l = document.querySelector('#lists .chip.warn');
+    return !!t && !!l && /^Vence em \d\d\/\d\d\/\d{4} \(3 dias\)$/.test(t.textContent) && /^Vence em/.test(l.textContent); })));
+  await tv1.report(pairPub, Object.assign({ exp: nowS() - day }, full));
+  check('an ended account says so', await until(() => page.evaluate(() => { const t = document.querySelector('#tvs .chip.bad'); return !!t && /^Venceu em/.test(t.textContent); })));
+  await tv1.report(pairPub, Object.assign({ exp: 0 }, full));
+  check('an account with no end date says so', await until(() => page.evaluate(() => /Sem vencimento/.test(document.querySelector('#tvs .chips').textContent))));
+  await tv1.report(pairPub, Object.assign({ exp: nowS() + 200 * day }, full));
+  check('a far end date is a plain chip', await until(() => page.evaluate(() => /Vence em/.test(document.querySelector('#tvs .chips').textContent) && !document.querySelector('#tvs .chip.warn, #tvs .chip.bad'))));
   await shot('03-applied');
+
+  // restarting the app on a TV from the portal: only to a TV that is on, at most every 20 seconds
+  const owner = { headers: { Authorization: 'Bearer ' + await page.evaluate(() => localStorage.getItem('mugar.session')) } };
+  tv1.rings.length = 0;
+  await page.click('#tvs .card button.reload'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
+  check('"Recarregar" reaches the TV at once, and nothing else travels with it', await until(() => tv1.rings.includes('{"t":"reload"}'), 4000) && tv1.rings.every(m => m === '{"t":"reload"}'));
+  await noticeSays(/recarregando/);
+  check('a second restart right after is held', (await api('tv/reload', { id: tv1.id }, owner)).status === 429);
+  check('a TV that does not exist cannot be restarted', (await api('tv/reload', { id: 'A'.repeat(22) }, owner)).status === 404);
+  check('nobody else can restart a TV', (await api('tv/reload', { id: tv1.id })).status === 401);
+  tv1.ws.close(); clearInterval(tv1.ping);
+  check('a TV that is off has no restart button', await until(() => page.evaluate(() => !document.querySelector('#tvs .card button.reload')), 15000));
+  check('nor can it be restarted', (await api('tv/reload', { id: tv1.id }, owner)).status === 409);
+  await tv1.listen(true);
+  await until(() => page.evaluate(() => !!document.querySelector('#tvs .card button.reload')), 8000);
 
   // editing: the address is never shown and must be typed again; the TV gets the new one in the same request
   await page.click('#lists .card button.ghost');

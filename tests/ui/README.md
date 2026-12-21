@@ -29,7 +29,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | Script | Covers |
 |---|---|
 | `per-list` | favourites, progress and recent channels kept apart per list; old data adopted by the list in use; backup of every list; only the most recent lists kept; changing list restarts the app |
-| `remote-tv` | the TV app with the portal and the server in Cloudflare's runtime (needs Wrangler, installed by `npm ci`): only the code on a TV with no list (read back module by module), pairing heard at once, a list that does not open refused and reported, a good one adopted, a change held during a film, stray answers never unpairing, the server going away and back, removal and re-pairing with the same code, two TVs on one list, the identity never in a backup, a refused token making a new identity |
+| `remote-tv` | the TV app with the portal and the server in Cloudflare's runtime (needs Wrangler, installed by `npm ci`): only the code on a TV with no list (read back module by module), pairing heard at once, a list that does not open refused and reported, a good one adopted, a change held during a film, stray answers never unpairing, the server going away and back, removal and re-pairing with the same code, two TVs on one list, the identity never in a backup, a refused token making a new identity, the account's end date on the portal, "Recarregar o app na TV" restarting the app and bringing it back online |
 | `cache` | disk cache format, no parse or write when the provider answers the same, old and damaged records |
 | `hostile` | a provider that sends markup in every text field: nothing is rendered as HTML or run |
 | `layout` | every screen at the three interface sizes: text leaving its box or overlapping its neighbour, with the old `<button>` default the TV browser uses |
@@ -58,3 +58,12 @@ real provider, or performance on the device.
 
 Load and memory measurements with a provider-sized catalogue are separate:
 `npm run perf` (see `tests/perf/load.js`).
+
+## The 2021 TV (`tests/old/`)
+
+`npm run test:old` runs the screen sweep (`tests/sweep/screens.js`) twice, at the three interface sizes:
+in Chromium 76, the web engine of 2021 Samsung TVs (Electron 6 driven by puppeteer-core 1.17, installed
+on first use into `tests/old/.engine`, not a project dependency), and in today's Chromium. It compares every
+pair pixel by pixel and fails on a screen that differs by 6% or more; the side-by-side pictures (old on the
+left) are in `tests/old/out/`. Text is drawn slightly differently by the two engines, so a few percent is
+normal; a layout defect moves whole blocks. On Linux it needs `xvfb-run`.

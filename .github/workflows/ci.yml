@@ -25,6 +25,8 @@ jobs:
       - run: npm test
       # nothing private tracked (config.js, build output, list addresses with a login) and one version everywhere
       - run: npm run check:repo
+      # app/css/old.css matches style.css (npm run build:old)
+      - run: npm run check:old
       - run: npm run audit
   remote:
     name: Remote server and portal (Cloudflare runtime, phone browser)
@@ -66,5 +68,27 @@ jobs:
         with:
           name: ui-screens
           path: tests/ui/out/
+          retention-days: 7
+          if-no-files-found: ignore
+  old-tv:
+    name: 2021 TV engine (Chromium 76) against today's, every screen at the three interface sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      # Electron 6 (Chromium 76) is fetched by the test itself into tests/old/.engine; it needs a display
+      - run: sudo apt-get install -y xvfb libgtk-3-0 libnss3 libxss1
+      - run: npm run test:old
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: old-tv-screens
+          path: tests/old/out/pair-*
           retention-days: 7
           if-no-files-found: ignore

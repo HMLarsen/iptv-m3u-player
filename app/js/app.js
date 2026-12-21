@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.7.1';
+const VERSION = '3.8.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2991,6 +2991,7 @@ function accountFacts() {
 }
 function renderAccount() {
   const a = data.account;
+  remoteExpiryCheck();
   $('set-account-value').textContent = a ? (a.status === 'Active' ? 'Ativa' : (a.status || '')) : (data.live.items.length ? 'M3U' : '');
   if (ui.setId === 'set-account') refreshSetCard();
 }
@@ -5906,7 +5907,7 @@ function unb64u(text) {
 }
 const sha256Bytes = text => crypto.subtle.digest('SHA-256', typeof text === 'string' ? new TextEncoder().encode(text) : text).then(b => new Uint8Array(b));
 function remoteSave() {
-  saveJson(LS_REMOTE, { v: 2, id: remote.id, token: remote.token, priv: remote.priv, pub: remote.pub, paired: remote.paired, listName: remote.listName, reported: remote.reported, failed: remote.failed });
+  saveJson(LS_REMOTE, { v: 2, id: remote.id, token: remote.token, priv: remote.priv, pub: remote.pub, paired: remote.paired, listName: remote.listName, reported: remote.reported, failed: remote.failed, sentExp: remote.sentExp });
 }
 async function remoteNew() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
@@ -5933,6 +5934,7 @@ function remoteLoad() {
       if (saved && saved.v === 2 && /^[A-Za-z0-9_-]{22}$/.test(saved.id || '') && /^[A-Za-z0-9_-]{43}$/.test(saved.token || '') && saved.priv && /^[A-Za-z0-9_-]{87}$/.test(saved.pub || '')) {
         remote.id = saved.id; remote.token = saved.token; remote.priv = saved.priv; remote.pub = saved.pub; remote.paired = !!saved.paired;
         remote.listName = String(saved.listName || ''); remote.reported = +saved.reported || 0; remote.failed = +saved.failed || 0;
+        remote.sentExp = typeof saved.sentExp === 'number' ? saved.sentExp : undefined;
         await remoteDerived();
       } else await remoteNew();
       return true;
@@ -5983,12 +5985,27 @@ function remoteReportLoaded(at) {
     waited += 2000;
     const loaded = hasContent() && (data.source && data.source.type === 'xtream' ? data.movies.loaded && data.series.loaded : true);
     if (!loaded && waited < 90000) return;
-    clearInterval(timers.remoteReport);
-    const status = hasContent()
-      ? { for: at, ok: true, live: data.live.items.length, movies: data.movies.items.length, series: data.series.items.length }
-      : { for: at, ok: false, error: 'a lista não carregou na TV' };
-    remoteReport(status).then(sent => { if (sent) { remote.reported = at; remoteSave(); } });
+    clearInterval(timers.remoteReport); timers.remoteReport = null;
+    const status = hasContent() ? remoteLoadedStatus(at) : { for: at, ok: false, error: 'a lista não carregou na TV' };
+    remoteReport(status).then(sent => { if (sent) { remote.reported = at; remote.sentExp = status.exp; remoteSave(); } });
   }, 2000);
+}
+function remoteLoadedStatus(at) {
+  return { for: at, ok: true, live: data.live.items.length, movies: data.movies.items.length, series: data.series.items.length, exp: accountExp() };
+}
+// When the provider's account ends, in seconds (0: no end date); undefined for a list without an account (M3U).
+function accountExp() {
+  const a = data.account;
+  if (!a) return undefined;
+  const at = +a.exp_date;
+  return at > 0 ? at : 0;
+}
+// The account is read again every hour: a renewal (or a new end date) reaches the portal without a new list.
+function remoteExpiryCheck() {
+  if (!remote.paired || !remote.reported || !hasContent() || timers.remoteReport) return;   // (a report on its way carries it)
+  const exp = accountExp();
+  if (exp === undefined || exp === remote.sentExp) return;
+  remoteReport(remoteLoadedStatus(remote.reported)).then(sent => { if (sent) { remote.sentExp = exp; remoteSave(); } });
 }
 // Does this address answer like a list? Returns '' when it does, or what went wrong (never the address itself).
 async function remoteProbe(url) {
@@ -6113,6 +6130,7 @@ function liveConnect() {
     let msg;
     try { msg = JSON.parse(event.data); } catch (e) { return; }
     if (msg && msg.t === 'check') remoteCheck(false);
+    if (msg && msg.t === 'reload') remoteRestart();
   };
   ws.onclose = () => {
     clearInterval(me.ping);
@@ -6120,6 +6138,14 @@ function liveConnect() {
     remote.live = null;
     liveRetry();
   };
+}
+// The owner asked, from the portal, for the app to start again (a stuck TV, or to read the list again now).
+function remoteRestart() {
+  audit('lista', 'recarregado pelo portal');
+  try { stopVideo(); } catch (e) { /* nothing playing */ }
+  try { backupWrite(); } catch (e) { /* the copy is written again later */ }
+  liveClose();
+  setTimeout(() => window.location.reload(), 300);
 }
 function liveRetry() {
   clearTimeout(timers.liveRetry);

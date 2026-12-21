@@ -64,7 +64,7 @@
   }
 
   /* ---------- server ---------- */
-  const ROUTES = ['state', 'setup', 'login', 'logout', 'logout-all', 'password', 'data', 'list/save', 'list/remove', 'tv/pair', 'tv/rename', 'tv/assign', 'tv/remove'];
+  const ROUTES = ['state', 'setup', 'login', 'logout', 'logout-all', 'password', 'data', 'list/save', 'list/remove', 'tv/pair', 'tv/rename', 'tv/assign', 'tv/reload', 'tv/remove'];
   async function api(route, body) {
     if (!ROUTES.includes(route)) throw new Error('rota desconhecida');
     const headers = {};
@@ -230,6 +230,15 @@
     if (s.pending) return ['Recebida: a TV troca quando o vídeo parar', 'warn'];
     return ['Aplicada · ' + count(s.live) + ' canais · ' + count(s.movies) + ' filmes · ' + count(s.series) + ' séries', 'ok'];
   }
+  // When the provider says the list's account ends (Xtream lists only), as the TV last read it.
+  function expiry(s) {
+    if (!s || !s.ok || typeof s.exp !== 'number') return null;
+    if (s.exp <= 0) return { text: 'Sem vencimento', tone: 'dim' };
+    const d = new Date(s.exp * 1000), date = String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+    const days = Math.floor((s.exp - nowSec()) / 86400);
+    if (s.exp <= nowSec()) return { text: 'Venceu em ' + date, tone: 'bad' };
+    return { text: 'Vence em ' + date + (days <= 7 ? (days < 1 ? ' (hoje)' : ' (' + days + (days === 1 ? ' dia)' : ' dias)')) : ''), tone: days <= 7 ? 'warn' : 'dim' };
+  }
   function tvChip(tv) {
     const chip = el('span', 'chip'), dot = el('span', 'dot' + (state.online.has(tv.id) ? ' on' : ''));
     chip.appendChild(dot); chip.appendChild(document.createTextNode(tv.name));
@@ -259,7 +268,7 @@
       const online = state.online.has(tv.id), st = tvState(tv), s = tv.status;
       const card = el('div', 'card');
       card.dataset.id = tv.id;
-      card.dataset.sig = JSON.stringify([tv.id, tv.name, tv.code, tv.listId, tv.payloadAt, tv.statusAt, tv.paired, online, st, state.lists.map(l => l.id + l.name), Math.floor(nowSec() / 60) === Math.floor(tv.seenAt / 60) ? 0 : ago(tv.seenAt)]);
+      card.dataset.sig = JSON.stringify([tv.id, tv.name, tv.code, tv.listId, tv.payloadAt, tv.statusAt, tv.status, tv.paired, online, st, state.lists.map(l => l.id + l.name), Math.floor(nowSec() / 60) === Math.floor(tv.seenAt / 60) ? 0 : ago(tv.seenAt)]);
       const head = el('h3');
       head.appendChild(el('span', 'name', tv.name));
       card.appendChild(head);
@@ -271,6 +280,8 @@
         chips.appendChild(on);
         if (tv.code) chips.appendChild(el('span', 'chip dim', tv.code));
         if (s && s.app) chips.appendChild(el('span', 'chip dim', 'app ' + s.app));
+        const ends = s && s.for === tv.payloadAt ? expiry(s) : null;
+        if (ends) chips.appendChild(el('span', 'chip ' + ends.tone, ends.text));
       } else chips.appendChild(el('span', 'chip dim', 'Anotação'));
       card.appendChild(chips);
       const pick = el('select');
@@ -290,6 +301,17 @@
       }));
       card.appendChild(pick);
       card.appendChild(el('p', 'state ' + st[1], st[0]));
+      if (tv.paired && tv.key && online) {
+        // restarts the app on the TV from here (when it is stuck, or to fetch the list again)
+        const again = el('button', 'ghost wide reload', 'Recarregar o app na TV');
+        again.type = 'button';
+        again.addEventListener('click', () => guard(again, async () => {
+          if (!(await ask({ title: 'Recarregar "' + tv.name + '"?', text: 'O Mugar reinicia na TV e carrega a lista de novo. Se estiver passando algo, a imagem para por alguns segundos.', ok: 'Recarregar' }))) return;
+          await api('tv/reload', { id: tv.id });
+          notice(tv.name + ': recarregando');
+        }));
+        card.appendChild(again);
+      }
       const row = el('div', 'row'), rename = el('button', 'ghost', 'Renomear'), remove = el('button', 'danger', 'Remover');
       rename.type = remove.type = 'button';
       rename.addEventListener('click', () => guard(rename, async () => {
@@ -317,12 +339,15 @@
       const users = state.tvs.filter(tv => tv.listId === list.id);
       const card = el('div', 'card');
       card.dataset.id = list.id;
-      card.dataset.sig = JSON.stringify([list.id, list.name, hostOf(list.url), users.map(tv => tv.id + tv.name + state.online.has(tv.id))]);
+      const ends = users.map(tv => (tv.status && tv.status.for === tv.payloadAt ? tv.status : null)).filter(st => st && st.ok && typeof st.exp === 'number')
+        .sort((a, b) => b.exp - a.exp).map(expiry)[0] || null;   // the latest date any of its TVs read
+      card.dataset.sig = JSON.stringify([list.id, list.name, hostOf(list.url), users.map(tv => tv.id + tv.name + state.online.has(tv.id)), ends]);
       const head = el('h3');
       head.appendChild(el('span', 'name', list.name));
       card.appendChild(head);
       const chips = el('div', 'chips');
       chips.appendChild(el('span', 'chip dim', hostOf(list.url) || 'endereço'));   // the server only: the rest holds the login
+      if (ends) chips.appendChild(el('span', 'chip ' + ends.tone, ends.text));
       card.appendChild(chips);
       const used = el('div', 'chips');
       if (users.length) users.forEach(tv => used.appendChild(tvChip(tv)));

@@ -25,10 +25,23 @@ export default [
     files: ['app/js/**/*.js'],
     plugins: { 'no-unsanitized': noUnsanitized },
     languageOptions: {
-      ecmaVersion: 2020, sourceType: 'script',
+      // ES2019: the oldest TV the app runs on, a 2021 model (Tizen 6.0, Chromium 76), parses nothing newer
+      // (no ?. or ??). Today's TV (Chromium 108) runs the same code.
+      ecmaVersion: 2019, sourceType: 'script',
       globals: { ...globals.browser, tizen: 'readonly', webapis: 'readonly', module: 'readonly' },
     },
     rules: {
+      // built-ins newer than Chromium 76: use them only behind a check, with a fallback
+      'no-restricted-properties': ['error',
+        ...['replaceAll', 'findLast', 'findLastIndex', 'toSorted', 'toReversed', 'toSpliced', 'replaceChildren', 'hasOwn', 'randomUUID', 'groupBy']
+          .map(property => ({ property, message: 'Newer than Chromium 76 (2021 TVs): use an older way, or check for it and fall back (see CLAUDE.md, "Two TVs").' })),
+        { object: 'Promise', property: 'any', message: 'Newer than Chromium 76 (2021 TVs).' },
+        { object: 'AbortSignal', property: 'timeout', message: 'Newer than Chromium 76 (2021 TVs).' }],
+      // .at() (Chromium 92) as a call; `.at` as a plain property (backup.at) is fine
+      'no-restricted-syntax': ['error', { selector: "CallExpression[callee.property.name='at']", message: '.at() is newer than Chromium 76 (2021 TVs): use [i] or [length - 1].' }],
+      'no-restricted-globals': ['error',
+        ...['structuredClone', 'WeakRef', 'FinalizationRegistry', 'AggregateError']
+          .map(name => ({ name, message: 'Newer than Chromium 76 (2021 TVs): see CLAUDE.md, "Two TVs".' }))],
       // Markup is written only by setHtml/addHtml in app.js (see the comment there).
       'no-unsanitized/property': 'error',
       'no-unsanitized/method': 'error',

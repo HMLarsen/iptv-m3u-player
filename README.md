@@ -339,10 +339,14 @@ cd app && python3 -m http.server 8000
 # http://localhost:8000/?demo=1  (UI in a desktop browser, <video> + hls.js)
 ```
 
-The code is a classic script in modern syntax (ES2020: `const`/`let`, arrow
-functions, `async`/`await`) with no transpiling. The oldest browser it is
-written for is Chromium 94 (Tizen 7.0, 2023 TVs); it is only tested on
-Chromium 108 (Tizen 8.0).
+The code is a classic script (ES2019: `const`/`let`, arrow functions,
+`async`/`await`) with no transpiling. It runs on two TVs and is checked on
+both: a 2024 Samsung (Tizen 8.0, Chromium 108) and a 2021 Samsung (Tizen
+6.0, Chromium 76). Written for the newer one; what the older engine lacks is
+added there only: `app/js/compat.js` finds the missing features and loads
+`app/css/old.css` (`npm run build:old` makes its first part from
+`style.css`). `npm run test:old` photographs every screen in both engines,
+at the three interface sizes, and compares them.
 
 **Full review.** `REVIEW.md` is the checklist for a complete pass over the
 app and the remote server and portal (performance, memory, security,
@@ -360,9 +364,8 @@ in `app/config.xml` and `version` in `package.json` (and the lock file).
 
 ## Known limitations
 
-- Tested on a single TV (2024 Neo QLED, Tizen 8.0, Chromium 108).
-  `required_version` in `config.xml` is still 3.0, but the code needs
-  Tizen 7.0 or later and older models are unverified.
+- Made for two TVs: a 2024 Neo QLED (Tizen 8.0, Chromium 108) and a 2021
+  QLED (Tizen 6.0, Chromium 76). Models older than 2021 are unverified.
 - One stream at a time. If the provider account allows a single connection
   and someone else is watching with it, the provider drops one of the two;
   the app cannot fix that.

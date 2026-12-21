@@ -42,9 +42,15 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 1. **Baseline.** Run `npm run check`, `npm run test:ui`, `npm run test:remote`
    and `npm run perf` and keep the numbers. Read `CLAUDE.md` and the "Last review" section
    below.
-2. **Platform.** Look up the current Samsung TV web engine table
-   (Tizen version → Chromium version) and the TV's model year. Do not use
-   a web feature newer than the TV's browser. Check `config.xml`
+2. **Platform: two TVs.** The app must work perfectly on both (see
+   `CLAUDE.md`, "Two TVs"): the owner's 2024 TV (Tizen 8.0, Chromium 108)
+   and his mother's 2021 TV (Tizen 6.0, Chromium 76). Look up the current
+   Samsung TV web engine table (Tizen version → Chromium version). Use
+   Chromium 108 features with a fallback for Chromium 76 where needed
+   (`app/js/compat.js`, `app/css/old.css`, `npm run build:old`); lint parses
+   the app as ES2019 and blocks the usual newer built-ins. Run
+   `npm run test:old` (every screen in both engines, at the three interface
+   sizes) and look at every side-by-side picture it writes. Check `config.xml`
    (privileges, content security policy) and `tizen_web_project.yaml`.
 3. **Measure before changing.** Profile start-up (cold and from cache), the
    first visit to each tab, list scrolling, search and the hourly refresh
@@ -76,11 +82,14 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    when Wrangler moves on, and run `npm run test:remote` after. Check the pinned
    hls.js version and recompute its integrity hash if it changes. Check
    the versions of the GitHub Actions in `.github/workflows/`.
-7. **Layout.** `tests/ui/layout.js` at the three interface sizes; look at a
+7. **Layout.** At the **three interface sizes** (normal, reduced, enlarged), always, on both
+   engines: `tests/ui/layout.js`; look at a
    few of its screenshots.
-8. **Screen sweep.** Run `npm run sweep` (standard size) and
-   `npm run sweep 2` (enlarged). It photographs every screen and state
-   into `tests/sweep/out/` (about 73 shots per size). Look at all of them,
+8. **Screen sweep.** Run `npm run sweep 0`, `npm run sweep 1` and
+   `npm run sweep 2` (normal, reduced, enlarged: all three, always). It
+   photographs every screen and state into `tests/sweep/out/` (about 73
+   shots per size); `OLD_TV=1` does the same in the 2021 TV's engine, and
+   `npm run test:old` compares the two. Look at all of them,
    a few at a time, as a user would on the TV, and note:
    - text cut, overlapping or misaligned; rows cut in half; empty boxes
      much larger than their content;
@@ -114,6 +123,18 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Two TVs, 21 December 2026 (3.8.0).** The app now runs on the owner's mother's TV too (2021, Tizen 6.0,
+Chromium 76), with no change for the 2024 TV (Chromium 108). Found by running the app in Chromium 76
+(Electron 6): flex `gap` (114 rules), `inset` (17), `aspect-ratio` (10), `overflow: clip` and `:has()` were
+unknown there, so the page was half a screen tall with everything stuck together. Fix: `app/js/compat.js`
+marks what is missing and only then loads `app/css/old.css` (generated part by `npm run build:old`, plus a
+hand-written part). JavaScript was already fine (ES2019 syntax, no newer built-ins); lint now enforces it.
+New test `npm run test:old`: pairing keys and QR code in Chromium 76, then every screen of the sweep in both
+engines at the three interface sizes, compared pixel by pixel (after the fix: 219 screens, the largest
+difference 5.5%, monospace text in "Dados do provedor"; most under 2.5%). `npm run perf` unchanged (open
+Films 93 ms, 20.2 MB heap at the end). Portal: the account's end date on each TV and list, and "Recarregar o
+app na TV". CodeQL: the 2 known results.
 
 **Fix, 21 December 2026 (3.7.1).** The QR code opened only the portal on Hugo's TV (cause not reproduced:
 the link format is verified end to end; most likely the TV still ran the old app). The portal now says so

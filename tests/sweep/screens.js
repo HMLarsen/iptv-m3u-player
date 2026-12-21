@@ -1,12 +1,13 @@
 // Screen sweep: opens the app against the mock provider and photographs every screen and state,
 // so they can be looked at one by one for layout defects, cut text, leaked data and rough edges.
 // Usage: npm run sweep [0|1|2]   (interface size: 0 standard, 1 reduced, 2 enlarged). Shots go to tests/sweep/out/.
+// OLD_TV=1 runs it in the 2021 TV's engine (Chromium 76, see tests/old/engine.js); SWEEP_OUT picks the folder.
 // It asserts nothing; the review is done by eye. See REVIEW.md, step "Screen sweep".
 const { spawn } = require('child_process');
-const { chromium } = require('playwright');
+const engine = require('../old/engine');
 const fs = require('fs'), path = require('path');
 const UI = path.join(__dirname, '..', 'ui');
-const OUT = path.join(__dirname, 'out');
+const OUT = process.env.SWEEP_OUT || path.join(__dirname, 'out');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const scale = +process.argv[2] || 0;
 fs.mkdirSync(OUT, { recursive: true });
@@ -14,8 +15,11 @@ fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const server = spawn(process.execPath, [path.join(UI, 'server.js')], { stdio: 'ignore' });
   await sleep(800);
-  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+  const b = await engine.open(); const p = b.page;
   const errs = []; p.on('pageerror', e => errs.push(e.message));
+  // the video plugin exists only on a TV: elsewhere each engine draws its own "missing plug-in" box (light in
+  // today's Chromium), which is not part of the app. Hidden, with black behind: where the video would be.
+  await p.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = '#avplayer { visibility: hidden; } html { background: #000; }'; document.head.appendChild(st); }));
   await p.addInitScript(fs.readFileSync(path.join(UI, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
   await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(3500);
@@ -80,7 +84,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => openDiag()); await shot('dialog-provider-data'); await key('Escape');
   await ev(() => document.getElementById('btn-setup').click()); await shot('dialog-change-list');
 
-  console.log(names.length + ' screens at size ' + scale + ' in ' + OUT);
+  console.log(names.length + ' screens at size ' + scale + ' in ' + OUT + ' (' + b.name + ')');
   console.log('page errors: ' + (errs.join(' | ') || 'none') + ' · last app error: ' + ((await ev(() => ui.lastError || '')) || 'none'));
   await b.close(); server.kill();
   process.exit(errs.length ? 1 : 0);
