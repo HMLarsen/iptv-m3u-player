@@ -1,0 +1,14 @@
+# Mugar IPTV remote: the small server behind the portal that tells each TV which list to use.
+name = "mugar-remote"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public/"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mugar-remote"
+database_id = "bac38627-270d-46b7-a09f-5c3f2d7d3c41"

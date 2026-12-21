@@ -162,6 +162,18 @@ arrows, OK and Back; there are no colour-button functions.
   with today's totals and a note when drops come at a steady pace.
   Provider diagnostics beside it.
 
+## One list, its own data
+
+Favourites, stopping points, watched marks, recent channels, reminders and chosen qualities belong to the list
+they were made on. Change to another list and they are set aside; come back and they are there again (the four
+lists used most recently are kept). Settings and the access code belong to the TV.
+
+## Choosing each TV's list from a phone (in progress)
+
+`remote/` holds a small server (Cloudflare Worker, free plan) and a portal: keep your lists, pair your TVs with
+a QR code, and choose which list each TV uses, from anywhere. The server stores only encrypted blobs and never
+sees a list address. Server and portal are ready; the TV side is being built. See `remote/README.md`.
+
 ## Caching
 
 | Data | Where | Lifetime | Refresh |

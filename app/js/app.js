@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.4.43';
+const VERSION = '3.5.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -32,11 +32,81 @@ const P = window.M3UParser;
 const LS_URL = 'mugarIptv.playlistUrl';
 const LS_TEXT = 'mugarIptv.playlistText';
 const LS_FAVORITES = 'mugarIptv.favorites';   // legacy (v0.2): list of URLs
-const LS_FAVS = 'mugarIptv.favs';
-const LS_RESUME = 'mugarIptv.resume';
 const LS_SETTINGS = 'mugarIptv.settings';
 const LS_VERSION = 'mugarIptv.version';
-const LS_QUALITY = 'mugarIptv.quality';
+const LS_LISTS = 'mugarIptv.lists';   // list identity -> last time it was the list in use (s)
+
+/*
+ * Everything the user builds on top of a list belongs to that list alone: favourites, stopping points, watched
+ * marks, recent channels, reminders, chosen qualities, last channel, last visit. Another provider numbers its
+ * channels and titles differently, so sharing them would point at the wrong things.
+ * A list's identity is its server plus the account name (never the password, so a changed password keeps the
+ * data), hashed so that no login sits in a storage key. It is fixed when the app starts: the keys below carry
+ * it, and opening another list restarts the app (listSettled) so that all of this is read again for that list.
+ */
+function listIdOf(url) {
+  let text;
+  try {
+    const u = new URL(String(url || '').trim());
+    text = u.host.toLowerCase() + '|' + (u.searchParams.get('username') || u.username || u.pathname);   // the account in the query, the account of an xc address, or the file's path
+  } catch (e) { return 'none'; }
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return ((h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0')).slice(0, 12);
+}
+// The list this start of the app is for, in the same order init() picks what to open.
+const LIST_ID = (() => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('demo') === '1') return 'demo';
+    const url = params.get('url') || localStorage.getItem(LS_URL) || ((window.MUGAR_CONFIG && window.MUGAR_CONFIG.playlistUrl) || '').trim();
+    if (url) return listIdOf(url);
+    return localStorage.getItem(LS_TEXT) ? 'text' : 'none';
+  } catch (e) { return 'none'; }
+})();
+const LIST_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.quality', 'mugarIptv.seen', 'mugarIptv.reminders',
+  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit'];
+const LISTS_KEPT = 4;   // lists whose data stays on the TV; the one unused for longest goes first (storage is about 5 MB)
+function listKey(base, id) { return base + '@' + (id || LIST_ID); }
+// Runs before anything is read. Data from before lists were kept apart belongs to the list in use; then the
+// lists unused for longest are dropped.
+let firstList = true;   // no list has ever been used on this TV (a new list on a used TV is not a fresh install)
+(function prepareListData() {
+  try { firstList = !localStorage.getItem(LS_LISTS); } catch (e) { /* treated as first */ }
+  if (LIST_ID === 'none') return;
+  try {
+    LIST_KEYS.forEach(base => {
+      const old = localStorage.getItem(base);
+      if (old === null) return;
+      if (localStorage.getItem(listKey(base)) === null) localStorage.setItem(listKey(base), old);
+      localStorage.removeItem(base);
+    });
+    let lists = {};
+    try { lists = JSON.parse(localStorage.getItem(LS_LISTS)) || {}; } catch (e) { lists = {}; }
+    if (typeof lists !== 'object' || Array.isArray(lists)) lists = {};
+    lists[LIST_ID] = Math.floor(Date.now() / 1000);
+    Object.keys(lists).sort((a, b) => lists[b] - lists[a]).slice(LISTS_KEPT).forEach(id => {
+      delete lists[id];
+      LIST_KEYS.forEach(base => localStorage.removeItem(listKey(base, id)));
+    });
+    localStorage.setItem(LS_LISTS, JSON.stringify(lists));
+  } catch (e) { /* storage unavailable: the app still runs, with nothing kept */ }
+})();
+// Called when a list has opened and been remembered. Another list than the one this start is for: start again.
+function listSettled(id) {
+  if (id === LIST_ID) return false;
+  try { stopVideo(); } catch (e) { /* nothing playing */ }
+  window.location.reload();
+  return true;
+}
+const LS_FAVS = listKey('mugarIptv.favs');
+const LS_RESUME = listKey('mugarIptv.resume');
+const LS_QUALITY = listKey('mugarIptv.quality');
 
 let RETRY_GIVE_UP = 5 * 60 * 1000;   // stop auto-retrying a dropped channel after this long
 
@@ -78,13 +148,13 @@ CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] 
 function catPlain(name) { return String(name || '').replace(/^\s*(?:canais|filmes|s[eé]ries)\s*[|:–-]\s*/i, ''); }
 function catText(name) { return CAT_ICONS[name] ? name.replace(/^\S+\s+/, '') : catPlain(name); }
 function catHtml(name) { return CAT_ICONS[name] ? ic(CAT_ICONS[name], true) + escapeHtml(catText(name)) : escapeHtml(catPlain(name)); }
-const LS_SEED = 'mugarIptv.seedFavs';
-const LS_SEEN = 'mugarIptv.seen';
-const LS_REMIND = 'mugarIptv.reminders';
-const LS_LAST = 'mugarIptv.last';
-const LS_RECENT = 'mugarIptv.recent';     // keys of the last channels watched, newest first
-const LS_WATCHED = 'mugarIptv.watched';   // films watched: key -> time (s)
-const LS_VISIT = 'mugarIptv.visit';       // last visit to Films and Series (s)
+const LS_SEED = 'mugarIptv.seedFavs';     // once per TV, whatever the list: the starter favourites are found by name
+const LS_SEEN = listKey('mugarIptv.seen');
+const LS_REMIND = listKey('mugarIptv.reminders');
+const LS_LAST = listKey('mugarIptv.last');
+const LS_RECENT = listKey('mugarIptv.recent');     // keys of the last channels watched, newest first
+const LS_WATCHED = listKey('mugarIptv.watched');   // films watched: key -> time (s)
+const LS_VISIT = listKey('mugarIptv.visit');       // last visit to Films and Series (s)
 const SS_RESTORED = 'mugarIptv.restored';
 const RECENT_MAX = 12;
 let RECENT_AFTER = 20000;     // a channel counts as watched after playing this long
@@ -98,8 +168,9 @@ const NEW_KEEP = 12 * 3600;   // "new" marks survive this long after a visit in 
 let QUICK_END = 8000;          // a live stream that ends sooner than this after starting did not really play
 const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end
 // What a backup carries. Never the list address (it holds the provider login) nor the access code.
-const BACKUP_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', LS_SEEN, LS_WATCHED, LS_RECENT, 'mugarIptv.settings',
-  LS_REMIND, 'mugarIptv.quality', LS_LAST, LS_VISIT, LS_SEED];
+const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETTINGS,
+  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_SEED];   // what marks the backup as stale when written
+const BACKUP_GLOBAL = [LS_SETTINGS, LS_SEED];   // one per TV; the rest (LIST_KEYS) is kept once per list
 const BACKUP_FILE = 'mugar-iptv-backup.json';
 const BACKUP_HOME = 'documents/' + BACKUP_FILE;   // copy kept by the app in the TV's own storage
 let BACKUP_EVERY = 10 * 60 * 1000;
@@ -748,7 +819,7 @@ async function loadXtream(source, originalUrl, forceFresh) {
   ui.lastRefresh = Date.now();
   const src = data.source = { type: 'xtream', base: source.base, username: source.username, password: source.password, output: source.output };
   const sid = sourceId();
-  const rememberUrl = () => { try { localStorage.setItem(LS_URL, originalUrl); localStorage.removeItem(LS_TEXT); } catch (e) {} };
+  const rememberUrl = () => { try { localStorage.setItem(LS_URL, originalUrl); localStorage.removeItem(LS_TEXT); } catch (e) {} listSettled(listIdOf(originalUrl)); };
 
   const rec = forceFresh ? null : await cacheGet('live');
   const cached = rec && rec.sid === sid ? await cacheGetList('live', rec) : null;
@@ -1047,6 +1118,7 @@ function loadM3uUrl(url) {
     }
     loadM3uText(text, 'lista atualizada agora');
     try { localStorage.setItem(LS_URL, url); localStorage.removeItem(LS_TEXT); } catch (e) {}
+    listSettled(listIdOf(url));
   });
 }
 
@@ -3885,12 +3957,16 @@ function usbBackupPath() {
   });
 }
 function backupText() {
+  // every list's data goes in, under its own key (base@identity)
   const out = {};
-  BACKUP_KEYS.forEach(key => {
-    let raw = null;
-    try { raw = localStorage.getItem(key); } catch (e) {}
-    if (raw !== null) out[key] = raw;
-  });
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i), cut = key.indexOf('@');
+      if (cut < 0 ? !BACKUP_GLOBAL.includes(key) : !LIST_KEYS.includes(key.slice(0, cut))) continue;
+      const raw = localStorage.getItem(key);
+      if (raw !== null) out[key] = raw;
+    }
+  } catch (e) { /* storage unavailable */ }
   return JSON.stringify({ app: 'mugar-iptv', v: 1, at: Date.now(), data: out });
 }
 function backupTouch() {
@@ -3910,18 +3986,24 @@ function backupApply(text) {
   try { doc = JSON.parse(text); } catch (e) {}
   if (!doc || doc.app !== 'mugar-iptv' || doc.v !== 1 || !doc.data || typeof doc.data !== 'object') return false;
   const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
-  const good = [];
-  for (let i = 0; i < BACKUP_KEYS.length; i++) {
-    const key = BACKUP_KEYS[i];
-    const raw = Object.prototype.hasOwnProperty.call(doc.data, key) ? doc.data[key] : null;
+  const good = [], names = Object.keys(doc.data).slice(0, 200);
+  for (let i = 0; i < names.length; i++) {
+    // "base@identity" for what belongs to a list; a backup from before lists were kept apart has the bare
+    // base, which goes to the list in use
+    const cut = names[i].indexOf('@'), base = cut < 0 ? names[i] : names[i].slice(0, cut), id = cut < 0 ? '' : names[i].slice(cut + 1);
+    const perList = LIST_KEYS.includes(base);
+    if (id && !/^[a-z0-9]{1,16}$/.test(id)) continue;
+    if (perList ? (!id && LIST_ID === 'none') : (id || !BACKUP_GLOBAL.includes(base))) continue;
+    const key = perList ? listKey(base, id) : base;
+    const raw = doc.data[names[i]];
     if (typeof raw !== 'string') continue;
     let value;
     try { value = JSON.parse(raw); } catch (e) { continue; }
-    if (key === LS_RECENT || key === LS_REMIND) { if (!Array.isArray(value)) continue; }
-    else if (key === LS_SEED) { /* a version tag */ }
+    if (base === 'mugarIptv.recent' || base === 'mugarIptv.reminders') { if (!Array.isArray(value)) continue; }
+    else if (base === LS_SEED) { /* a version tag */ }
     else if (!plain(value)) continue;
-    if (key === LS_FAVS && !(plain(value.live) && plain(value.movie) && plain(value.series))) continue;
-    if (key === LS_RESUME && !(plain(value.movie) && plain(value.series))) continue;
+    if (base === 'mugarIptv.favs' && !(plain(value.live) && plain(value.movie) && plain(value.series))) continue;
+    if (base === 'mugarIptv.resume' && !(plain(value.movie) && plain(value.series))) continue;
     good.push([key, raw]);
   }
   if (!good.length) return false;
@@ -3938,7 +4020,7 @@ function backupReload() {
 }
 function freshInstall() {
   try {
-    return localStorage.getItem(LS_FAVS) === null && localStorage.getItem(LS_RESUME) === null && !sessionStorage.getItem(SS_RESTORED);
+    return firstList && localStorage.getItem(LS_FAVS) === null && localStorage.getItem(LS_RESUME) === null && !sessionStorage.getItem(SS_RESTORED);
   } catch (e) { return false; }
 }
 function autoRestore() {
@@ -6258,6 +6340,7 @@ function bindUi() {
           if (text.length < 1500000) localStorage.setItem(LS_TEXT, text);
           localStorage.removeItem(LS_URL);
         } catch (e) {}
+        if (listSettled('text')) return;
         hideSetup();
       } catch (err) { showSetupError(err.message); }
     } else if (url) openSource(url);

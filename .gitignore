@@ -24,3 +24,7 @@ node_modules/
 tests/ui/out/
 tests/sweep/out/
 *.log
+
+# Cloudflare tooling for remote/
+.wrangler/
+.dev.vars

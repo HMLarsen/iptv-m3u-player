@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node tests/parser.test.js",
     "test:ui": "node tests/ui/run.js",
-    "lint": "eslint --max-warnings 0 app/js tests",
+    "lint": "eslint --max-warnings 0 app/js tests remote",
+    "test:remote": "node --experimental-sqlite remote/test/remote.test.mjs",
     "audit": "npm audit --audit-level=low",
     "check:repo": "node tests/repo-check.js",
     "check": "npm run lint && npm test && npm run check:repo && npm run audit",
@@ -21,7 +22,7 @@
     "playwright": "^1.66.1"
   },
   "license": "Unlicense",
-  "version": "3.4.43",
+  "version": "3.5.0",
   "engines": {
     "node": ">=20"
   }

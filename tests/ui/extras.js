@@ -88,13 +88,13 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
 
   // ---- new marks: nothing on the very first visit; everything added after the last visit afterwards
   check('first visit: nothing is new', await p.evaluate(() => newCount('movies') === 0 && !document.querySelector('.new-tag')));
-  await p.evaluate(() => { localStorage.setItem('mugarIptv.visit', JSON.stringify({ movies: 1700000000, series: 1700000000 })); });
+  await p.evaluate(() => { localStorage.setItem(LS_VISIT, JSON.stringify({ movies: 1700000000, series: 1700000000 })); });
   await p.goto(URL); await sleep(3000);
   const dots = await p.evaluate(async () => { for (let i = 0; i < 40 && !(data.movies.loaded && data.series.loaded); i++) await new Promise(r => setTimeout(r, 250)); updateNewDots(); return { m: newCount('movies'), s: newCount('series'), dotM: document.querySelector('.tab[data-tab="movies"]').classList.contains('has-new'), all: data.movies.items.length }; });
   check('new titles counted', dots.m > 0 && dots.m < dots.all, dots.m + ' of ' + dots.all + ' films, ' + dots.s + ' series');
   check('dot on the tab before the visit', dots.dotM);
   await p.evaluate(() => switchTab('movies', true)); await sleep(700);
-  const marks = await p.evaluate(() => ({ dot: document.querySelector('.tab[data-tab="movies"]').classList.contains('has-new'), tags: document.querySelectorAll('#rails .new-tag').length, pill: (document.querySelector('.rail h3 em') || {}).textContent || '', stored: JSON.parse(localStorage.getItem('mugarIptv.visit')).movies > 1700000000, still: newCount('movies') }));
+  const marks = await p.evaluate(() => ({ dot: document.querySelector('.tab[data-tab="movies"]').classList.contains('has-new'), tags: document.querySelectorAll('#rails .new-tag').length, pill: (document.querySelector('.rail h3 em') || {}).textContent || '', stored: JSON.parse(localStorage.getItem(LS_VISIT)).movies > 1700000000, still: newCount('movies') }));
   check('dot gone after the visit, marks stay', !marks.dot && marks.tags > 0 && marks.still === dots.m, marks.tags + ' tags, pill "' + marks.pill + '"');
   check('visit stored for next time', marks.stored);
   await p.screenshot({ path: __dirname + '/out/extras-new.jpg', type: 'jpeg', quality: 70 });
@@ -177,10 +177,10 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   check('restored from the stick', await p.evaluate(k => !!favs.live[k], auto.fav), await p.evaluate(() => document.getElementById('toast').textContent));
   // a damaged or foreign file changes nothing
   const bad = await p.evaluate(() => {
-    const before = localStorage.getItem('mugarIptv.favs'); const urlBefore = localStorage.getItem('mugarIptv.playlistUrl');
+    const before = localStorage.getItem(LS_FAVS); const urlBefore = localStorage.getItem('mugarIptv.playlistUrl');
     const tries = ['', 'not json', '{"app":"other","v":1,"data":{}}', JSON.stringify({ app: 'mugar-iptv', v: 1, data: { 'mugarIptv.favs': '[1,2]', 'mugarIptv.playlistUrl': '"http://evil"', 'mugarIptv.pin': '"0000"', 'mugarIptv.resume': '{"movie":1}' } })];
     const res = tries.map(t => backupApply(t));
-    return { res, same: localStorage.getItem('mugarIptv.favs') === before, url: localStorage.getItem('mugarIptv.playlistUrl') === urlBefore ? null : 'changed', pin: localStorage.getItem('mugarIptv.pin') };
+    return { res, same: localStorage.getItem(LS_FAVS) === before, url: localStorage.getItem('mugarIptv.playlistUrl') === urlBefore ? null : 'changed', pin: localStorage.getItem('mugarIptv.pin') };
   });
   check('invalid copies rejected', bad.res.every(r => r === false) && bad.same && bad.url === null && bad.pin === null, JSON.stringify(bad.res));
   check('no page errors', errs.length === 0, errs.join(' / '));

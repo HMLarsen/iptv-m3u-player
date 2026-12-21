@@ -9,7 +9,11 @@
  *   any .m3u / .m3u8 URL
  *
  * Leave it empty to be asked for the URL on the TV.
+ *
+ * remoteUrl (optional): the address of your own Mugar remote server (see remote/README.md), to choose each
+ * TV's list from a phone. It is not a secret.
  */
 window.MUGAR_CONFIG = {
-  playlistUrl: ''
+  playlistUrl: '',
+  remoteUrl: ''
 };

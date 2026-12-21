@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Mugar IPTV · Controle</title>
+<link rel="stylesheet" href="portal.css">
+</head>
+<body>
+<header><h1>Mugar IPTV</h1><button id="logout" class="ghost hidden" type="button">Sair</button></header>
+<main>
+  <p id="notice" class="notice hidden" role="status"></p>
+
+  <section id="view-loading"><p class="muted">Carregando…</p></section>
+
+  <section id="view-setup" class="hidden">
+    <h2>Criar a conta</h2>
+    <p class="muted">Só uma conta existe neste servidor. A senha nunca sai deste aparelho: se você a esquecer, as listas guardadas não podem ser recuperadas.</p>
+    <label>Código de instalação<input id="setup-code" type="password" autocomplete="off"></label>
+    <label>Senha (12 caracteres ou mais)<input id="setup-pass" type="password" autocomplete="new-password"></label>
+    <label>Repita a senha<input id="setup-pass2" type="password" autocomplete="new-password"></label>
+    <button id="setup-go" type="button">Criar</button>
+  </section>
+
+  <section id="view-login" class="hidden">
+    <h2>Entrar</h2>
+    <label>Senha<input id="login-pass" type="password" autocomplete="current-password"></label>
+    <button id="login-go" type="button">Entrar</button>
+  </section>
+
+  <section id="view-main" class="hidden">
+    <div id="pair" class="card pair hidden">
+      <h2>Parear esta TV</h2>
+      <label>Nome da TV<input id="pair-name" type="text" maxlength="40" placeholder="TV da sala"></label>
+      <div class="row"><button id="pair-go" type="button">Parear</button><button id="pair-no" class="ghost" type="button">Agora não</button></div>
+    </div>
+
+    <h2>TVs</h2>
+    <div id="tvs"></div>
+    <button id="tv-add" class="ghost" type="button">+ TV sem o app (só anotação)</button>
+
+    <h2>Listas</h2>
+    <div id="lists"></div>
+    <div id="list-form" class="card hidden">
+      <h3 id="list-form-title">Nova lista</h3>
+      <label>Nome<input id="list-name" type="text" maxlength="40" placeholder="Lista principal"></label>
+      <label>Endereço da lista<textarea id="list-url" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole aqui o endereço que você recebeu"></textarea></label>
+      <p id="list-form-hint" class="muted hidden">Deixe o endereço em branco para manter o atual. O endereço guardado nunca é mostrado.</p>
+      <div class="row"><button id="list-save" type="button">Salvar</button><button id="list-cancel" class="ghost" type="button">Cancelar</button></div>
+    </div>
+    <button id="list-add" class="ghost" type="button">+ Nova lista</button>
+  </section>
+</main>
+<script src="portal.js"></script>
+</body>
+</html>

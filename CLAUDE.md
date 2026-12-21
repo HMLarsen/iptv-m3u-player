@@ -378,6 +378,20 @@ playback:
   (`tests/ui/scroll-marks.js` compares positions). Do not give these blocks a height of their own again.
 - **Settings list, bottom edge:** the "more below" arrow floats over the last row and a row may show cut
   under it. The owner prefers it this way (a version that ended the rows at the arrow was undone in 3.4.41).
+- **Everything built on a list belongs to that list (3.5.0):** favourites, stopping points, watched marks, recent
+  channels, reminders, chosen qualities, last channel and last visit are stored under `base@<LIST_ID>`
+  (`listKey`, `LIST_KEYS`). `LIST_ID` is a hash of server + account name (never the password), fixed when the
+  app starts; the `LS_*` constants already carry it, so code keeps using them as before. Opening another list
+  restarts the app (`listSettled`) rather than swapping state in place. Data from before the split is adopted
+  by the list in use (`prepareListData`); only the `LISTS_KEPT` lists used most recently keep their data.
+  Settings, the access code and the starter favourites (`LS_SEED`, once per TV, found by name in whatever list
+  is first) are per TV, not per list. The backup carries every list's data and still never the address.
+  Never store a new per-list thing under a bare key: add its base to `LIST_KEYS`.
+- **Remote (`remote/`, in progress):** a Cloudflare Worker + D1 and a portal where the owner keeps lists and TVs
+  and links one to the other; see `remote/README.md` for the design and protocol. Server and portal are done
+  and tested (`npm run test:remote`, needs Node 22). **Still to do: the TV side** (settings screen with the QR
+  code, `remoteUrl` from `config.js`, asking the server at start and hourly, trying a new list before adopting
+  it, reporting back). The server must never see a list address: keep all encryption on the two ends.
 - **Playback speed is not possible on this TV (tested 19 December 2026, do not build it):** AVPlay `setSpeed`
   only takes whole numbers and is trick play by seeking. A web `<video>` with `playbackRate` was tried on the TV
   with a temporary test (3.4.42, removed in 3.4.43): sound only at 1x (silent at 0.5x, 1.5x and 3x), and the real

@@ -37,6 +37,22 @@ export default [
     },
   },
   {
+    // The remote server (a Cloudflare Worker) and the portal it serves.
+    files: ['remote/src/**/*.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.serviceworker } },
+  },
+  {
+    files: ['remote/public/**/*.js'],
+    plugins: { 'no-unsanitized': noUnsanitized },
+    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...globals.browser } },
+    rules: { 'no-unsanitized/property': 'error', 'no-unsanitized/method': 'error', 'no-eval': 'error', 'no-implied-eval': 'error', 'no-new-func': 'error' },
+  },
+  {
+    files: ['remote/test/**/*.mjs'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
+    rules: { 'no-undef': 'off', 'no-unused-vars': 'off' },
+  },
+  {
     files: ['tests/**/*.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'commonjs', globals: { ...globals.node, ...globals.browser } },
     rules: { 'no-undef': 'off', 'no-unused-vars': 'off', 'security/detect-child-process': 'off', 'no-global-assign': 'off' },
