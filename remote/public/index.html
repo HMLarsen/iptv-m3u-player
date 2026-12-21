@@ -51,12 +51,12 @@
       <label>Nome da TV<input id="pair-name" type="text" maxlength="40" placeholder="TV da sala" autocomplete="off" enterkeyhint="done"></label>
       <label id="pair-replace-field" class="hidden">É uma TV que já estava aqui?<select id="pair-replace"></select></label>
       <p id="pair-hint" class="muted hidden">A TV antiga sai da lista e esta fica com o nome e a lista dela.</p>
-      <div class="row"><button id="pair-go" type="button">Parear</button><button id="pair-no" class="ghost" type="button">Agora não</button></div>
+      <div class="row"><button id="pair-no" class="ghost" type="button">Agora não</button><button id="pair-go" type="button">Parear</button></div>
     </div>
 
     <div class="head"><h2>TVs</h2><span id="tv-count" class="muted"></span></div>
     <div id="tvs"></div>
-    <p id="tv-how" class="muted">Para adicionar uma TV, abra o Mugar nela e leia o QR code com a câmera do celular.</p>
+    <p id="tv-how" class="muted hidden">Para adicionar uma TV, abra o Mugar nela e leia o QR code com a câmera do celular.</p>
 
     <div class="head"><h2>Listas</h2><span id="list-count" class="muted"></span></div>
     <div id="lists"></div>
@@ -68,7 +68,7 @@
       </label>
       <button id="list-paste" class="ghost small hidden" type="button">Colar</button>
       <p id="list-form-hint" class="muted hidden">O endereço guardado nunca é mostrado. Para salvar, cole o endereço de novo.</p>
-      <div class="row"><button id="list-save" type="submit">Salvar</button><button id="list-cancel" class="ghost" type="button">Cancelar</button></div>
+      <div class="row"><button id="list-cancel" class="ghost" type="button">Cancelar</button><button id="list-save" type="submit">Salvar</button></div>
     </form>
     <button id="list-add" class="ghost wide" type="button">+ Nova lista</button>
 
@@ -86,7 +86,7 @@
     <h3 id="ask-title"></h3>
     <p id="ask-text" class="muted"></p>
     <div id="ask-fields"></div>
-    <div class="row"><button id="ask-ok" type="submit" value="ok">Confirmar</button><button id="ask-no" class="ghost" type="button">Cancelar</button></div>
+    <div class="row"><button id="ask-no" class="ghost" type="button">Cancelar</button><button id="ask-ok" type="submit" value="ok">Confirmar</button></div>
   </form>
 </dialog>
 <script src="portal.js"></script>

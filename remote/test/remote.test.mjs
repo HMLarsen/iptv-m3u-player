@@ -234,6 +234,8 @@ try {
   /* ---------- TVs come only from pairing; renaming and the remove confirmation ---------- */
   await page.goto(server.base + '/#p=' + 'a'.repeat(22) + '.' + 'b'.repeat(43)); await page.waitForSelector('#view-main:not(.hidden)');
   check('a QR code from an old app says so', await until(() => page.evaluate(() => /versão nova/.test(document.getElementById('notice').textContent) && document.getElementById('pair').classList.contains('hidden') && !location.hash), 8000));
+  check('the main action of every row is on the right', await page.evaluate(() => [['pair-no', 'pair-go'], ['list-cancel', 'list-save'], ['ask-no', 'ask-ok']].every(([a, b]) => document.getElementById(a).compareDocumentPosition(document.getElementById(b)) & Node.DOCUMENT_POSITION_FOLLOWING)
+    && [...document.querySelectorAll('#tvs .card .row, #lists .card .row')].every(r => r.lastElementChild.classList.contains('ghost') && r.firstElementChild.classList.contains('danger'))));
   check('no way to add a TV without the app', (await page.locator('#tv-add').count()) === 0 && /QR code/.test(await page.textContent('#tv-how')));
   check('the old note route is gone', (await api('tv/note', { id: 'A'.repeat(22), name: 'eA' }, { headers: { Authorization: 'Bearer ' + session } })).status === 404);
   await page.click('#tvs .card:nth-child(1) button.ghost'); await page.waitForSelector('#ask[open]'); await page.fill('#ask-fields input', 'TV antiga'); await page.click('#ask-ok');

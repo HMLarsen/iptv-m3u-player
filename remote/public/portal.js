@@ -295,7 +295,7 @@
         if (!(await ask({ title: 'Remover "' + tv.name + '"?', text, ok: 'Remover', danger: true }))) return;
         await api('tv/remove', { id: tv.id }); await load();
       }));
-      row.appendChild(rename); row.appendChild(remove); card.appendChild(row);
+      row.appendChild(remove); row.appendChild(rename); card.appendChild(row);
       return card;
     });
     if (!tvCards.length) {
@@ -304,6 +304,7 @@
       tvCards.push(empty);
     }
     place($('tvs'), tvCards);
+    $('tv-how').classList.toggle('hidden', !state.tvs.length);   // with no TV, the empty text already says how
 
     const listCards = state.lists.map(list => {
       const users = state.tvs.filter(tv => tv.listId === list.id);
@@ -328,7 +329,7 @@
         if (!(await ask({ title: 'Apagar "' + list.name + '"?', text, ok: 'Apagar', danger: true }))) return;
         await api('list/remove', { id: list.id }); await load();
       }));
-      row.appendChild(edit); row.appendChild(remove); card.appendChild(row);
+      row.appendChild(remove); row.appendChild(edit); card.appendChild(row);
       return card;
     });
     if (!listCards.length) { const empty = el('p', 'muted', 'Nenhuma lista ainda.'); empty.dataset.sig = 'empty'; listCards.push(empty); }
