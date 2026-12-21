@@ -60,7 +60,7 @@ function svg(label, w, h, hue) {
   label = String(label).replace(/[^\w .-]/g, '');   // the label comes from the request: letters and digits only
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="hsl(${hue},55%,35%)"/><text x="50%" y="52%" font-family="Arial" font-size="${Math.round(w/7)}" fill="#fff" text-anchor="middle">${label}</text></svg>`;
 }
-http.createServer((req, res) => {
+function handle(req, res) {
   const u = url.parse(req.url, true);
   res.setHeader('Access-Control-Allow-Origin', '*');
   // Never serve the real config.js (it holds the credentialed list URL); tests use ?url= with the mock provider.
@@ -112,4 +112,8 @@ http.createServer((req, res) => {
     if (ext === '.html' && list) { res.end(buf.toString().replace('<script src="js/app.js">', '<script>window.MUGAR_TEST_LIST = "' + list + '";</script>\n  <script src="js/app.js">')); return; }
     res.end(buf);
   });
-}).listen(PORT, 'localhost', () => console.log('mock provider at http://localhost:' + PORT));
+}
+// Both loopback addresses, never the network: "localhost" is ::1 on some machines (GitHub's runners) and
+// 127.0.0.1 on others, and the tests use the two names as two different list servers.
+http.createServer(handle).listen(PORT, '127.0.0.1', () => console.log('mock provider at http://localhost:' + PORT));
+http.createServer(handle).on('error', () => { /* no IPv6 here: 127.0.0.1 is enough */ }).listen(PORT, '::1');

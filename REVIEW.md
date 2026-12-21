@@ -121,6 +121,8 @@ when it cannot read a QR code. "TV sem o app" removed (portal, server, schema st
 clean start per TV. CodeQL alert #12 (`js/client-side-request-forgery`, `?url=` read by the app) closed:
 the test list now comes from the test server as `window.MUGAR_TEST_LIST`. CodeQL: 2 results, both
 `js/xss-through-dom` (cover and image loading, known).
+CI: `per-list` and `remote-tv` failed only on GitHub because the mock server listened on `localhost`, which
+is `::1` there, so the second list server (`127.0.0.1`) never answered. It now listens on both loopback addresses.
 
 **Remote review, 21 December 2026 (3.7.0).** Not a full review: the remote server and portal, and the TV's
 side of them, reviewed on their own after they were first built (3.5.0 to 3.6.0).
