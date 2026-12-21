@@ -52,10 +52,16 @@ button:disabled { opacity: .55; cursor: default; }
 .dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: #5d5485; }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgba(123, 227, 160, .18); }
 .live { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px rgba(123, 227, 160, .16); }
-details summary { cursor: pointer; font-weight: 600; min-height: 32px; list-style: none; }
-details summary::-webkit-details-marker { display: none; }
-details summary::after { content: " ▾"; color: var(--muted); }
-details[open] summary::after { content: " ▴"; }
+/* settings: a gear in the header opens a small menu under it */
+.tools { display: flex; align-items: center; gap: 14px; }
+button.icon { display: grid; place-items: center; width: 44px; min-height: 44px; height: 44px; padding: 0; margin: -6px -10px -6px 0; border-radius: 50%; background: transparent; color: var(--muted); }
+button.icon[aria-expanded="true"] { color: var(--text); background: rgba(255, 255, 255, .06); }
+.menu { position: absolute; top: calc(100% + 6px); right: calc(12px + env(safe-area-inset-right)); width: min(300px, calc(100vw - 24px)); padding: 6px; border-radius: var(--r);
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 36px rgba(0, 0, 0, .55); }
+.menu-title { margin: 8px 12px 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+button.item { display: block; width: 100%; min-height: 48px; padding: 12px; border-radius: 10px; background: transparent; color: var(--text); text-align: left; font-weight: 500; }
+button.item:active, button.item:hover { background: rgba(255, 255, 255, .06); }
+button.item.bad { color: var(--bad); }
 /* waiting: a ring on the button that was pressed, and still placeholders where cards will be */
 button.busy { position: relative; color: transparent !important; }
 button.busy::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid var(--muted); border-top-color: var(--text); animation: spin .7s linear infinite; }

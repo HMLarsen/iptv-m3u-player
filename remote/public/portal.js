@@ -82,7 +82,12 @@
   }
   function remember() { try { localStorage.setItem('mugar.session', state.session); localStorage.setItem('mugar.key', toB64(state.key)); } catch (e) { /* private mode: stays for this visit */ } }
   function forget() { state.session = ''; state.key = null; try { localStorage.removeItem('mugar.session'); localStorage.removeItem('mugar.key'); } catch (e) { /* nothing kept */ } }
-  function signedOut() { forget(); liveStop(); state.lists = []; state.tvs = []; $('account').open = false; closeForm(); show('login'); }
+  function signedOut() { forget(); liveStop(); state.lists = []; state.tvs = []; menu(false); closeForm(); show('login'); }
+  // the settings menu under the gear: closes on a choice, a tap outside or Escape
+  function menu(open) {
+    $('menu').classList.toggle('hidden', !open);
+    $('menu-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
 
   /* ---------- the live connection: a doorbell, nothing more ---------- */
   function liveStart() {
@@ -131,6 +136,8 @@
   /* ---------- screen ---------- */
   function show(view) {
     ['loading', 'setup', 'login', 'main'].forEach(name => $('view-' + name).classList.toggle('hidden', name !== view));
+    $('menu-btn').classList.toggle('hidden', view !== 'main');
+    if (view !== 'main') menu(false);
     $('pair-later').classList.toggle('hidden', !(view === 'login' && state.pair));
     if (view === 'login') setTimeout(() => $('login-pass').focus(), 50);
   }
@@ -484,6 +491,10 @@
     try { await api('logout-all', {}); } finally { signedOut(); state.kdf = null; }
   }));
   $('password').addEventListener('click', () => guard($('password'), changePassword));
+  $('menu-btn').addEventListener('click', event => { event.stopPropagation(); menu($('menu').classList.contains('hidden')); });
+  document.addEventListener('click', event => { if (!$('menu').classList.contains('hidden') && !$('menu').contains(event.target)) menu(false); });
+  $('menu').addEventListener('click', event => { if (event.target.closest('button.item')) menu(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('menu').classList.contains('hidden')) { menu(false); $('menu-btn').focus(); } });
   $('list-add').addEventListener('click', () => openForm(null));
   $('list-cancel').addEventListener('click', closeForm);
   $('list-form').addEventListener('submit', event => { event.preventDefault(); guard($('list-save'), saveList); });

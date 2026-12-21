@@ -17,7 +17,18 @@
 <body>
 <header>
   <h1><img src="icon.png" alt="" width="28" height="28">Mugar IPTV</h1>
-  <span id="live-dot" class="live hidden" title="Atualizando ao vivo"></span>
+  <div class="tools">
+    <span id="live-dot" class="live hidden" title="Atualizando ao vivo"></span>
+    <button id="menu-btn" class="icon hidden" type="button" aria-label="Configurações" aria-haspopup="true" aria-expanded="false" aria-controls="menu">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+  <div id="menu" class="menu hidden" role="menu" aria-labelledby="menu-btn">
+    <p class="menu-title">Conta e segurança</p>
+    <button id="password" class="item" type="button" role="menuitem">Trocar senha</button>
+    <button id="logout" class="item" type="button" role="menuitem">Sair deste aparelho</button>
+    <button id="logout-all" class="item bad" type="button" role="menuitem">Sair de todos os aparelhos</button>
+  </div>
 </header>
 <main>
   <section id="view-loading"><div class="sk"></div><div class="sk"></div></section>
@@ -72,12 +83,6 @@
     </form>
     <button id="list-add" class="ghost wide" type="button">+ Nova lista</button>
 
-    <details id="account" class="card">
-      <summary>Conta e segurança</summary>
-      <div class="row"><button id="logout" class="ghost" type="button">Sair deste aparelho</button></div>
-      <div class="row"><button id="logout-all" class="ghost" type="button">Sair de todos os aparelhos</button></div>
-      <div class="row"><button id="password" class="ghost" type="button">Trocar senha</button></div>
-    </details>
   </section>
 </main>
 <p id="notice" class="notice hidden" role="status" aria-live="polite"></p>

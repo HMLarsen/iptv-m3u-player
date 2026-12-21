@@ -236,6 +236,13 @@ try {
   check('a QR code from an old app says so', await until(() => page.evaluate(() => /versão nova/.test(document.getElementById('notice').textContent) && document.getElementById('pair').classList.contains('hidden') && !location.hash), 8000));
   check('the main action of every row is on the right', await page.evaluate(() => [['pair-no', 'pair-go'], ['list-cancel', 'list-save'], ['ask-no', 'ask-ok']].every(([a, b]) => document.getElementById(a).compareDocumentPosition(document.getElementById(b)) & Node.DOCUMENT_POSITION_FOLLOWING)
     && [...document.querySelectorAll('#tvs .card .row, #lists .card .row')].every(r => r.lastElementChild.classList.contains('ghost') && r.firstElementChild.classList.contains('danger'))));
+  await page.click('#menu-btn');
+  const menuOpen = await page.evaluate(() => { const m = document.getElementById('menu').getBoundingClientRect(), b = document.getElementById('menu-btn').getBoundingClientRect(); return !document.getElementById('menu').classList.contains('hidden') && document.getElementById('menu-btn').getAttribute('aria-expanded') === 'true' && m.top >= b.bottom - 1 && m.right <= innerWidth && m.left >= 0 && /Conta e segurança/.test(document.getElementById('menu').textContent); });
+  await page.screenshot({ path: path.join(OUT, '06-menu.png') });
+  await page.mouse.click(20, 400);
+  const closedOutside = await page.evaluate(() => document.getElementById('menu').classList.contains('hidden'));
+  await page.click('#menu-btn'); await page.keyboard.press('Escape');
+  check('settings menu under the gear: opens, fits the screen, closes outside and on Escape', menuOpen && closedOutside && await page.evaluate(() => document.getElementById('menu').classList.contains('hidden') && document.activeElement.id === 'menu-btn'));
   check('no way to add a TV without the app', (await page.locator('#tv-add').count()) === 0 && /QR code/.test(await page.textContent('#tv-how')));
   check('the old note route is gone', (await api('tv/note', { id: 'A'.repeat(22), name: 'eA' }, { headers: { Authorization: 'Bearer ' + session } })).status === 404);
   await page.click('#tvs .card:nth-child(1) button.ghost'); await page.waitForSelector('#ask[open]'); await page.fill('#ask-fields input', 'TV antiga'); await page.click('#ask-ok');
@@ -260,7 +267,7 @@ try {
   await sleep(300);
   await page.click('#lists .card:nth-child(2) button.danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
   check('after a dropped connection, the page catches up', await until(() => page2.evaluate(() => !/Reserva/.test(document.getElementById('lists').textContent)), 12000));
-  await page.evaluate(() => { document.getElementById('account').open = true; }); await page.click('#logout-all'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
+  await page.click('#menu-btn'); await page.click('#logout-all'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
   await page.waitForSelector('#view-login:not(.hidden)');
   check('signing out everywhere signs out the other phone too, at once', await until(() => page2.evaluate(() => !document.getElementById('view-login').classList.contains('hidden')), 6000));
   check('nothing of the session or the key stays on the phone', await page.evaluate(() => !localStorage.getItem('mugar.session') && !localStorage.getItem('mugar.key')));
@@ -278,11 +285,11 @@ try {
   await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
   await page.waitForFunction(() => /Principal 2/.test(document.getElementById('lists').textContent));
   check('the right password opens everything again', true);
-  await page.evaluate(() => { document.getElementById('account').open = true; }); await page.click('#password'); await page.waitForSelector('#ask[open]');
+  await page.click('#menu-btn'); await page.click('#password'); await page.waitForSelector('#ask[open]');
   const inputs = page.locator('#ask-fields input');
   await inputs.nth(0).fill('não é a senha'); await inputs.nth(1).fill(PASS2); await inputs.nth(2).fill(PASS2); await page.click('#ask-ok');
   await noticeSays(/senha atual errada/);
-  await page.click('#password'); await page.waitForSelector('#ask[open]');
+  await page.click('#menu-btn'); await page.click('#password'); await page.waitForSelector('#ask[open]');
   await inputs.nth(0).fill(PASS); await inputs.nth(1).fill(PASS2); await inputs.nth(2).fill(PASS2); await page.click('#ask-ok');
   await noticeSays(/Senha trocada/);
   const st = await (await api('state')).json();
@@ -293,7 +300,7 @@ try {
     return btoa(String.fromCharCode(...bits.slice(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }, [PASS, st.salt, st.iter]);
   check('the old password no longer opens', (await api('login', { auth: oldKeys }, { headers: { 'CF-Connecting-IP': '192.0.2.45' } })).status === 401);
-  await page.evaluate(() => { document.getElementById('account').open = true; }); await page.click('#logout'); await page.waitForSelector('#view-login:not(.hidden)');
+  await page.click('#menu-btn'); await page.click('#logout'); await page.waitForSelector('#view-login:not(.hidden)');
   await page.fill('#login-pass', PASS2); await page.click('#login-go');
   await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
   await page.waitForFunction(() => /Principal 2/.test(document.getElementById('lists').textContent) && /TV antiga/.test(document.getElementById('tvs').textContent));

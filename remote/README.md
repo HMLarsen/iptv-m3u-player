@@ -70,7 +70,7 @@ A forgotten password cannot be reset: the vault key is lost with it. Delete the 
   a guess be checked offline.
 - The set-up code works only while there is no account. **After creating the account, delete it:**
   `npx wrangler secret delete SETUP_CODE`. Then nobody can ever create one.
-- "Conta e segurança" in the portal: sign out here, sign out every device (closes their live connections at
+- The gear at the top of the portal opens "Conta e segurança": sign out here, sign out every device (closes their live connections at
   once), change the password (other devices are signed out).
 - Requests: bodies over 64 KB refused before reading; every id and blob checked by shape; all SQL bound;
   ids travel in the body, never in the URL; changes that touch several rows are one D1 transaction.
