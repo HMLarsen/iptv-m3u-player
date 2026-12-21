@@ -91,6 +91,8 @@ A forgotten password cannot be reset: the vault key is lost with it. Delete the 
 - Each TV's copy has a version number that only grows; the TV's reports name the version they are about.
 - The schema is set up and upgraded by the server itself, step by step (`STEPS` in `worker.js`, version in
   the `meta` table). Each step is safe to run twice. A new step is added at the end, never edited.
+  Step 3 (3.7.1) removes TVs that were only notes and TVs paired before 3.7.0: a TV is added only by
+  reading its QR code.
 - Backups: D1 keeps every change for 7 days on the free plan (Time Travel). To go back:
   `npx wrangler d1 time-travel info mugar-remote` and
   `npx wrangler d1 time-travel restore mugar-remote --timestamp=2026-12-21T10:00:00-03:00`.

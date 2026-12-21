@@ -67,7 +67,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    - `codeql database create db --language=javascript-typescript --source-root=<folder>`
    - `codeql database analyze db codeql/javascript-queries:codeql-suites/javascript-security-extended.qls --format=sarif-latest --output=out.sarif`
      (the suite `.github/workflows/codeql.yml` asks for).
-   Three results are known and expected (see "Last review"). For anything
+   Two results are known and expected (see "Last review"). For anything
    else answer the owner's three questions before touching code: does it
    need fixing, can it be fixed here, does it make sense. Re-scan after a fix:
    a fix that the scan does not confirm is not done.
@@ -114,6 +114,13 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Fix, 21 December 2026 (3.7.1).** The QR code opened only the portal on Hugo's TV (cause not reproduced:
+the link format is verified end to end; most likely the TV still ran the old app). The portal now says so
+when it cannot read a QR code. "TV sem o app" removed (portal, server, schema step 3 drops old rows). One
+clean start per TV. CodeQL alert #12 (`js/client-side-request-forgery`, `?url=` read by the app) closed:
+the test list now comes from the test server as `window.MUGAR_TEST_LIST`. CodeQL: 2 results, both
+`js/xss-through-dom` (cover and image loading, known).
 
 **Remote review, 21 December 2026 (3.7.0).** Not a full review: the remote server and portal, and the TV's
 side of them, reviewed on their own after they were first built (3.5.0 to 3.6.0).

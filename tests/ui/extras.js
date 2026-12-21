@@ -161,6 +161,18 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.goto(URL); await sleep(3500);
   const back = await p.evaluate(k => ({ fav: !!favs.live[k], watched: Object.keys(watched).length, recent: recent.length, toast: document.getElementById('toast').textContent }), auto.fav);
   check('fresh install restores by itself', back.fav && back.watched >= 1 && back.recent >= 3, JSON.stringify(back));
+  // the one-time clean start (3.7.1): a TV that never ran it erases what older versions saved, once
+  await p.evaluate(() => { const d = __fs.files(); delete d['documents/mugar-iptv-fresh.txt']; localStorage.setItem('__fs', JSON.stringify(d)); });
+  await p.goto(URL); await sleep(4500);
+  const wiped = await p.evaluate(k => ({ fav: !!favs.live[k], watched: Object.keys(watched).length, recent: recent.length, copy: __fs.files()['documents/mugar-iptv-backup.json'], mark: __fs.files()['documents/mugar-iptv-fresh.txt'], toast: document.getElementById('toast').textContent, list: data.live.items.length }), auto.fav);
+  check('clean start erases favourites, progress and the copy once', !wiped.fav && wiped.watched === 0 && wiped.recent === 0 && !wiped.copy && wiped.mark === '3.7.1' && !/restaurad/.test(wiped.toast) && wiped.list > 0, JSON.stringify(wiped));
+  await p.evaluate(async k => { toggleFav(liveByKey(k)); backup.dirty = true; await backupWrite(); }, auto.fav);
+  await p.goto(URL); await sleep(3000);
+  check('clean start runs only once', await p.evaluate(k => !!favs.live[k], auto.fav));
+  // (the running page must not save the emptied storage on its way out: a real reinstall has no page open)
+  await p.evaluate(() => { backup.dirty = false; clearTimeout(backup.timer); backup.timer = null; Object.keys(localStorage).filter(k => k.indexOf('mugarIptv.') === 0).forEach(k => localStorage.removeItem(k)); });
+  await p.goto(URL); await sleep(3500);
+  check('a later reinstall still restores the copy', await p.evaluate(k => !!favs.live[k], auto.fav), await p.evaluate(() => document.getElementById('toast').textContent));
   // USB stick
   await p.evaluate(() => { switchTab('settings', true); renderSettings(); document.getElementById('set-backup').focus(); }); await sleep(200);
   await p.screenshot({ path: __dirname + '/out/extras-backup-settings.jpg', type: 'jpeg', quality: 70 });

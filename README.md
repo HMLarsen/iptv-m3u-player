@@ -200,6 +200,9 @@ when the app is uninstalled. To survive that, the app keeps a copy in
   the app goes to the background; never while nothing changed;
 - read by itself on a start with no saved data (a fresh install), after
   which the app starts again with everything in place;
+- erased once, with everything else saved, the first time a TV runs 3.7.1
+  (a clean start; a mark file in the TV's storage keeps it from happening
+  again, so a later reinstall restores the copy as usual);
 - **Settings → Salvar cópia no pendrive** writes the same file to the
   first USB stick; **Restaurar cópia** reads it from the stick (or, with
   no stick, from the TV's copy) after a second OK to confirm.
@@ -286,6 +289,9 @@ The address of a list is never typed on the TV. With no list the app shows a QR 
    `REMOTE_URL` in `app/js/app.js`.
 2. Read the TV's code with a phone, sign in to the portal, check that the short code matches, name the TV.
 3. Add a list on the portal and choose it for that TV.
+
+A TV is added to the portal only this way: there is no entry for a TV without the app. A QR code the portal
+cannot read (from an older app, or cut short by the camera app) shows a message instead of the plain portal.
 
 Accepted list addresses:
 

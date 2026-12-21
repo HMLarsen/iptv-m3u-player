@@ -80,7 +80,7 @@ function consistent(snap) {
     if (tv.token_hash && !tv.pair_pub) problems.push('tv ' + tv.id + ' paired without the portal key');
   }
   if (snap.account.length > 1) problems.push('more than one account');
-  if (!snap.meta.some(m => m.k === 'schema' && m.v === 2)) problems.push('schema version');
+  if (!snap.meta.some(m => m.k === 'schema' && m.v === 3)) problems.push('schema version');
   return problems;
 }
 
@@ -231,20 +231,16 @@ try {
   problems = consistent(snapshot(server));
   check('consistent after the replacement', !problems.length && snapshot(server).tvs.length === 1, problems.join('; '));
 
-  /* ---------- a TV kept only as a note ---------- */
-  await page.click('#tv-add'); await page.waitForSelector('#ask[open]'); await page.fill('#ask-fields input', 'TV da mãe'); await page.click('#ask-ok');
-  await page.waitForFunction(() => document.querySelectorAll('#tvs .card').length === 2);
-  await page.selectOption('#tvs .card:nth-child(2) select', { label: 'Principal 2' });
-  await page.waitForFunction(() => /Anotado/.test(document.getElementById('notice').textContent));
-  check('a note can say which list a TV uses', /TV da mãe/.test(await page.textContent('#lists .card')));
-  await page.click('#tvs .card:nth-child(2) button.ghost'); await page.waitForSelector('#ask[open]'); await page.fill('#ask-fields input', 'TV antiga'); await page.click('#ask-ok');
+  /* ---------- TVs come only from pairing; renaming and the remove confirmation ---------- */
+  await page.goto(server.base + '/#p=' + 'a'.repeat(22) + '.' + 'b'.repeat(43)); await page.waitForSelector('#view-main:not(.hidden)');
+  check('a QR code from an old app says so', await until(() => page.evaluate(() => /versão nova/.test(document.getElementById('notice').textContent) && document.getElementById('pair').classList.contains('hidden') && !location.hash), 8000));
+  check('no way to add a TV without the app', (await page.locator('#tv-add').count()) === 0 && /QR code/.test(await page.textContent('#tv-how')));
+  check('the old note route is gone', (await api('tv/note', { id: 'A'.repeat(22), name: 'eA' }, { headers: { Authorization: 'Bearer ' + session } })).status === 404);
+  await page.click('#tvs .card:nth-child(1) button.ghost'); await page.waitForSelector('#ask[open]'); await page.fill('#ask-fields input', 'TV antiga'); await page.click('#ask-ok');
   await page.waitForFunction(() => /TV antiga/.test(document.querySelector('#tvs').textContent));
   check('renamed', true);
-  await page.click('#tvs .card:nth-child(2) button.danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask-no');
-  check('cancelling keeps it', (await page.locator('#tvs .card').count()) === 2);
-  await page.click('#tvs .card:nth-child(2) button.danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
-  await page.waitForFunction(() => document.querySelectorAll('#tvs .card').length === 1);
-  check('removed', true);
+  await page.click('#tvs .card:nth-child(1) button.danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask-no');
+  check('cancelling keeps it', (await page.locator('#tvs .card').count()) === 1 && (await tv2.check()).status === 200);
 
   /* ---------- a second phone, live; signing out everywhere ---------- */
   const phone2 = await browser.newContext(Object.assign({}, devices['iPhone 13'], { defaultBrowserType: undefined }));
@@ -298,7 +294,7 @@ try {
   await page.evaluate(() => { document.getElementById('account').open = true; }); await page.click('#logout'); await page.waitForSelector('#view-login:not(.hidden)');
   await page.fill('#login-pass', PASS2); await page.click('#login-go');
   await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
-  await page.waitForFunction(() => /Principal 2/.test(document.getElementById('lists').textContent) && /TV da sala/.test(document.getElementById('tvs').textContent));
+  await page.waitForFunction(() => /Principal 2/.test(document.getElementById('lists').textContent) && /TV antiga/.test(document.getElementById('tvs').textContent));
   check('the new password opens the same lists and TVs', true);
   r = await tv2.check();
   check('the TV is untouched by the password change', (await tv2.open(r.body.payload, r.body.pub)).url === LIST2);

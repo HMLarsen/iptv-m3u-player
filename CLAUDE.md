@@ -407,7 +407,13 @@ playback:
     changes nothing. Two 401s with `mugar: 1` make a new identity. The list on screen is kept in every case.
   - Every request to the server goes to a fixed path (`/api/device/check`, `/status`): ids in the body.
   - Opened from a web server (the tests) the app talks only to `window.MUGAR_TEST_REMOTE` (a local address),
-    never to `REMOTE_URL`. `?url=` still opens a list directly, for the tests.
+    never to `REMOTE_URL`. A test opens a list with `?url=`: the test server hands it to the page as
+    `window.MUGAR_TEST_LIST` (`testList()`), never read from the page address by the app (CodeQL alert #12).
+  - One clean start per TV (`FRESH_ID`, mark file `documents/mugar-iptv-fresh.txt`): the first run of 3.7.1
+    erases local data, the TV's backup copy and the pairing identity, once. Do not change `FRESH_ID` unless
+    the owner asks for another clean start. The fake storage in `avmock.js` starts with the mark.
+  - TVs reach the portal only by pairing (`tv/note` removed in 3.7.1; schema step 3 dropped notes and TVs
+    paired the old way).
   - Server rules (`remote/src/worker.js`): changes that touch several rows are one `db.batch` with conditions
     (never two requests); the schema changes only by adding a step at the end of `STEPS`; every id and blob is
     checked by shape; owner endpoints send no CORS headers; device endpoints answer `mugar: 1`.

@@ -45,6 +45,11 @@ const STEPS = [
     'ALTER TABLE tvs ADD COLUMN pair_pub TEXT',
     'CREATE INDEX IF NOT EXISTS tvs_list ON tvs (list_id)',
   ],
+  // 3 (3.7.1): TVs are added only by pairing. Notes without the app, and TVs paired the old way (no key
+  // agreement, so nothing can be sent to them), are dropped; a real TV just shows its QR code again.
+  [
+    'DELETE FROM tvs WHERE token_hash IS NULL OR pair_pub IS NULL',
+  ],
 ];
 let ready = null;
 function prepare(db) {
@@ -309,13 +314,6 @@ async function owner(request, env, ctx, path) {
     }
     if (!results[0].meta.changes) return json({ error: 'a lista escolhida não existe mais' }, 409);
     ring(env, ctx, { owner: true, tvs: [data.id], drop: replace ? [replace] : [] });
-    return json({ ok: true });
-  }
-  if (path === 'tv/note') {
-    if (!TV_ID.test(data.id || '') || !blob(data.name)) return json({ error: 'dados inválidos' }, 400);
-    const made = await db.prepare('INSERT OR IGNORE INTO tvs (id, name, created) VALUES (?, ?, ?)').bind(data.id, data.name, now()).run();
-    if (!made.meta.changes) return json({ error: 'já existe' }, 409);
-    ring(env, ctx, { owner: true });
     return json({ ok: true });
   }
   if (path === 'tv/rename') {

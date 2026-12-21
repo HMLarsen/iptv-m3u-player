@@ -4,7 +4,8 @@ Each script opens the app in headless Chromium against a **mock provider**
 (`server.js`, a fake Xtream Codes API) and a **fake AVPlay** (`avmock.js`),
 and drives it the way the remote control would.
 
-They never touch your list: the app is opened with the mock's address in `?url=` and
+They never touch your list: the app is opened with the mock's address in `?url=` (the test server
+passes it to the page as `window.MUGAR_TEST_LIST`; the app never reads it from the address) and
 the scripts point at the mock provider (`teste` / `segredo`). `remote-tv` starts its own copy of the remote
 server on this machine (`remote/test/dev.mjs`); the app is told about it before it starts
 (`window.MUGAR_TEST_REMOTE`) and never talks to the real one.

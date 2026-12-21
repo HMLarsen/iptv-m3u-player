@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.7.0';
+const VERSION = '3.7.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -173,6 +173,11 @@ const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETT
 const BACKUP_GLOBAL = [LS_SETTINGS, LS_SEED];   // one per TV; the rest (LIST_KEYS) is kept once per list
 const BACKUP_FILE = 'mugar-iptv-backup.json';
 const BACKUP_HOME = 'documents/' + BACKUP_FILE;   // copy kept by the app in the TV's own storage
+// A one-time clean start: the first time a TV runs an app with this mark, everything saved by older versions
+// (favourites, progress, the copy in the TV's storage, the pairing identity) is erased once. The mark is a file
+// in the TV's storage, so reinstalling the app later does not erase again: the copy then comes back as usual.
+const FRESH_MARK = 'documents/mugar-iptv-fresh.txt';
+const FRESH_ID = '3.7.1';
 let BACKUP_EVERY = 10 * 60 * 1000;
 const backup = { dirty: false, timer: null, at: 0, confirm: 0 };
 const RAIL_BATCH = 14;   // posters per batch in a rail
@@ -5881,6 +5886,13 @@ function remoteBase() {
   const local = String(window.MUGAR_TEST_REMOTE || '');
   return /^http:\/\/(?:127\.0\.0\.1|localhost):\d{2,5}$/.test(local) ? local : '';
 }
+// The tests open a list by naming it in the page address; their server hands it to the page as
+// window.MUGAR_TEST_LIST. Only on a development server: on the TV no list ever comes from the page address.
+function testList() {
+  let dev = false;
+  try { dev = /^https?:$/.test(window.location.protocol); } catch (e) { /* no location */ }
+  return dev && typeof window.MUGAR_TEST_LIST === 'string' ? window.MUGAR_TEST_LIST : '';
+}
 function remoteOk() { return !!(remoteBase() && window.crypto && crypto.subtle && crypto.getRandomValues && window.TextEncoder); }
 function b64u(bytes) {
   let text = '';
@@ -6702,8 +6714,33 @@ function tick() {
 
 /* ---------- startup ---------- */
 
-let restoreChecked = false;
+let restoreChecked = false, freshChecked = false;
+function freshStart() {
+  return new Promise(resolve => {
+    let open = true;
+    const end = result => { if (open) { open = false; resolve(result); } };
+    setTimeout(() => end(false), 3000);
+    fsRead(FRESH_MARK).then(mark => {
+      if (!open || String(mark || '').trim() === FRESH_ID) { end(false); return null; }
+      return fsWrite(BACKUP_HOME, '').then(() => fsWrite(FRESH_MARK, FRESH_ID)).then(() => {
+        try {
+          const keys = [];
+          for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf('mugarIptv') === 0) keys.push(k); }
+          keys.forEach(k => localStorage.removeItem(k));
+          sessionStorage.clear();
+        } catch (e) { /* storage refused: nothing more to erase */ }
+        end(true);
+      });
+    }).catch(() => end(false));
+  });
+}
 function init() {
+  if (!freshChecked && fsOk()) {
+    freshChecked = true;
+    freshStart().then(done => { if (done) window.location.reload(); else init(); });
+    return;
+  }
+  freshChecked = true;
   // a new install with nothing saved: bring back the copy kept in the TV's storage, if there is one
   if (!restoreChecked && freshInstall() && fsOk()) {
     restoreChecked = true;
@@ -6726,7 +6763,8 @@ function init() {
 
   const params = new URLSearchParams(window.location.search);
   if (params.get('demo') === '1') { loadM3uText(DEMO_PLAYLIST, 'demonstração'); return; }
-  if (params.get('url')) { openSource(params.get('url')); return; }
+  const testUrl = testList();
+  if (testUrl) { openSource(testUrl); return; }
 
   const savedUrl = localStorage.getItem(LS_URL);
   const savedText = localStorage.getItem(LS_TEXT);

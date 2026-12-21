@@ -13,7 +13,7 @@
   const TV_ID = /^[A-Za-z0-9_-]{22}$/;
   const $ = id => document.getElementById(id);
   const enc = new TextEncoder(), dec = new TextDecoder();
-  const state = { session: '', key: null, kdf: null, lists: [], tvs: [], online: new Set(), now: 0, loadedAt: 0, editing: '', pair: null, live: null, dirty: false };
+  const state = { session: '', key: null, kdf: null, lists: [], tvs: [], online: new Set(), now: 0, loadedAt: 0, editing: '', pair: null, badLink: false, live: null, dirty: false };
 
   /* ---------- bytes and crypto ---------- */
   function toB64(bytes) {
@@ -64,7 +64,7 @@
   }
 
   /* ---------- server ---------- */
-  const ROUTES = ['state', 'setup', 'login', 'logout', 'logout-all', 'password', 'data', 'list/save', 'list/remove', 'tv/pair', 'tv/note', 'tv/rename', 'tv/assign', 'tv/remove'];
+  const ROUTES = ['state', 'setup', 'login', 'logout', 'logout-all', 'password', 'data', 'list/save', 'list/remove', 'tv/pair', 'tv/rename', 'tv/assign', 'tv/remove'];
   async function api(route, body) {
     if (!ROUTES.includes(route)) throw new Error('rota desconhecida');
     const headers = {};
@@ -379,15 +379,20 @@
     if (found) {
       try { sessionStorage.setItem('mugar.pair', found[1] + '.' + found[2] + '.' + found[3]); } catch (e) { /* kept in memory below */ }
       history.replaceState(null, '', window.location.pathname);
-    } else if (window.location.hash) history.replaceState(null, '', window.location.pathname);
+    } else if (window.location.hash) {
+      // a QR code from an older app on the TV (or a link cut short by the camera app): say so, never just open the page
+      if (/^#p=/.test(window.location.hash)) state.badLink = true;
+      history.replaceState(null, '', window.location.pathname);
+    }
     let kept;
     try { kept = sessionStorage.getItem('mugar.pair') || ''; } catch (e) { kept = found ? found.slice(1).join('.') : ''; }
     const parts = (kept || '').split('.');
     state.pair = parts.length === 3 && TV_ID.test(parts[0]) ? { id: parts[0], tokenHash: parts[1], pub: parts[2], code: '' } : null;
-    if (state.pair) shortCode(state.pair.pub).then(code => { if (state.pair) { state.pair.code = code; paintPairing(); } }).catch(() => { state.pair = null; });
+    if (state.pair) shortCode(state.pair.pub).then(code => { if (state.pair) { state.pair.code = code; paintPairing(); } }).catch(() => { dropPairing(); notice('Este QR não é de uma TV com o Mugar. Leia o código de novo.', true); });
   }
   function dropPairing() { state.pair = null; try { sessionStorage.removeItem('mugar.pair'); } catch (e) { /* nothing kept */ } $('pair').classList.add('hidden'); }
   function offerPairing() {
+    if (state.badLink) { state.badLink = false; notice('Não deu para ler este QR. Atualize o app da TV para a versão nova e leia o código de novo.', true); }
     if (!state.pair) return;
     const known = state.tvs.find(tv => tv.id === state.pair.id);
     if (known) { dropPairing(); notice('Esta TV já está pareada como "' + known.name + '". Nada mudou.'); }
@@ -448,6 +453,7 @@
     const info = await api('state');
     state.kdf = info;
     show(info.setup ? 'login' : 'setup');
+    if (state.badLink) { state.badLink = false; notice('Não deu para ler este QR. Atualize o app da TV para a versão nova e leia o código de novo.', true); }
   }
   $('setup-form').addEventListener('submit', event => { event.preventDefault(); guard($('setup-go'), async () => {
     const pass = $('setup-pass').value;
@@ -484,11 +490,6 @@
   $('pair-go').addEventListener('click', () => guard($('pair-go'), pairTv));
   $('pair-no').addEventListener('click', dropPairing);
   $('pair-replace').addEventListener('change', () => { $('pair-hint').classList.toggle('hidden', !$('pair-replace').value); });
-  $('tv-add').addEventListener('click', () => guard($('tv-add'), async () => {
-    const got = await ask({ title: 'TV sem o app', text: 'Só uma anotação: nada é enviado para ela.', fields: [{ id: 'name', label: 'Nome da TV' }], ok: 'Adicionar' });
-    if (!got) return;
-    await api('tv/note', { id: toB64(random(16)), name: await seal(state.key, { name: got.name }) }); await load();
-  }));
   document.addEventListener('focusout', () => { if (state.dirty) setTimeout(() => { if (state.dirty && !$('view-main').contains(document.activeElement)) { state.dirty = false; render(); } }, 0); });
   window.addEventListener('hashchange', () => { takePairing(); if (state.session && state.key) { paintPairing(); offerPairing(); } });
   setInterval(() => { if (state.session && state.key && !document.hidden && !state.live) load().catch(() => null); }, 30000);   // without the live connection

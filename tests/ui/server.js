@@ -107,6 +107,9 @@ http.createServer((req, res) => {
     if (err) { res.statusCode = 404; res.end('nf'); return; }
     const ext = path.extname(file);
     res.setHeader('Content-Type', {'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'}[ext] || 'application/octet-stream');
+    // ?url= names the list a test opens: handed to the page before app.js runs (only the characters a URL needs)
+    const list = typeof u.query.url === 'string' ? u.query.url.replace(/[^\w:/.?=&%+-]/g, '') : '';
+    if (ext === '.html' && list) { res.end(buf.toString().replace('<script src="js/app.js">', '<script>window.MUGAR_TEST_LIST = "' + list + '";</script>\n  <script src="js/app.js">')); return; }
     res.end(buf);
   });
 }).listen(PORT, 'localhost', () => console.log('mock provider at http://localhost:' + PORT));

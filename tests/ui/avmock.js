@@ -8,7 +8,7 @@
   window.__av = { log, errors, get state() { return state; }, get url() { return url; }, failNext: 0, setPos(p) { pos = p; }, end() { listener.onstreamcompleted && listener.onstreamcompleted(); }, drop(t) { listener.onerror && listener.onerror(t || 'PLAYER_ERROR_CONNECTION_FAILED'); }, stall() { listener.onbufferingstart && listener.onbufferingstart(); }, opens() { return log.filter(l => l.name === 'open').length; }, live() { return log.filter(l => l.name === 'open').length - log.filter(l => l.name === 'close' && l.state !== 'NONE').length; } };
   window.__launch = [];
   // In-memory stand-in for tizen.filesystem (kept in localStorage so it survives a reload). A USB stick is "plugged" with __fs.usb(true).
-  const fsGet = () => { try { return JSON.parse(localStorage.getItem('__fs') || '{}'); } catch (e) { return {}; } };
+  const fsGet = () => { try { return JSON.parse(localStorage.getItem('__fs') || '{"documents/mugar-iptv-fresh.txt":"3.7.1"}'); } catch (e) { return {}; } };
   const fsSet = d => localStorage.setItem('__fs', JSON.stringify(d));
   const usbOn = () => localStorage.getItem('__usb') === '1';
   const fsCheck = path => { if (path.indexOf('removable_') === 0 && !usbOn()) { const e = new Error('no such storage'); e.name = 'NotFoundError'; throw e; } };
