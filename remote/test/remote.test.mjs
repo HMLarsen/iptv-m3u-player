@@ -1,127 +1,346 @@
-// The whole path: owner sets up and signs in on the portal, pairs a TV, links a list; the TV (played here by
-// plain fetch calls, the way the app will do it) downloads and decrypts it. And what the server must refuse.
+// The server in Cloudflare's own runtime (workerd, local D1 and Durable Object), the portal in a phone-sized
+// browser, and TVs played by this script speaking the same protocol as the TV app. Covers what an outsider can
+// and cannot do, what travels on the wire, what is stored, and that the stored data stays consistent through
+// every change. Run: npm run test:remote
 import { createRequire } from 'node:module';
-import { webcrypto as crypto } from 'node:crypto';
-import { start } from './local.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from './dev.mjs';
 
-const { chromium } = createRequire(import.meta.url)('playwright');
-
-const PORT = 8791, BASE = 'http://localhost:' + PORT, CODE = 'instalar-123', PASS = 'uma senha comprida';
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url)), OUT = path.join(here, 'out');
+fs.mkdirSync(OUT, { recursive: true });
+const PORT = 8791, CODE = 'instalar-123', PASS = 'uma senha comprida', PASS2 = 'outra senha bem longa';
 const LIST = 'http://provedor.exemplo:8080/get.php?username=fulano&password=s3gredo&type=m3u_plus';
+const LIST2 = 'http://provedor.exemplo:8080/get.php?username=fulano&password=n0va&type=m3u_plus';
+const SECRETS = /provedor|fulano|s3gredo|n0va|Principal|Reserva|TV da sala|TV da mãe|TV antiga|senha comprida|bem longa/;   // the one-time set-up code is sent on purpose (to be checked), so it is not here
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let failed = 0;
 const check = (name, ok, more) => { if (!ok) failed++; console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok || more === undefined ? '' : '  ' + more)); };
+const until = async (fn, ms) => { const end = Date.now() + (ms || 8000); while (Date.now() < end) { try { if (await fn()) return true; } catch (e) { /* not yet */ } await sleep(100); } return false; };
 
+/* ---------- a TV, as the app does it ---------- */
 const enc = new TextEncoder(), dec = new TextDecoder();
-const toB64 = bytes => Buffer.from(bytes).toString('base64url');
-const sha = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
-const hex = bytes => Buffer.from(bytes).toString('hex');
-// --- the TV's side of the protocol ---
-async function tvKeys(secret) { return { token: toB64(await sha('mugar-tv-token|' + secret)), key: await sha('mugar-tv-key|' + secret) }; }
-async function tvOpen(key, text) {
-  const all = Buffer.from(text, 'base64url'), k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt']);
-  return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, k, all.subarray(12))));
+const b64u = bytes => Buffer.from(bytes).toString('base64url');
+const sha = async data => new Uint8Array(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? enc.encode(data) : data));
+async function makeTv(server) {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const tv = { id: b64u(crypto.getRandomValues(new Uint8Array(16))), token: b64u(crypto.getRandomValues(new Uint8Array(32))), priv: pair.privateKey,
+    pub: b64u(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))), rings: [], closed: null, ws: null };
+  tv.tokenHash = b64u((await sha(tv.token)).slice(0, 16));
+  const h = Buffer.from(await sha(Buffer.from(tv.pub, 'base64url'))).toString('hex').toUpperCase();
+  tv.code = h.slice(0, 4) + '-' + h.slice(4, 8);
+  tv.link = server.base + '/#p=' + tv.id + '.' + tv.tokenHash + '.' + tv.pub;
+  tv.call = (action, body, token) => fetch(server.base + '/api/device/' + action, { method: 'POST', headers: { Authorization: 'Bearer ' + (token || tv.token), 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ id: tv.id }, body || {})) });
+  tv.check = async () => { const res = await tv.call('check'); return { status: res.status, body: await res.json() }; };
+  tv.key = async pairPub => {
+    const theirs = await crypto.subtle.importKey('raw', Buffer.from(pairPub, 'base64url'), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, tv.priv, 256);
+    const hkdf = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('mugar-pair-v2'), info: enc.encode('tv|' + tv.id) }, hkdf, 256);
+    return crypto.subtle.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  };
+  tv.open = async (text, pairPub) => { const all = Buffer.from(text, 'base64url'); return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, await tv.key(pairPub), all.subarray(12)))); };
+  tv.report = async (pairPub, status) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await tv.key(pairPub), enc.encode(JSON.stringify(status))));
+    return tv.call('status', { status: b64u(Buffer.concat([iv, data])) });
+  };
+  tv.listen = paired => new Promise(resolve => {
+    if (tv.ws) { try { tv.ws.close(); } catch (e) { /* gone */ } }
+    const ws = new WebSocket(server.base.replace('http', 'ws') + '/api/live', ['mugar.v1', paired ? 'tv.' + tv.id + '.' + tv.token : 'wait.' + tv.id]);
+    tv.ws = ws; tv.closed = null;
+    clearInterval(tv.ping);
+    tv.ping = setInterval(() => { try { ws.send('ping'); } catch (e) { /* closed */ } }, 20000);   // as the app does
+    ws.onopen = () => resolve(true);
+    ws.onerror = () => resolve(false);
+    ws.onmessage = m => { if (m.data !== 'pong') tv.rings.push(m.data); };
+    ws.onclose = e => { if (tv.ws === ws) { tv.closed = e.code; clearInterval(tv.ping); } resolve(false); };
+  });
+  return tv;
 }
-async function tvSeal(key, value) {
-  const iv = crypto.getRandomValues(new Uint8Array(12)), k = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
-  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, enc.encode(JSON.stringify(value))));
-  return toB64(Buffer.concat([iv, data]));
+
+/* ---------- what is stored ---------- */
+function snapshot(server) {
+  const db = new DatabaseSync(server.dbFile(), { readOnly: true });
+  const all = sql => db.prepare(sql).all();
+  const out = { tvs: all('SELECT * FROM tvs ORDER BY id'), lists: all('SELECT * FROM lists ORDER BY id'), sessions: all('SELECT * FROM sessions'), account: all('SELECT * FROM account'), tries: all('SELECT * FROM tries'), meta: all('SELECT * FROM meta') };
+  db.close();
+  return out;
 }
-const tvGet = (id, token) => fetch(BASE + '/api/tv/' + id, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
-
-const { server, env } = await start(PORT, CODE);
-const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 420, height: 900 } });
-const errors = []; page.on('pageerror', e => errors.push(e.message));
-page.on('dialog', d => d.accept(d.type() === 'prompt' ? 'TV renomeada' : undefined));
-const notice = () => page.textContent('#notice');
-
-// a TV before pairing
-const tvId = hex(crypto.getRandomValues(new Uint8Array(16))), secret = toB64(crypto.getRandomValues(new Uint8Array(32)));
-const tv = await tvKeys(secret);
-check('unknown TV: not paired', (await tvGet(tvId, tv.token)).status === 404);
-
-// first visit, with the pairing link: account first
-await page.goto(BASE + '/#p=' + tvId + '.' + secret); await page.waitForSelector('#view-setup:not(.hidden)');
-check('pairing secret leaves the address bar at once', !(await page.evaluate(() => location.href)).includes(secret));
-await page.fill('#setup-code', 'errado'); await page.fill('#setup-pass', PASS); await page.fill('#setup-pass2', PASS); await page.click('#setup-go');
-await page.waitForFunction(() => /instalação/.test(document.getElementById('notice').textContent), null, { timeout: 30000 });
-check('wrong install code refused', /instalação/.test(await notice()));
-await page.fill('#setup-code', CODE); await page.click('#setup-go');
-await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
-check('account created, pairing offered', await page.isVisible('#pair'));
-await page.fill('#pair-name', 'TV da sala'); await page.click('#pair-go');
-await page.waitForFunction(() => document.querySelectorAll('#tvs .card').length === 1);
-check('TV paired', (await page.textContent('#tvs .card h3')).includes('TV da sala'));
-let got = await (await tvGet(tvId, tv.token)).json();
-check('paired TV with no list gets nothing', got.paired === true && got.payload === null, JSON.stringify(got));
-check('TV with a wrong token refused', (await tvGet(tvId, 'x' + tv.token)).status === 401 && (await tvGet(tvId, '')).status === 401);
-
-// a list, then linked to the TV
-await page.click('#list-add'); await page.fill('#list-name', 'Principal'); await page.fill('#list-url', 'não é endereço'); await page.click('#list-save');
-await page.waitForFunction(() => /endereço/.test(document.getElementById('notice').textContent));
-check('something that is not an address refused', true);
-await page.fill('#list-url', LIST); await page.click('#list-save');
-await page.waitForFunction(() => document.querySelectorAll('#lists .card').length === 1);
-check('list shows its server only', (await page.textContent('#lists .card')).includes('provedor.exemplo:8080') && !(await page.content()).includes('s3gredo') && !(await page.content()).includes('fulano'));
-await page.selectOption('#tvs select', { label: 'Principal' });
-await page.waitForFunction(() => /Aguardando/.test(document.querySelector('#tvs .state').textContent));
-got = await (await tvGet(tvId, tv.token)).json();
-const first = await tvOpen(tv.key, got.payload);
-check('TV decrypts its list', first.url === LIST && first.name === 'Principal', JSON.stringify(first));
-
-// the TV reports back; the portal shows it
-await fetch(BASE + '/api/tv/' + tvId + '/status', { method: 'POST', headers: { Authorization: 'Bearer ' + tv.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ status: await tvSeal(tv.key, { for: got.at, ok: true, live: 1800, movies: 20000, series: 6000, app: '3.5.0' }) }) });
-await page.reload(); await page.waitForSelector('#tvs .state.ok');
-check('portal shows the list as applied', /Aplicada · 1\.800 canais/.test(await page.textContent('#tvs .state')), await page.textContent('#tvs .state'));
-
-// editing the list (name only: the address field starts empty and stays the saved one) reaches the TV again
-await page.click('#lists .card button.ghost');
-check('edit form never shows the saved address', (await page.inputValue('#list-url')) === '');
-await page.fill('#list-name', 'Principal 2'); await page.click('#list-save');
-await page.waitForFunction(() => /Principal 2/.test(document.querySelector('#lists .card h3').textContent));
-const again = await (await tvGet(tvId, tv.token)).json(), second = await tvOpen(tv.key, again.payload);
-check('edited list re-sent to its TV', second.name === 'Principal 2' && second.url === LIST && again.at >= got.at);
-await page.waitForFunction(() => /Aguardando/.test(document.querySelector('#tvs .state').textContent));
-check('an older report no longer counts as applied', true);
-
-// what is stored: nothing readable
-const dump = JSON.stringify([env.DB.raw.prepare('SELECT * FROM account').all(), env.DB.raw.prepare('SELECT * FROM lists').all(), env.DB.raw.prepare('SELECT * FROM tvs').all(), env.DB.raw.prepare('SELECT * FROM sessions').all()]);
-check('database holds no address, login, password, name, secret or token', !/provedor|fulano|s3gredo|Principal|TV da sala|senha comprida/.test(dump) && !dump.includes(secret) && !dump.includes(tv.token) && !dump.includes(CODE));
-
-// the owner's endpoints need the session
-for (const [method, path] of [['GET', 'data'], ['PUT', 'lists/' + tvId], ['DELETE', 'tvs/' + tvId], ['PUT', 'tvs/' + tvId]]) {
-  const res = await fetch(BASE + '/api/' + path, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'GET' ? undefined : '{}' });
-  if (res.status !== 401) check('no session: ' + method + ' ' + path + ' refused', false, String(res.status));
+function consistent(snap) {
+  const lists = new Set(snap.lists.map(l => l.id)), problems = [];
+  for (const tv of snap.tvs) {
+    if (tv.list_id && !lists.has(tv.list_id)) problems.push('tv ' + tv.id + ' points at a missing list');
+    if (tv.token_hash && !!tv.list_id !== !!tv.payload) problems.push('tv ' + tv.id + ' list and payload disagree');
+    if (tv.token_hash && !/^[A-Za-z0-9_-]{22}$/.test(tv.token_hash)) problems.push('tv ' + tv.id + ' bad token hash');
+    if (tv.token_hash && !tv.pair_pub) problems.push('tv ' + tv.id + ' paired without the portal key');
+  }
+  if (snap.account.length > 1) problems.push('more than one account');
+  if (!snap.meta.some(m => m.k === 'schema' && m.v === 2)) problems.push('schema version');
+  return problems;
 }
-check('owner endpoints refuse a visitor', true);
-check('a second account cannot be created', (await fetch(BASE + '/api/setup', { method: 'POST', body: JSON.stringify({ code: CODE, salt: 'aaaa', iter: 600000, auth: 'bbbb', vault: 'cccc' }) })).status === 409);
 
-// sign out, wrong password, lock, right password on another "device"
-await page.click('#logout'); await page.waitForSelector('#view-login:not(.hidden)');
-check('signing out clears this device', await page.evaluate(() => !localStorage.getItem('mugar.session') && !localStorage.getItem('mugar.key')));
-await page.fill('#login-pass', 'senha errada mesmo'); await page.click('#login-go');
-await page.waitForFunction(() => /senha errada/.test(document.getElementById('notice').textContent), null, { timeout: 30000 });
-check('wrong password refused', true);
-await page.fill('#login-pass', PASS); await page.click('#login-go');
-await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
-await page.waitForFunction(() => document.querySelectorAll('#lists .card').length === 1);
-check('right password opens the vault again', (await page.textContent('#lists .card h3')).includes('Principal 2'));
-let locked = 0;
-for (let i = 0; i < 6; i++) locked = (await fetch(BASE + '/api/login', { method: 'POST', body: JSON.stringify({ auth: 'errada' + i }) })).status;
-check('five wrong tries lock the sign-in', locked === 429);
+const server = await startServer(PORT, CODE);
+const api = (route, body, opts) => fetch(server.base + '/api/' + route, Object.assign({ method: body === undefined ? 'GET' : 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, (opts && opts.headers) || {}), body: body === undefined ? undefined : (typeof body === 'string' ? body : JSON.stringify(body)) }, {}));
+const browser = await chromium.launch();
+let tv1, tv2;
+try {
+  /* ---------- an outsider, before and after the account exists ---------- */
+  check('state before set-up', (await (await api('state')).json()).setup === false);
+  for (const route of ['data', 'list/save', 'list/remove', 'tv/pair', 'tv/note', 'tv/rename', 'tv/assign', 'tv/remove', 'logout', 'logout-all', 'password']) {
+    const res = await api(route, {});
+    if (res.status !== 401) check('no session: ' + route + ' refused', false, String(res.status));
+  }
+  check('every owner endpoint refuses a visitor', true);
+  check('a forged session is refused', (await api('data', {}, { headers: { Authorization: 'Bearer ' + 'a'.repeat(64) } })).status === 401);
+  check('a body too large is refused', (await api('setup', JSON.stringify({ code: 'x'.repeat(70000) }))).status === 413);
+  check('broken JSON is refused', (await api('setup', '{nope')).status === 400);
+  check('an unknown route reveals nothing', [401, 404].includes((await api('nothing', {})).status) && (await api('../src/worker.js')).status === 404 && (await fetch(server.base + '/wrangler.toml')).status === 404);
+  let lastSetup = 0;
+  for (let i = 0; i < 6; i++) lastSetup = (await api('setup', { code: 'chute' + i }, { headers: { 'CF-Connecting-IP': '198.51.100.7' } })).status;
+  check('guessing the set-up code locks that address', lastSetup === 429);
+  const owners = await (await api('data', {}, { headers: { Authorization: 'Bearer x' } })).json();
+  check('error answers say nothing useful', JSON.stringify(owners) === '{"error":"entre de novo"}');
+  const page0 = await (await fetch(server.base + '/')).text(), headers0 = (await fetch(server.base + '/portal.js')).headers;
+  check('the page itself holds no data', !/provedor|fulano|s3gredo|senha comprida|instalar-123/.test(page0) && !/salt|vault/i.test(page0));
+  check('security headers on the page and its script', /script-src 'self'/.test(headers0.get('content-security-policy') || '') && headers0.get('x-frame-options') === 'DENY' && headers0.get('x-content-type-options') === 'nosniff');
 
-// rename, a TV kept as a note, delete list, remove TV
-await page.click('#tvs .card button.ghost'); await page.waitForFunction(() => /TV renomeada/.test(document.querySelector('#tvs .card h3').textContent));
-check('TV renamed', true);
-await page.click('#lists .card button.danger'); await page.waitForFunction(() => !document.querySelector('#lists .card'));
-got = await (await tvGet(tvId, tv.token)).json();
-check('deleting a list leaves its TV with nothing new', got.payload === null);
-await page.click('#tvs .card button.danger'); await page.waitForFunction(() => !document.querySelector('#tvs .card'));
-check('removed TV is unpaired', (await tvGet(tvId, tv.token)).status === 404);
-const pre = await fetch(BASE + '/api/tv/' + tvId, { method: 'OPTIONS' });
-check('TV endpoints answer other origins', pre.status === 204 && pre.headers.get('access-control-allow-origin') === '*');
-check('no page errors', !errors.length, errors.join(' | '));
+  /* ---------- the owner, on a phone ---------- */
+  const phone = await browser.newContext(Object.assign({}, devices['Pixel 7']));
+  const page = await phone.newPage();
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const wire = [];
+  page.on('request', r => { if (r.url().includes('/api/')) wire.push('-> ' + r.method() + ' ' + r.url() + ' ' + JSON.stringify(r.headers()) + ' ' + (r.postData() || '')); });
+  page.on('response', async r => { if (r.url().includes('/api/')) { try { wire.push('<- ' + (await r.text())); } catch (e) { /* no body */ } } });
+  page.on('websocket', ws => { wire.push('ws ' + ws.url()); ws.on('framesent', f => wire.push('ws-> ' + f.payload)); ws.on('framereceived', f => wire.push('ws<- ' + f.payload)); });
+  const notice = () => page.textContent('#notice');
+  const noticeSays = re => page.waitForFunction(r => new RegExp(r).test(document.getElementById('notice').textContent), re.source, { timeout: 30000 });
+  const shot = name => page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: true });
 
-await browser.close(); server.close();
+  // TV 1 shows its code and listens, waiting to be paired
+  tv1 = await makeTv(server);
+  check('unpaired TV: told so, in the server\'s own words', await (async () => { const r = await tv1.check(); return r.status === 404 && r.body.mugar === 1 && r.body.paired === false; })());
+  check('a waiting TV can listen', await tv1.listen(false));
+
+  await page.goto(tv1.link); await page.waitForSelector('#view-setup:not(.hidden)');
+  check('the pairing link leaves the address bar at once', !(await page.evaluate(() => location.href)).includes('#'));
+  await shot('01-setup');
+  await page.fill('#setup-code', 'errado'); await page.fill('#setup-pass', PASS); await page.fill('#setup-pass2', PASS); await page.click('#setup-go');
+  await noticeSays(/instalação/);
+  check('wrong set-up code refused on the page', true);
+  await page.fill('#setup-code', CODE); await page.click('#setup-go');
+  await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
+  await page.waitForFunction(c => document.getElementById('pair-code').textContent === c, tv1.code);
+  check('account created; the pairing card shows the code the TV shows', true);
+  check('a second account cannot be created', (await api('setup', { code: CODE, salt: 'aaaa', iter: 600000, auth: 'bbbb', vault: 'cccc' })).status === 409);
+  await page.waitForSelector('#live-dot:not(.hidden)');
+  check('the portal is live', true);
+  await shot('02-pair');
+  await page.fill('#pair-name', 'TV da sala'); await page.click('#pair-go');
+  await page.waitForFunction(() => document.querySelectorAll('#tvs .card').length === 1);
+  check('the waiting TV hears it is paired at once', await until(() => tv1.rings.includes('{"t":"check"}'), 4000));
+  let r = await tv1.check();
+  check('paired TV: the portal key, no list yet', r.status === 200 && r.body.paired === true && /^[A-Za-z0-9_-]{87}$/.test(r.body.pub) && r.body.payload === null, JSON.stringify(r.body));
+  const pairPub = r.body.pub;
+  check('a wrong token is refused, and named as ours', await (async () => { const x = await tv1.call('check', {}, 'A'.repeat(43)); return x.status === 401 && (await x.json()).mugar === 1; })());
+  check('a TV cannot listen with a wrong token', !(await (async () => { const t = Object.assign({}, tv1, { token: 'B'.repeat(43) }); const ws = new WebSocket(server.base.replace('http', 'ws') + '/api/live', ['mugar.v1', 'tv.' + tv1.id + '.' + t.token]); return new Promise(res => { ws.onopen = () => { ws.close(); res(true); }; ws.onerror = () => res(false); }); })()));
+  check('the paired TV listens with its token', await tv1.listen(true));
+  check('the portal sees the TV online, live', await until(() => page.evaluate(() => /Ligada agora/.test(document.querySelector('#tvs .card').textContent))));
+
+  // lists: both fields required; the TV on a list hears every change and reads it with its own key
+  await page.click('#list-add'); await page.fill('#list-name', 'Principal'); await page.click('#list-save');
+  await noticeSays(/endereço é obrigatório/);
+  await page.fill('#list-url', 'não é endereço'); await page.click('#list-save');
+  await noticeSays(/não parece um endereço/);
+  await page.fill('#list-url', LIST); await page.click('#list-save');
+  await page.waitForFunction(() => document.querySelectorAll('#lists .card').length === 1);
+  check('a list shows its server only', (await page.textContent('#lists .card')).includes('provedor.exemplo:8080') && !/fulano|s3gredo/.test(await page.content()));
+  tv1.rings.length = 0;
+  await page.selectOption('#tvs select', { label: 'Principal' });
+  check('the TV hears its new list at once', await until(() => tv1.rings.length > 0, 4000));
+  r = await tv1.check();
+  const got = await tv1.open(r.body.payload, pairPub);
+  check('the TV opens its list with its own key', got.url === LIST && got.name === 'Principal', JSON.stringify(got));
+  check('the portal shows it is on its way', await until(() => page.evaluate(() => /Enviando para a TV/.test(document.querySelector('#tvs .state').textContent))));
+  await page.waitForFunction(() => /TV da sala/.test(document.querySelector('#lists .card .chips:nth-of-type(2)').textContent));
+  check('the list carries a chip for the TV on it, with its online dot', await page.evaluate(() => !!document.querySelector('#lists .card .chip .dot.on')));
+  await tv1.report(pairPub, { for: r.body.at, ok: true, live: 1800, movies: 20000, series: 6000, app: '3.7.0' });
+  check('the portal shows it applied, live, without reloading', await until(() => page.evaluate(() => /Aplicada · 1\.800 canais/.test(document.querySelector('#tvs .state').textContent))));
+  await shot('03-applied');
+
+  // editing: the address is never shown and must be typed again; the TV gets the new one in the same request
+  await page.click('#lists .card button.ghost');
+  check('the edit form never shows the saved address', (await page.inputValue('#list-url')) === '' && (await page.inputValue('#list-name')) === 'Principal');
+  await page.click('#list-save'); await noticeSays(/endereço é obrigatório/);
+  check('editing with an empty address is refused', !(await page.textContent('#lists .card h3')).includes('Principal 2'));
+  await page.fill('#list-name', ''); await page.fill('#list-url', LIST2); await page.click('#list-save'); await noticeSays(/nome é obrigatório/);
+  await page.fill('#list-name', 'Principal 2'); tv1.rings.length = 0; await page.click('#list-save');
+  await page.waitForFunction(() => /Principal 2/.test(document.querySelector('#lists .card h3').textContent));
+  check('the TV hears the edit', await until(() => tv1.rings.length > 0, 4000));
+  const before = r.body.at; r = await tv1.check();
+  const got2 = await tv1.open(r.body.payload, pairPub);
+  check('the edit reaches the TV, as a newer version', got2.url === LIST2 && got2.name === 'Principal 2' && r.body.at > before);
+  check('an old report no longer counts as applied', await until(() => page.evaluate(() => /Enviando|Aguardando/.test(document.querySelector('#tvs .state').textContent))));
+  await tv1.report(pairPub, { for: r.body.at, ok: true, pending: true });
+  check('a TV that waits for the video to stop says so', await until(() => page.evaluate(() => /troca quando o vídeo parar/.test(document.querySelector('#tvs .state').textContent))));
+  await tv1.report(pairPub, { for: r.body.at, ok: false, error: 'usuário ou senha não aceitos pelo provedor' });
+  check('a TV that cannot open a list says why', await until(() => page.evaluate(() => /não conseguiu abrir.*usuário ou senha/.test(document.querySelector('#tvs .state').textContent))));
+  let problems = consistent(snapshot(server));
+  check('the stored data is consistent', !problems.length, problems.join('; '));
+
+  // the same TV's code read again: nothing changes
+  const beforeSnap = JSON.stringify(snapshot(server).tvs);
+  await page.goto(tv1.link); await page.waitForSelector('#view-main:not(.hidden)');
+  await noticeSays(/já está pareada/);
+  check('reading a paired TV\'s code again changes nothing', JSON.stringify(snapshot(server).tvs) === beforeSnap && await page.isHidden('#pair'));
+
+  /* ---------- the server must refuse what the portal would never send ---------- */
+  const session = await page.evaluate(() => localStorage.getItem('mugar.session'));
+  const as = (route, body) => api(route, body, { headers: { Authorization: 'Bearer ' + session } });
+  const listId = snapshot(server).lists[0].id;
+  check('pairing an id that exists is refused', (await as('tv/pair', { id: tv1.id, name: 'aaaa', tokenHash: 'A'.repeat(22), pub: 'A'.repeat(87), key: 'aaaa' })).status === 409);
+  check('assigning a list that does not exist is refused', (await as('tv/assign', { id: tv1.id, listId: 'f'.repeat(32), payload: 'aaaa' })).status === 409);
+  check('assigning a list without its copy is refused', (await as('tv/assign', { id: tv1.id, listId })).status === 400);
+  check('ids that are not ids are refused', (await as('tv/assign', { id: "x' OR 1=1 --", listId: null })).status === 400 && (await as('list/remove', { id: '../../x' })).status === 400);
+  check('a copy for a TV on another list is not written', await (async () => {
+    const other = '0'.repeat(32), res = await as('list/save', { id: other, enc: 'aaaa', send: [{ tv: tv1.id, payload: 'bbbb' }] });
+    const snap = snapshot(server), t = snap.tvs.find(x => x.id === tv1.id);
+    await as('list/remove', { id: other });
+    return res.ok && t.payload !== 'bbbb' && t.list_id === listId;
+  })());
+  problems = consistent(snapshot(server));
+  check('still consistent after the refusals', !problems.length, problems.join('; '));
+
+  /* ---------- a reinstalled TV replaces the old one, keeping name and list ---------- */
+  tv2 = await makeTv(server);
+  await tv2.listen(false);
+  await page.goto(tv2.link); await page.waitForSelector('#pair:not(.hidden)');
+  await page.waitForFunction(c => document.getElementById('pair-code').textContent === c, tv2.code);
+  await page.selectOption('#pair-replace', { label: 'Sim, substitui "TV da sala"' });
+  await page.click('#pair-go');
+  await page.waitForFunction(() => document.querySelectorAll('#tvs .card').length === 1 && /TV da sala/.test(document.querySelector('#tvs .card h3').textContent) && document.getElementById('pair').classList.contains('hidden'));
+  r = await tv2.check();
+  const got3 = r.body.payload ? await tv2.open(r.body.payload, r.body.pub) : {};
+  check('the new TV takes the old one\'s place, with its list', got3.url === LIST2 && got3.name === 'Principal 2');
+  const oldTv = (await tv1.check()).status; const closedOk = await until(() => tv1.closed === 4002, 12000);
+  check('the old TV is unpaired and its live connection closed', oldTv === 404 && closedOk, oldTv + ' ' + tv1.closed);
+  problems = consistent(snapshot(server));
+  check('consistent after the replacement', !problems.length && snapshot(server).tvs.length === 1, problems.join('; '));
+
+  /* ---------- a TV kept only as a note ---------- */
+  await page.click('#tv-add'); await page.waitForSelector('#ask[open]'); await page.fill('#ask-fields input', 'TV da mãe'); await page.click('#ask-ok');
+  await page.waitForFunction(() => document.querySelectorAll('#tvs .card').length === 2);
+  await page.selectOption('#tvs .card:nth-child(2) select', { label: 'Principal 2' });
+  await page.waitForFunction(() => /Anotado/.test(document.getElementById('notice').textContent));
+  check('a note can say which list a TV uses', /TV da mãe/.test(await page.textContent('#lists .card')));
+  await page.click('#tvs .card:nth-child(2) button.ghost'); await page.waitForSelector('#ask[open]'); await page.fill('#ask-fields input', 'TV antiga'); await page.click('#ask-ok');
+  await page.waitForFunction(() => /TV antiga/.test(document.querySelector('#tvs').textContent));
+  check('renamed', true);
+  await page.click('#tvs .card:nth-child(2) button.danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask-no');
+  check('cancelling keeps it', (await page.locator('#tvs .card').count()) === 2);
+  await page.click('#tvs .card:nth-child(2) button.danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
+  await page.waitForFunction(() => document.querySelectorAll('#tvs .card').length === 1);
+  check('removed', true);
+
+  /* ---------- a second phone, live; signing out everywhere ---------- */
+  const phone2 = await browser.newContext(Object.assign({}, devices['iPhone 13'], { defaultBrowserType: undefined }));
+  const page2 = await phone2.newPage();
+  page2.on('pageerror', e => errors.push('phone 2: ' + e.message));
+  await page2.goto(server.base + '/'); await page2.waitForSelector('#view-login:not(.hidden)');
+  await page2.fill('#login-pass', PASS); await page2.click('#login-go');
+  await page2.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
+  await page2.waitForSelector('#live-dot:not(.hidden)');
+  await page.click('#list-add'); await page.fill('#list-name', 'Reserva'); await page.fill('#list-url', LIST); await page.click('#list-save');
+  check('another phone sees a change at once', await until(() => page2.evaluate(() => /Reserva/.test(document.getElementById('lists').textContent)), 5000));
+  // the live connection drops: the page catches up when it comes back
+  await page2.evaluate(() => { window.__drops = 0; const W = window.WebSocket; window.WebSocket = function (u, p) { const ws = new W(u, p); if (!window.__drops++) setTimeout(() => ws.close(), 50); return ws; }; window.WebSocket.prototype = W.prototype; });
+  await page2.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await sleep(300);
+  await page.click('#lists .card:nth-child(2) button.danger'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
+  check('after a dropped connection, the page catches up', await until(() => page2.evaluate(() => !/Reserva/.test(document.getElementById('lists').textContent)), 12000));
+  await page.evaluate(() => { document.getElementById('account').open = true; }); await page.click('#logout-all'); await page.waitForSelector('#ask[open]'); await page.click('#ask-ok');
+  await page.waitForSelector('#view-login:not(.hidden)');
+  check('signing out everywhere signs out the other phone too, at once', await until(() => page2.evaluate(() => !document.getElementById('view-login').classList.contains('hidden')), 6000));
+  check('nothing of the session or the key stays on the phone', await page.evaluate(() => !localStorage.getItem('mugar.session') && !localStorage.getItem('mugar.key')));
+  check('no session is left on the server', snapshot(server).sessions.length === 0);
+
+  /* ---------- wrong passwords; changing the password ---------- */
+  await page.fill('#login-pass', 'senha errada mesmo'); await page.click('#login-go');
+  await noticeSays(/senha errada/);
+  let locked = 0;
+  for (let i = 0; i < 6; i++) locked = (await api('login', { auth: 'errada' + i }, { headers: { 'CF-Connecting-IP': '203.0.113.9' } })).status;
+  const tries = snapshot(server).tries.find(t => t.until > 0);
+  check('five wrong passwords lock that address, for 15 minutes the first time', locked === 429 && !!tries && tries.until - Math.floor(Date.now() / 1000) > 800);
+  check('the owner, from another address, is not locked out', (await api('login', { auth: 'x' }, { headers: { 'CF-Connecting-IP': '192.0.2.44' } })).status === 401);
+  await page.fill('#login-pass', PASS); await page.click('#login-go');
+  await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
+  await page.waitForFunction(() => /Principal 2/.test(document.getElementById('lists').textContent));
+  check('the right password opens everything again', true);
+  await page.evaluate(() => { document.getElementById('account').open = true; }); await page.click('#password'); await page.waitForSelector('#ask[open]');
+  const inputs = page.locator('#ask-fields input');
+  await inputs.nth(0).fill('não é a senha'); await inputs.nth(1).fill(PASS2); await inputs.nth(2).fill(PASS2); await page.click('#ask-ok');
+  await noticeSays(/senha atual errada/);
+  await page.click('#password'); await page.waitForSelector('#ask[open]');
+  await inputs.nth(0).fill(PASS); await inputs.nth(1).fill(PASS2); await inputs.nth(2).fill(PASS2); await page.click('#ask-ok');
+  await noticeSays(/Senha trocada/);
+  const st = await (await api('state')).json();
+  const oldKeys = await page.evaluate(async ([p, salt, iter]) => {
+    const b = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(p), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: b(salt), iterations: iter }, base, 512));
+    return btoa(String.fromCharCode(...bits.slice(32))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }, [PASS, st.salt, st.iter]);
+  check('the old password no longer opens', (await api('login', { auth: oldKeys }, { headers: { 'CF-Connecting-IP': '192.0.2.45' } })).status === 401);
+  await page.evaluate(() => { document.getElementById('account').open = true; }); await page.click('#logout'); await page.waitForSelector('#view-login:not(.hidden)');
+  await page.fill('#login-pass', PASS2); await page.click('#login-go');
+  await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });
+  await page.waitForFunction(() => /Principal 2/.test(document.getElementById('lists').textContent) && /TV da sala/.test(document.getElementById('tvs').textContent));
+  check('the new password opens the same lists and TVs', true);
+  r = await tv2.check();
+  check('the TV is untouched by the password change', (await tv2.open(r.body.payload, r.body.pub)).url === LIST2);
+
+  /* ---------- the live connection cannot be abused ---------- */
+  const sock = proto => new Promise(res => { const ws = new WebSocket(server.base.replace('http', 'ws') + '/api/live', proto); ws.onopen = () => res(ws); ws.onerror = () => res(null); });
+  check('no live connection without the protocol', !(await sock(['chat'])));
+  check('no live connection for a forged owner', !(await sock(['mugar.v1', 'owner.' + 'c'.repeat(64)])));
+  const many = [];
+  for (let i = 0; i < 25; i++) many.push(await sock(['mugar.v1', 'wait.' + b64u(crypto.getRandomValues(new Uint8Array(16)))]));
+  const opened = many.filter(Boolean).length;
+  check('one address cannot open many waiting connections', opened > 0 && opened <= 12, String(opened));
+  many.forEach(ws => ws && ws.close());
+
+  /* ---------- on the wire, and in the database: nothing readable ---------- */
+  const sent = wire.join('\n'), snap = snapshot(server), dump = JSON.stringify(snap);
+  const leak = wire.find(w => SECRETS.test(w));
+  check('requests and answers carry no address, login, password or name', wire.length > 40 && !leak, leak ? leak.slice(0, 300) : String(wire.length));
+  check('every request goes to a fixed address (no ids in URLs)', !wire.filter(w => w.startsWith('-> ')).some(w => /\/api\/[^ ?]*[A-Za-z0-9_-]{22}/.test(w.split(' ')[2])));
+  check('the database holds no address, login, password, name, token or TV key', !SECRETS.test(dump) && !dump.includes(tv1.token) && !dump.includes(tv2.token) && !dump.includes(PASS));
+  problems = consistent(snap);
+  check('the stored data is consistent at the end', !problems.length, problems.join('; '));
+
+  /* ---------- the phone layout ---------- */
+  await shot('04-main');
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    await sleep(150);
+    const lay = await page.evaluate(() => {
+      const fields = Array.from(document.querySelectorAll('input:not([hidden]), textarea, select')).map(f => parseFloat(getComputedStyle(f).fontSize));
+      const small = Array.from(document.querySelectorAll('button')).filter(b => b.offsetParent && b.getBoundingClientRect().height < 40).map(b => b.id || b.textContent);
+      return { overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, minFont: Math.min.apply(null, fields), small };
+    });
+    check('width ' + width + ': no sideways scroll, fields at 16px (no zoom on typing), buttons easy to tap', lay.overflow <= 0 && lay.minFont >= 16 && !lay.small.length, JSON.stringify(lay));
+  }
+  await page.setViewportSize({ width: 320, height: 700 }); await shot('05-narrow');
+  check('no page errors', !errors.length, errors.join(' | '));
+  await phone.close(); await phone2.close();
+} finally {
+  [tv1, tv2].forEach(tv => { clearInterval(tv && tv.ping); try { tv.ws.close(); } catch (e) { /* gone */ } });
+  await browser.close();
+  await server.stop();
+}
 console.log(failed ? failed + ' check(s) failed' : 'all good');
 process.exit(failed ? 1 : 0);

@@ -69,12 +69,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('second OK deletes all and returns to the option', await p.evaluate(() => reminders.length === 0 && document.activeElement.id === 'set-remind' && /Nenhum lembrete/.test(document.getElementById('set-card').textContent)));
   await p.keyboard.press('ArrowRight'); await sleep(100);
   check('nothing to enter when there are no reminders', await p.evaluate(() => document.activeElement.id === 'set-remind'));
-  // the saved list address (it carries the login) is never shown again
+  // the list is chosen on the portal: the screen has nowhere to type an address and never shows the saved one
   await p.evaluate(() => document.getElementById('btn-setup').click()); await sleep(300);
-  const setup = await p.evaluate(() => ({ field: document.getElementById('playlist-url').value, note: document.getElementById('setup-current').textContent, all: document.getElementById('setup').innerText }));
-  check('set-up screen hides the saved address', setup.field === '' && /localhost/.test(setup.note) && !/segredo|username=teste|localhost:8765\//.test(setup.note + setup.all), setup.note);
-  await p.evaluate(() => { window.__opened = null; const o = openSource; openSource = u => { window.__opened = u; }; document.getElementById('btn-load').click(); openSource = o; });
-  check('empty field keeps the current list', await p.evaluate(() => /segredo/.test(window.__opened || '')));
+  const setup = await p.evaluate(() => ({ fields: document.querySelectorAll('#setup input, #setup textarea').length, all: document.getElementById('setup').innerText, back: getComputedStyle(document.getElementById('btn-cancel-setup')).display }));
+  check('pairing screen: no address field, saved address not shown', setup.fields === 0 && !/segredo|username=|localhost|get\.php/.test(setup.all) && setup.back !== 'none', setup.all);
   await p.evaluate(() => hideSetup());
   check('no page errors', errs.length === 0, errs.join(' / '));
   await b.close();

@@ -39,7 +39,7 @@ export default [
   {
     // The remote server (a Cloudflare Worker) and the portal it serves.
     files: ['remote/src/**/*.js'],
-    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.serviceworker } },
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.serviceworker, WebSocketPair: 'readonly', WebSocketRequestResponsePair: 'readonly' } },
   },
   {
     files: ['remote/public/**/*.js'],
@@ -50,7 +50,8 @@ export default [
   {
     files: ['remote/test/**/*.mjs'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
-    rules: { 'no-undef': 'off', 'no-unused-vars': 'off' },
+    // the tests build patterns from their own fixed strings
+    rules: { 'no-undef': 'off', 'no-unused-vars': 'off', 'security/detect-non-literal-regexp': 'off' },
   },
   {
     files: ['tests/**/*.js'],

@@ -1328,3 +1328,13 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #detail.season-load #detail-poster { visibility: hidden; }
 #detail.season-load #detail-plot { visibility: hidden; }
 #detail.season-load:not(.ep-info) #detail-syn { border-radius: var(--r); background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 36px) 0 0 / 88% 128px no-repeat; }
+
+/* ---------- pairing screen: text and buttons on the left, the code on the right ---------- */
+.pair-card { display: flex; align-items: center; gap: 56px; }
+.pair-text { flex: 1 1 0; min-width: 0; }
+#pair-steps { margin: 6px 0 22px 30px; font-size: 25px; line-height: 1.7; color: #cfc4f2; }
+#pair-state { font-size: 22px; margin: 0; min-height: 32px; }
+#pair-code { flex: 0 0 auto; padding: 0; border-radius: var(--r); overflow: hidden; background: #fff; line-height: 0; text-align: center; }
+#pair-short { margin: 0; padding: 0 0 18px; line-height: 1.2; font: 600 24px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 2px; color: #17122b; }
+#pair-qr { display: block; width: 464px; height: 464px; image-rendering: pixelated; }
+#setup.solo { background: #0c0518; }

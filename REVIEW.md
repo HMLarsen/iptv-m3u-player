@@ -39,8 +39,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Procedure
 
-1. **Baseline.** Run `npm run check`, `npm run test:ui` and `npm run perf`
-   and keep the numbers. Read `CLAUDE.md` and the "Last review" section
+1. **Baseline.** Run `npm run check`, `npm run test:ui`, `npm run test:remote`
+   and `npm run perf` and keep the numbers. Read `CLAUDE.md` and the "Last review" section
    below.
 2. **Platform.** Look up the current Samsung TV web engine table
    (Tizen version → Chromium version) and the TV's model year. Do not use
@@ -62,7 +62,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    2026; never on his PC):
    - get `codeql-bundle-linux64.tar.gz` from the latest release of
      `github/codeql-action` (about 700 MB) and unpack it outside the project;
-   - copy `app/` (never `config.js`), `tests/` and `package.json` to a folder;
+   - copy `app/` (never `config.js`), `tests/`, `package.json` and `remote/` (without `node_modules`,
+     `.wrangler` or `test/out`) to a folder;
    - `codeql database create db --language=javascript-typescript --source-root=<folder>`
    - `codeql database analyze db codeql/javascript-queries:codeql-suites/javascript-security-extended.qls --format=sarif-latest --output=out.sarif`
      (the suite `.github/workflows/codeql.yml` asks for).
@@ -70,8 +71,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    else answer the owner's three questions before touching code: does it
    need fixing, can it be fixed here, does it make sense. Re-scan after a fix:
    a fix that the scan does not confirm is not done.
-6. **Dependencies (SCA).** `npm outdated`, update, `npm run audit` with zero
-   vulnerabilities, regenerate `package-lock.json`. Check the pinned
+6. **Dependencies (SCA).** `npm outdated` (Wrangler included), update, `npm run audit` with zero
+   vulnerabilities, regenerate `package-lock.json`. Bump `compatibility_date` in `remote/wrangler.toml`
+   when Wrangler moves on, and run `npm run test:remote` after. Check the pinned
    hls.js version and recompute its integrity hash if it changes. Check
    the versions of the GitHub Actions in `.github/workflows/`.
 7. **Layout.** `tests/ui/layout.js` at the three interface sizes; look at a
@@ -92,13 +94,50 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    rest for the owner to decide: design choices are his. The sweep uses
    the mock catalogue and a fake player in desktop Chromium, so it finds
    layout, wording and flow problems, not video or Tizen-only ones.
-9. **Everything green:** `npm run check`, `npm run test:ui`, `npm run perf`.
-10. **Write up.** Update `README.md`, `CLAUDE.md` and the section below.
-   Bump `VERSION` (`app/js/app.js`) and `version` (`app/config.xml`).
+9. **Remote server and portal.** Read `remote/README.md` and check each point of "Protection against
+   outsiders" and "Data safety" against the code (`remote/src/worker.js`, `remote/public/portal.js`):
+   - every owner endpoint needs a session; device endpoints need the TV's token; nothing readable without
+     the password; ids never in URLs; bodies limited; every id and blob checked by shape;
+   - wrong tries per address with growing locks; `SETUP_CODE` deleted on the real server (ask the owner);
+   - changes that touch several rows in one `db.batch`, with conditions; new schema only as a new step;
+   - the QR code holds nothing secret; only `mugar: 1` + 404 unpairs a TV; the TV keeps its list always;
+   - the live connection: who may listen, the per-address and total limits;
+   - `npm run test:remote` and `tests/ui/remote-tv.js` green, extended to anything new; look at the phone
+     screenshots in `remote/test/out/` (320 px to 430 px): fields at 16 px or more, nothing sideways,
+     buttons easy to tap, states with feedback (loading, empty, failed, live).
+   - Cloudflare's free plan limits (Workers, Durable Objects, D1) still fit what the TVs use.
+10. **Everything green:** `npm run check`, `npm run test:ui`, `npm run test:remote`, `npm run perf`.
+11. **Write up.** Update `README.md`, `CLAUDE.md`, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`
+   and the section below. Bump `VERSION` (`app/js/app.js`), `version` (`app/config.xml`) and `package.json`.
+   If `remote/` changed, remind the owner to run `npx wrangler deploy`.
    Tell the owner what changed, what was measured, what could not be
    verified, and what to check on the TV.
 
 ## Last review
+
+**Remote review, 21 December 2026 (3.7.0).** Not a full review: the remote server and portal, and the TV's
+side of them, reviewed on their own after they were first built (3.5.0 to 3.6.0).
+
+- Pairing redone so that the QR code holds nothing secret (ECDH key agreement); a short code on the TV and
+  the portal confirms the TV. A paired TV's code read again changes nothing; a reinstalled TV can replace the
+  old one keeping name and list. The "Parear de novo" button is gone.
+- Live updates through a Durable Object (WebSocket hibernation): TVs and portal are rung at once; presence
+  (online / last seen) and what each TV did with its list shown live.
+- Hardening: per-address locks that double up to 24 h (login and set-up), sign out everywhere, change
+  password, body limit, constant request paths (closes CodeQL alert #11, `js/client-side-request-forgery` in
+  the portal), atomic transactions with conditions for every multi-row change, schema steps, `mugar: 1`
+  answers so that no stray page can unpair a TV, a change held while a film plays.
+- Phone: fields at 16 px (no zoom on typing), 48 px controls, from 320 px wide, chips for TVs on a list,
+  paste button, home-screen manifest, safe areas.
+- Tests in Cloudflare's runtime (`wrangler dev`): `npm run test:remote` (74 checks) and
+  `tests/ui/remote-tv.js` (11 scenarios). The test server's address no longer comes from the page address
+  (it was a new CodeQL finding in the app).
+- CI #39 failed in `npm run test:ui`; the log needs a GitHub login and could not be read here. The likely
+  cause, a reload started inside `page.evaluate()` in `tests/ui/per-list.js`, is fixed; if it fails again,
+  the log of that step is needed.
+- CodeQL after the changes: 3 results, the known ones (below); nothing in `remote/`.
+
+
 
 **Version 3.4.40, 18 December 2026** (started from 3.4.39). Numbers from
 `npm run perf`, two runs each (mock catalogue of 20,000 films, 6,000 series

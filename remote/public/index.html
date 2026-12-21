@@ -2,56 +2,93 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#120d24">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Mugar IPTV · Controle</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="portal.css">
 </head>
 <body>
-<header><h1>Mugar IPTV</h1><button id="logout" class="ghost hidden" type="button">Sair</button></header>
+<header>
+  <h1><img src="icon.png" alt="" width="28" height="28">Mugar IPTV</h1>
+  <span id="live-dot" class="live hidden" title="Atualizando ao vivo"></span>
+</header>
 <main>
-  <p id="notice" class="notice hidden" role="status"></p>
-
-  <section id="view-loading"><p class="muted">Carregando…</p></section>
+  <section id="view-loading"><div class="sk"></div><div class="sk"></div></section>
 
   <section id="view-setup" class="hidden">
     <h2>Criar a conta</h2>
     <p class="muted">Só uma conta existe neste servidor. A senha nunca sai deste aparelho: se você a esquecer, as listas guardadas não podem ser recuperadas.</p>
-    <label>Código de instalação<input id="setup-code" type="password" autocomplete="off"></label>
-    <label>Senha (12 caracteres ou mais)<input id="setup-pass" type="password" autocomplete="new-password"></label>
-    <label>Repita a senha<input id="setup-pass2" type="password" autocomplete="new-password"></label>
-    <button id="setup-go" type="button">Criar</button>
+    <form id="setup-form" novalidate>
+      <label>Código de instalação<input id="setup-code" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" required></label>
+      <label>Senha (12 caracteres ou mais)<input id="setup-pass" type="password" autocomplete="new-password" minlength="12" enterkeyhint="next" required></label>
+      <label>Repita a senha<input id="setup-pass2" type="password" autocomplete="new-password" minlength="12" enterkeyhint="go" required></label>
+      <button id="setup-go" type="submit">Criar conta</button>
+    </form>
   </section>
 
   <section id="view-login" class="hidden">
     <h2>Entrar</h2>
-    <label>Senha<input id="login-pass" type="password" autocomplete="current-password"></label>
-    <button id="login-go" type="button">Entrar</button>
+    <form id="login-form" novalidate>
+      <input id="login-user" type="text" autocomplete="username" value="mugar" hidden>
+      <label>Senha<input id="login-pass" type="password" autocomplete="current-password" enterkeyhint="go" required></label>
+      <button id="login-go" type="submit">Entrar</button>
+    </form>
+    <p id="pair-later" class="muted hidden">Depois de entrar, a TV do código lido é pareada.</p>
   </section>
 
   <section id="view-main" class="hidden">
     <div id="pair" class="card pair hidden">
-      <h2>Parear esta TV</h2>
-      <label>Nome da TV<input id="pair-name" type="text" maxlength="40" placeholder="TV da sala"></label>
+      <h2>Parear TV</h2>
+      <p class="muted">Confira se a TV mostra este código:</p>
+      <p id="pair-code" class="code"></p>
+      <label>Nome da TV<input id="pair-name" type="text" maxlength="40" placeholder="TV da sala" autocomplete="off" enterkeyhint="done"></label>
+      <label id="pair-replace-field" class="hidden">É uma TV que já estava aqui?<select id="pair-replace"></select></label>
+      <p id="pair-hint" class="muted hidden">A TV antiga sai da lista e esta fica com o nome e a lista dela.</p>
       <div class="row"><button id="pair-go" type="button">Parear</button><button id="pair-no" class="ghost" type="button">Agora não</button></div>
     </div>
 
-    <h2>TVs</h2>
+    <div class="head"><h2>TVs</h2><span id="tv-count" class="muted"></span></div>
     <div id="tvs"></div>
-    <button id="tv-add" class="ghost" type="button">+ TV sem o app (só anotação)</button>
+    <button id="tv-add" class="ghost wide" type="button">+ TV sem o app (só anotação)</button>
 
-    <h2>Listas</h2>
+    <div class="head"><h2>Listas</h2><span id="list-count" class="muted"></span></div>
     <div id="lists"></div>
-    <div id="list-form" class="card hidden">
+    <form id="list-form" class="card hidden" novalidate>
       <h3 id="list-form-title">Nova lista</h3>
-      <label>Nome<input id="list-name" type="text" maxlength="40" placeholder="Lista principal"></label>
-      <label>Endereço da lista<textarea id="list-url" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole aqui o endereço que você recebeu"></textarea></label>
-      <p id="list-form-hint" class="muted hidden">Deixe o endereço em branco para manter o atual. O endereço guardado nunca é mostrado.</p>
-      <div class="row"><button id="list-save" type="button">Salvar</button><button id="list-cancel" class="ghost" type="button">Cancelar</button></div>
-    </div>
-    <button id="list-add" class="ghost" type="button">+ Nova lista</button>
+      <label>Nome<input id="list-name" type="text" maxlength="40" placeholder="Lista principal" autocomplete="off" enterkeyhint="next" required></label>
+      <label>Endereço da lista
+        <textarea id="list-url" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="Cole aqui o endereço que você recebeu" required></textarea>
+      </label>
+      <button id="list-paste" class="ghost small hidden" type="button">Colar</button>
+      <p id="list-form-hint" class="muted hidden">O endereço guardado nunca é mostrado. Para salvar, cole o endereço de novo.</p>
+      <div class="row"><button id="list-save" type="submit">Salvar</button><button id="list-cancel" class="ghost" type="button">Cancelar</button></div>
+    </form>
+    <button id="list-add" class="ghost wide" type="button">+ Nova lista</button>
+
+    <details id="account" class="card">
+      <summary>Conta e segurança</summary>
+      <div class="row"><button id="logout" class="ghost" type="button">Sair deste aparelho</button></div>
+      <div class="row"><button id="logout-all" class="ghost" type="button">Sair de todos os aparelhos</button></div>
+      <div class="row"><button id="password" class="ghost" type="button">Trocar senha</button></div>
+    </details>
   </section>
 </main>
+<p id="notice" class="notice hidden" role="status" aria-live="polite"></p>
+<dialog id="ask">
+  <form method="dialog" id="ask-form" novalidate>
+    <h3 id="ask-title"></h3>
+    <p id="ask-text" class="muted"></p>
+    <div id="ask-fields"></div>
+    <div class="row"><button id="ask-ok" type="submit" value="ok">Confirmar</button><button id="ask-no" class="ghost" type="button">Cancelar</button></div>
+  </form>
+</dialog>
 <script src="portal.js"></script>
 </body>
 </html>

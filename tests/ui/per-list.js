@@ -67,7 +67,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(u => { localStorage.setItem(LS_URL, u); }, A);
   await p.goto(page('')); await ready();
   const before = await p.evaluate(() => LIST_ID);
-  await Promise.all([p.waitForNavigation({ timeout: 60000 }), p.evaluate(u => { openSource(u); }, B)]);
+  // started from a timer, so the page is free when it reloads (an evaluate still running at that moment fails on slower machines)
+  await Promise.all([p.waitForNavigation({ timeout: 60000 }), p.evaluate(u => { setTimeout(() => openSource(u), 0); }, B)]);
   await ready();
   const after = await p.evaluate(() => ({ id: LIST_ID, saved: listIdOf(localStorage.getItem(LS_URL)) }));
   if (before === after.id || after.id !== after.saved || after.id !== b1.id) fail('changing list inside the app: ' + before + ' -> ' + JSON.stringify(after));

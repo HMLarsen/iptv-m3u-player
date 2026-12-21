@@ -26,6 +26,27 @@ jobs:
       # nothing private tracked (config.js, build output, list addresses with a login) and one version everywhere
       - run: npm run check:repo
       - run: npm run audit
+  remote:
+    name: Remote server and portal (Cloudflare runtime, phone browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      # Wrangler comes with the dev dependencies; its runtime (workerd) needs no install script
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:remote
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: remote-screens
+          path: remote/test/out/
+          retention-days: 7
+          if-no-files-found: ignore
   ui:
     name: UI tests (headless Chromium, mock provider)
     runs-on: ubuntu-latest

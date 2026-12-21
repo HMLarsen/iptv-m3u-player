@@ -31,7 +31,7 @@ files:
   - icon.png
   - index.html
   - js/app.js
-  - js/config.js
+  - js/qr.js
   - js/parser.js
   - logo.png
 

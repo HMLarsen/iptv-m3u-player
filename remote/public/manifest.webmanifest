@@ -1,0 +1,9 @@
+{
+  "name": "Mugar IPTV · Controle",
+  "short_name": "Mugar",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#120d24",
+  "theme_color": "#120d24",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

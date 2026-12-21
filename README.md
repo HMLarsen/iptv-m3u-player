@@ -5,8 +5,8 @@ JavaScript with no build step and no runtime dependencies on the TV. It loads th
 list (Xtream Codes or M3U by URL) and plays it with **AVPlay**, Samsung's
 native video API.
 
-> The app ships with no list. Your list URL lives only on your computer
-> (`app/js/config.js`, git-ignored) and on the TV.
+> The app ships with no list. You choose each TV's list on your own portal (`remote/`); the address travels
+> encrypted and is readable only in your browser and on the TV.
 
 The interface is in Brazilian Portuguese. It is driven entirely with the
 arrows, OK and Back; there are no colour-button functions.
@@ -168,11 +168,14 @@ Favourites, stopping points, watched marks, recent channels, reminders and chose
 they were made on. Change to another list and they are set aside; come back and they are there again (the four
 lists used most recently are kept). Settings and the access code belong to the TV.
 
-## Choosing each TV's list from a phone (in progress)
+## Choosing each TV's list from a phone
 
-`remote/` holds a small server (Cloudflare Worker, free plan) and a portal: keep your lists, pair your TVs with
-a QR code, and choose which list each TV uses, from anywhere. The server stores only encrypted blobs and never
-sees a list address. Server and portal are ready; the TV side is being built. See `remote/README.md`.
+`remote/` holds a small server (Cloudflare Worker + D1 + one Durable Object, all on the free plan) and a
+portal made for phones: keep your lists, pair your TVs with a QR code, and choose which list each TV uses, from
+anywhere. Changes reach a TV at once (a live connection rings it), and the portal shows each TV live: online,
+which list, whether it applied it and what it found, or why not. The server stores only encrypted blobs and
+never sees a list address or your password; the QR code holds nothing secret. See `remote/README.md` for the
+design, the protection against outsiders, backups and the protocol.
 
 ## Caching
 
@@ -261,8 +264,8 @@ app/
   css/style.css            styles for a 1080p TV
   js/parser.js             M3U, EPG and name parsers (testable in Node)
   js/app.js                UI, remote control, catalogue and playback
-  js/config.example.js     template for config.js
-  js/config.js             YOUR list URL (you create it; git-ignored)
+  js/qr.js                 QR code encoder for the pairing screen
+remote/                    server and portal that give each TV its list (see remote/README.md)
 tests/
   parser.test.js           parser tests
   ui/                      UI tests (mock provider + fake AVPlay)
@@ -275,21 +278,28 @@ REVIEW.md                  the full-review checklist (see below)
 `tizen_web_project.yaml` lists every packaged file explicitly. A new file
 under `app/` must be added there.
 
-## Configure your list
+## Give a TV its list
 
-```powershell
-copy app\js\config.example.js app\js\config.js
-```
+The address of a list is never typed on the TV. With no list the app shows a QR code and nothing else:
 
-Open `app/js/config.js` and paste the URL into `playlistUrl`. Accepted:
+1. Set up the remote server once (`remote/README.md`, about 10 minutes, free) and put its address in
+   `REMOTE_URL` in `app/js/app.js`.
+2. Read the TV's code with a phone, sign in to the portal, check that the short code matches, name the TV.
+3. Add a list on the portal and choose it for that TV.
+
+Accepted list addresses:
 
 - `http://host/get.php?username=USER&password=PASS&type=m3u_plus&output=m3u8`
 - `xc://USER:PASS@host`
 - any `.m3u` / `.m3u8` URL
 
-With an Xtream URL the app uses the provider API (`player_api.php`) and gets
-movies, series, guide and artwork. With a plain M3U it uses whatever the
-list carries. With no `config.js`, the app asks for the URL on the TV.
+With an Xtream URL the app uses the provider API (`player_api.php`) and gets movies, series, guide and
+artwork. With a plain M3U it uses whatever the list carries.
+
+A new list is tried before it is adopted; if it does not open, the TV keeps the one it has and the portal
+shows why. If a film or episode is playing in full screen, the change waits for it to stop. The TV keeps its
+list through anything that happens to the server, and only an answer that is certainly the server's can mark
+it as not paired (Settings → "Controle pelo celular" then shows its code again).
 
 ## Install on the TV
 
@@ -313,10 +323,11 @@ working. Turn it back on to install a new version.
 ## Development
 
 ```bash
-npm ci                           # once: lint and test tooling
+npm ci                           # once: lint and test tooling (includes Wrangler)
 npx playwright install chromium  # once: browser for the UI tests
-npm run check                    # lint + parser tests + dependency audit
+npm run check                    # lint + parser tests + repository guard + dependency audit
 npm run test:ui                  # UI tests (see tests/ui/README.md)
+npm run test:remote              # remote server + phone portal in Cloudflare's runtime
 npm run perf                     # load and memory measurements
 cd app && python3 -m http.server 8000
 # http://localhost:8000/?demo=1  (UI in a desktop browser, <video> + hls.js)
@@ -328,14 +339,18 @@ written for is Chromium 94 (Tizen 7.0, 2023 TVs); it is only tested on
 Chromium 108 (Tizen 8.0).
 
 **Full review.** `REVIEW.md` is the checklist for a complete pass over the
-app (performance, memory, security, dependencies, platform). Ask the
-assistant to "run the full review in REVIEW.md".
+app and the remote server and portal (performance, memory, security,
+dependencies, platform, phone layout). Ask the assistant to "run the full
+review in REVIEW.md".
+
+**Remote server.** After any change under `remote/`, deploy it again with
+`npx wrangler deploy` (from `remote/`). See `remote/README.md`.
 
 In a desktop browser real lists usually fail on CORS; on the TV they do not,
 because the app has its own network access and AVPlay does the playback.
 
-When bumping the version, update `VERSION` in `app/js/app.js` and `version`
-in `app/config.xml`.
+When bumping the version, update `VERSION` in `app/js/app.js`, `version`
+in `app/config.xml` and `version` in `package.json` (and the lock file).
 
 ## Known limitations
 

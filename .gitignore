@@ -23,6 +23,7 @@ Thumbs.db
 node_modules/
 tests/ui/out/
 tests/sweep/out/
+remote/test/out/
 *.log
 
 # Cloudflare tooling for remote/

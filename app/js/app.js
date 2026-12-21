@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.5.0';
+const VERSION = '3.7.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -64,7 +64,7 @@ const LIST_ID = (() => {
   try {
     const params = new URLSearchParams(window.location.search);
     if (params.get('demo') === '1') return 'demo';
-    const url = params.get('url') || localStorage.getItem(LS_URL) || ((window.MUGAR_CONFIG && window.MUGAR_CONFIG.playlistUrl) || '').trim();
+    const url = params.get('url') || localStorage.getItem(LS_URL);
     if (url) return listIdOf(url);
     return localStorage.getItem(LS_TEXT) ? 'text' : 'none';
   } catch (e) { return 'none'; }
@@ -546,7 +546,7 @@ function openAudit() {
 }
 
 // fetch with a timeout, so a request that never answers cannot leave the UI waiting forever.
-function fetchT(url, ms) {
+function fetchT(url, ms, options) {
   const ctl = window.AbortController ? new AbortController() : null;
   let timer;
   const timeout = new Promise((resolve, reject) => {
@@ -556,7 +556,7 @@ function fetchT(url, ms) {
       reject(new Error('o servidor demorou demais para responder'));
     }, ms);
   });
-  const req = fetch(url, ctl ? { signal: ctl.signal } : undefined);
+  const req = fetch(url, Object.assign({}, options, ctl ? { signal: ctl.signal } : null));
   const clear = () => { clearTimeout(timer); };
   req.then(clear, clear);
   return Promise.race([req, timeout]);
@@ -2949,6 +2949,7 @@ function renderHints() {
 /* ---------- settings ---------- */
 
 function renderSettings() {
+  $('btn-setup-value').textContent = remote.paired ? 'Pareada' : 'Não pareada';
   $('set-sort-value').textContent = settings.sort === 'az' ? 'Alfabética (A–Z)' : 'Ordem do provedor';
   $('set-aspect-value').textContent = ASPECTS[settings.aspect].label;
   $('set-scale-value').textContent = (UI_SCALES[settings.uiScale] || UI_SCALES[0]).label;
@@ -3142,11 +3143,12 @@ const SET_INFO = {
   },
   'btn-reload': {
     sec: 'Lista',
-    text: ['Busca de novo canais, filmes e séries no provedor.', 'O app já faz isso sozinho a cada hora.']
+    text: ['Confere no portal qual é a lista desta TV e busca de novo canais, filmes e séries.', 'O app já faz isso sozinho ao abrir e a cada hora.']
   },
   'btn-setup': {
     sec: 'Lista',
-    text: ['Abre a tela para informar outro endereço de lista (M3U ou Xtream).']
+    text: ['A lista desta TV é escolhida no portal, pelo celular ou computador. Aqui você pareia a TV com o portal.',
+      'O endereço da lista nunca é digitado nem mostrado na TV.']
   }
 };
 function showSetCard(id) {
@@ -5317,7 +5319,7 @@ function move(dir) {
 }
 
 function focusDefault() {
-  if (!$('setup').classList.contains('hidden')) { $('playlist-url').focus(); return; }
+  if (!$('setup').classList.contains('hidden')) { $('btn-pair-check').focus(); return; }
   if (player.full) { if (ui.overlay === 'menu') focusMenu(''); return; }
   if (ui.detail) { $('detail-play').focus(); return; }
   if (!focusZone('@main')) focusZone('tabs');
@@ -5851,23 +5853,323 @@ function hideSplash(now) {
   }, wait);
 }
 
+/* ---------- the list comes from the owner's portal (remote/) ----------
+ * This TV has an identity of its own, made here: an id, a token and an ECDH key pair (P-256). The QR code shows
+ * the id, a hash of the token and the public key: nothing in it is secret. When the owner pairs the TV, the
+ * portal registers the token hash and answers with a public key of its own; from the two key pairs the TV and
+ * the portal reach the same key, which only they know. Everything the portal sends to this TV is sealed with it.
+ * The TV asks for its list when the app starts, comes back to the screen, once an hour, on "Recarregar lista",
+ * and the moment the server rings (a WebSocket that carries no data, only "ask again").
+ * A new list is tried before it is adopted. If something is playing in full screen, it waits for the video to
+ * stop. If it does not open, the TV keeps the one it has and the portal is told why.
+ * Only an answer that is certainly the server's (status and "mugar": 1) can mark this TV as not paired: a wrong
+ * address, an outage or any other page never does, and the list on screen is kept in every case.
+ */
+const REMOTE_URL = 'https://mugar-remote.mugar-iptv.workers.dev';
+const LS_REMOTE = 'mugarIptv.remote';   // per TV, never in a backup: it holds this TV's token and private key
+let PAIR_POLL = 4000;     // while the code is on screen and the live connection is down, ask this often
+let LIVE_PING = 25000;    // keep-alive on the live connection
+let LIVE_RETRY = 1000;    // first wait before reconnecting; doubles up to a minute
+const remote = { id: '', token: '', tokenHash: '', priv: null, pub: '', code: '', paired: false, listName: '', reported: 0, failed: 0, unauth: 0,
+  busy: false, lastCheck: 0, note: '', ready: null, keys: {}, pending: null, live: null, liveTries: 0 };
+// On the TV the app is not served from a web address and talks to REMOTE_URL. Opened from a development server
+// (the tests), it talks only to a local test server the test names before the app starts, never to the real one.
+function remoteBase() {
+  let dev = false;
+  try { dev = /^https?:$/.test(window.location.protocol); } catch (e) { /* no location */ }
+  if (!dev) return REMOTE_URL;
+  const local = String(window.MUGAR_TEST_REMOTE || '');
+  return /^http:\/\/(?:127\.0\.0\.1|localhost):\d{2,5}$/.test(local) ? local : '';
+}
+function remoteOk() { return !!(remoteBase() && window.crypto && crypto.subtle && crypto.getRandomValues && window.TextEncoder); }
+function b64u(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+  return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64u(text) {
+  const raw = atob(String(text).replace(/-/g, '+').replace(/_/g, '/')), bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+const sha256Bytes = text => crypto.subtle.digest('SHA-256', typeof text === 'string' ? new TextEncoder().encode(text) : text).then(b => new Uint8Array(b));
+function remoteSave() {
+  saveJson(LS_REMOTE, { v: 2, id: remote.id, token: remote.token, priv: remote.priv, pub: remote.pub, paired: remote.paired, listName: remote.listName, reported: remote.reported, failed: remote.failed });
+}
+async function remoteNew() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  remote.id = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  remote.token = b64u(crypto.getRandomValues(new Uint8Array(32)));
+  remote.priv = await crypto.subtle.exportKey('jwk', pair.privateKey);
+  remote.pub = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)));
+  remote.paired = false; remote.listName = ''; remote.reported = 0; remote.failed = 0; remote.unauth = 0; remote.keys = {};
+  await remoteDerived();
+  remoteSave();
+  audit('lista', 'nova identidade para parear');
+}
+async function remoteDerived() {
+  remote.tokenHash = b64u((await sha256Bytes(remote.token)).slice(0, 16));
+  const h = Array.from(await sha256Bytes(unb64u(remote.pub))).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  remote.code = h.slice(0, 4) + '-' + h.slice(4, 8);
+}
+// Resolves once this TV has its identity (made on first use, kept for good).
+function remoteLoad() {
+  if (!remoteOk()) return Promise.resolve(false);
+  if (!remote.ready) {
+    remote.ready = (async () => {
+      const saved = loadJson(LS_REMOTE, null);
+      if (saved && saved.v === 2 && /^[A-Za-z0-9_-]{22}$/.test(saved.id || '') && /^[A-Za-z0-9_-]{43}$/.test(saved.token || '') && saved.priv && /^[A-Za-z0-9_-]{87}$/.test(saved.pub || '')) {
+        remote.id = saved.id; remote.token = saved.token; remote.priv = saved.priv; remote.pub = saved.pub; remote.paired = !!saved.paired;
+        remote.listName = String(saved.listName || ''); remote.reported = +saved.reported || 0; remote.failed = +saved.failed || 0;
+        await remoteDerived();
+      } else await remoteNew();
+      return true;
+    })().catch(error => { remote.ready = null; audit('lista', 'sem identidade para parear: ' + error.message); return false; });
+  }
+  return remote.ready;
+}
+// The key shared with the portal, from our private key and the public key the portal left for us.
+function remoteKey(pairPub) {
+  if (!remote.keys[pairPub]) {
+    remote.keys = {};
+    remote.keys[pairPub] = (async () => {
+      const mine = await crypto.subtle.importKey('jwk', remote.priv, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+      const theirs = await crypto.subtle.importKey('raw', unb64u(pairPub), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+      const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, mine, 256);
+      const hkdf = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new TextEncoder().encode('mugar-pair-v2'), info: new TextEncoder().encode('tv|' + remote.id) }, hkdf, 256);
+      return crypto.subtle.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    })();
+    remote.keys[pairPub].catch(() => { remote.keys = {}; });
+  }
+  return remote.keys[pairPub];
+}
+async function remoteOpen(text, pairPub) {
+  const all = unb64u(text), key = await remoteKey(pairPub);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12))));
+}
+function remoteCall(action, body) {
+  return fetchT(remoteBase() + '/api/device/' + action, 10000, { method: 'POST', cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + remote.token, 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ id: remote.id }, body)) });
+}
+async function remoteReport(status) {
+  try {
+    if (!remote.pairPub) return false;
+    const key = await remoteKey(remote.pairPub), iv = crypto.getRandomValues(new Uint8Array(12));
+    const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(Object.assign({ app: VERSION }, status)))));
+    const all = new Uint8Array(12 + data.length); all.set(iv); all.set(data, 12);
+    const res = await remoteCall('status', { status: b64u(all) });
+    return res.ok;
+  } catch (e) { return false; }
+}
+// Tells the portal, once per version of the list, that this TV is showing it (with what it found in it).
+function remoteReportLoaded(at) {
+  if (remote.reported === at) return;
+  clearInterval(timers.remoteReport);
+  let waited = 0;
+  timers.remoteReport = setInterval(() => {
+    waited += 2000;
+    const loaded = hasContent() && (data.source && data.source.type === 'xtream' ? data.movies.loaded && data.series.loaded : true);
+    if (!loaded && waited < 90000) return;
+    clearInterval(timers.remoteReport);
+    const status = hasContent()
+      ? { for: at, ok: true, live: data.live.items.length, movies: data.movies.items.length, series: data.series.items.length }
+      : { for: at, ok: false, error: 'a lista não carregou na TV' };
+    remoteReport(status).then(sent => { if (sent) { remote.reported = at; remoteSave(); } });
+  }, 2000);
+}
+// Does this address answer like a list? Returns '' when it does, or what went wrong (never the address itself).
+async function remoteProbe(url) {
+  const xt = P.parseXtreamUrl(url);
+  try {
+    if (xt) {
+      const res = await fetchT(xt.base + '/player_api.php?username=' + encodeURIComponent(xt.username) + '&password=' + encodeURIComponent(xt.password), 20000);
+      if (!res.ok) return 'o servidor da lista respondeu ' + res.status;
+      const info = await res.json();
+      const auth = info && info.user_info ? info.user_info.auth : 0;
+      return String(auth) === '1' ? '' : 'usuário ou senha não aceitos pelo provedor';
+    }
+    const res = await fetchT(url, 60000);
+    if (!res.ok) return 'o servidor da lista respondeu ' + res.status;
+    return (await res.text()).includes('#EXTINF') ? '' : 'o endereço não respondeu uma lista';
+  } catch (e) { return 'o servidor da lista não respondeu'; }
+}
+// A list ready to be adopted: now, or when the video in full screen stops.
+function remoteAdopt(url, at) {
+  if (player.item && player.full) {
+    if (!remote.pending || remote.pending.at !== at) {
+      remote.pending = { url, at };
+      toast('Lista nova recebida · troca quando o vídeo parar', 6000);
+      remoteReport({ for: at, ok: true, pending: true });
+    }
+    clearInterval(timers.remotePending);
+    timers.remotePending = setInterval(() => {
+      if (!remote.pending) { clearInterval(timers.remotePending); return; }
+      if (!(player.item && player.full)) { const p = remote.pending; remote.pending = null; clearInterval(timers.remotePending); remoteAdopt(p.url, p.at); }
+    }, 2000);
+    return 'pending';
+  }
+  remote.pending = null;
+  try { localStorage.setItem(LS_URL, url); localStorage.removeItem(LS_TEXT); } catch (e) { return 'failed'; }
+  remote.failed = 0; remote.note = ''; remoteSave();
+  // the list in use changes: everything is read again for it
+  toast('Lista nova recebida · abrindo…');
+  try { stopVideo(); } catch (e) { /* nothing playing */ }
+  liveClose();
+  setTimeout(() => { window.location.reload(); }, 800);
+  return 'reload';
+}
+/*
+ * Asks the portal which list this TV is to use. Resolves to what happened: 'unpaired', 'nolist', 'same',
+ * 'failed' (a new list that does not open), 'pending' (waits for the video to stop), 'reload' (a new list
+ * adopted: the app starts again), 'offline', 'busy' or 'unsupported'.
+ */
+async function remoteCheck(manual) {
+  if (!(await remoteLoad())) return 'unsupported';
+  if (remote.busy) return 'busy';
+  remote.busy = true;
+  const wasPaired = remote.paired;
+  let result;
+  try {
+    const res = await remoteCall('check', {});
+    let body = null;
+    try { body = await res.json(); } catch (e) { body = null; }
+    const ours = !!body && body.mugar === 1;
+    if (ours && res.status === 404 && body.paired === false) {
+      remote.unauth = 0; remote.paired = false; remote.listName = ''; remote.pairPub = ''; remoteSave(); result = 'unpaired';
+    } else if (ours && res.status === 401) {
+      // the server holds this id for another token: this identity is unusable. Twice in a row, start a new one.
+      if (++remote.unauth >= 2) { await remoteNew(); result = 'unpaired'; } else result = 'offline';
+    } else if (!ours || !res.ok || body.paired !== true) result = 'offline';
+    else {
+      remote.unauth = 0; remote.paired = true; remote.pairPub = body.pub || '';
+      if (!body.payload || !body.pub) { remote.listName = ''; remoteSave(); result = 'nolist'; }
+      else {
+        const list = await remoteOpen(body.payload, body.pub), url = String(list.url || '').trim();
+        remote.listName = String(list.name || '').slice(0, 60);
+        let current;
+        try { current = localStorage.getItem(LS_URL) || ''; } catch (e) { current = ''; }
+        if (url === current) { remote.pending = null; remoteSave(); remoteReportLoaded(body.at); result = 'same'; }
+        else if (remote.pending && remote.pending.at === body.at) result = 'pending';
+        else if (remote.failed === body.at && !manual) { remoteSave(); result = 'failed'; }
+        else {
+          remote.note = 'Lista nova recebida: testando…'; remotePaint();
+          const problem = await remoteProbe(url);
+          if (problem) {
+            remote.failed = body.at; remote.note = 'A lista nova não abriu: ' + problem + '.'; remoteSave();
+            audit('lista', 'lista nova recusada: ' + problem);
+            await remoteReport({ for: body.at, ok: false, error: problem });
+            result = 'failed';
+          } else result = remoteAdopt(url, body.at);
+        }
+      }
+    }
+  } catch (e) { result = 'offline'; }
+  remote.busy = false; remote.lastCheck = Date.now();
+  if (result !== 'failed') remote.note = result === 'offline' ? 'Sem resposta do servidor de controle.' : '';
+  remotePaint(); renderSettings();
+  if (wasPaired !== remote.paired && result !== 'reload') liveConnect();   // paired or unpaired: the live connection changes role
+  return result;
+}
+function remoteDue() { if (Date.now() - remote.lastCheck > 30000) remoteCheck(false); }
+
+/* the live connection: a doorbell from the server. It carries no data; on "check", the TV asks over HTTPS. */
+function liveClose() {
+  clearTimeout(timers.liveRetry);
+  const me = remote.live;
+  remote.live = null;
+  if (me) { clearInterval(me.ping); try { me.ws.close(); } catch (e) { /* gone */ } }
+}
+function liveConnect() {
+  liveClose();
+  if (!remoteOk() || !remote.id || document.hidden || !window.WebSocket) return;
+  let ws;
+  try { ws = new WebSocket(remoteBase().replace(/^http/, 'ws') + '/api/live', ['mugar.v1', remote.paired ? 'tv.' + remote.id + '.' + remote.token : 'wait.' + remote.id]); } catch (e) { liveRetry(); return; }
+  const me = { ws, ping: 0, open: false, alive: Date.now() };
+  remote.live = me;
+  ws.onopen = () => {
+    me.open = true; remote.liveTries = 0;
+    me.ping = setInterval(() => {
+      if (Date.now() - me.alive > LIVE_PING * 3) { try { ws.close(); } catch (e) { /* gone */ } return; }
+      try { ws.send('ping'); } catch (e) { /* closing */ }
+    }, LIVE_PING);
+    remoteDue();   // a ring may have been missed while it was closed
+  };
+  ws.onmessage = event => {
+    me.alive = Date.now();
+    if (event.data === 'pong') return;
+    let msg;
+    try { msg = JSON.parse(event.data); } catch (e) { return; }
+    if (msg && msg.t === 'check') remoteCheck(false);
+  };
+  ws.onclose = () => {
+    clearInterval(me.ping);
+    if (remote.live !== me) return;
+    remote.live = null;
+    liveRetry();
+  };
+}
+function liveRetry() {
+  clearTimeout(timers.liveRetry);
+  if (document.hidden || !remoteOk()) return;
+  remote.liveTries = Math.min(remote.liveTries + 1, 6);
+  timers.liveRetry = setTimeout(liveConnect, Math.min(60000, LIVE_RETRY * Math.pow(2, remote.liveTries)));
+}
+const liveOpen = () => !!(remote.live && remote.live.open);
+
+// The pairing screen. The code holds nothing secret; it is shown only while the TV is not paired.
+function remotePaint() {
+  if ($('setup').classList.contains('hidden')) return;
+  const ok = remoteOk(), showCode = ok && !!remote.id && !remote.paired, has = hasContent();
+  $('pair-code').classList.toggle('hidden', !showCode);
+  $('pair-steps').classList.toggle('hidden', !showCode);
+  $('pair-short').textContent = remote.code ? 'Código desta TV: ' + remote.code : '';
+  $('pair-title').textContent = !ok ? 'Esta TV não consegue parear' : showCode ? 'Conecte esta TV' : has ? 'Controle pelo celular' : 'TV pareada';
+  $('pair-state').textContent = !ok ? 'Falta nesta TV um recurso de cifra que o pareamento exige.'
+    : !remote.id ? 'Preparando…'
+    : remote.note ? remote.note
+    : showCode ? 'Aguardando o pareamento…'
+    : remote.listName ? 'Esta TV está pareada. Lista: ' + remote.listName + '.'
+    : 'Esta TV está pareada. Agora escolha a lista dela no portal.';
+  $('btn-cancel-setup').classList.toggle('hidden', !has);
+  $('setup').classList.toggle('solo', !has);   // with no list there is nothing behind it worth showing
+  if (showCode && $('pair-qr').__for !== remote.id) {
+    const qr = window.MugarQR.encode(remoteBase() + '/#p=' + remote.id + '.' + remote.tokenHash + '.' + remote.pub), canvas = $('pair-qr');
+    canvas.__for = remote.id;
+    if (qr) {
+      const cell = Math.floor(canvas.width / (qr.size + 8)), pad = Math.floor((canvas.width - cell * qr.size) / 2), pen = canvas.getContext('2d');
+      pen.fillStyle = '#fff'; pen.fillRect(0, 0, canvas.width, canvas.height);
+      pen.fillStyle = '#000';
+      for (let r = 0; r < qr.size; r++) for (let c = 0; c < qr.size; c++) if (qr.dark(r, c)) pen.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+    }
+  }
+}
 function showSetup() {
   hideSplash();
   $('setup').classList.remove('hidden');
   $('setup-error').classList.add('hidden');
-  // the saved address carries the provider login: it is never put back on screen
-  const saved = localStorage.getItem(LS_URL) || '';
-  let host = '';
-  try { host = saved ? new URL(saved).hostname : ''; } catch (e) {}
-  $('playlist-url').value = '';
-  const current = $('setup-current');
-  current.classList.toggle('hidden', !saved);
-  current.textContent = saved ? 'Lista atual: ' + (host || 'endereço salvo') + ' (login oculto). Deixe o campo vazio para continuar com ela.' : '';
-  setTimeout(() => { $('btn-load').focus(); }, 50);
+  remotePaint();
+  remoteLoad().then(() => { remotePaint(); if (!liveOpen()) liveConnect(); });
+  // while it waits for the owner (to pair, or to choose a list): the live connection, or asking every few seconds
+  clearInterval(timers.pairPoll);
+  let last = 0;
+  timers.pairPoll = setInterval(() => {
+    if ($('setup').classList.contains('hidden')) { clearInterval(timers.pairPoll); return; }
+    if (hasContent() && remote.paired) return;
+    if (Date.now() - last < (liveOpen() ? 30000 : PAIR_POLL)) return;
+    last = Date.now();
+    remoteCheck(false).then(result => {
+      // the list is the right one but is not on screen (it failed to open): try it again, unhurried
+      const saved = localStorage.getItem(LS_URL);
+      if (result === 'same' && !hasContent() && saved && Date.now() - (remote.lastTry || 0) > 30000) { remote.lastTry = Date.now(); openSource(saved); }
+    });
+  }, 1000);
+  setTimeout(() => { if (!$('setup').classList.contains('hidden')) $('btn-pair-check').focus(); }, 50);
 }
 function hideSetup() {
   if ($('setup').classList.contains('hidden')) return;
   $('setup').classList.add('hidden');
+  clearInterval(timers.pairPoll);
   focusDefault();
 }
 function showSetupError(message) {
@@ -5878,14 +6180,23 @@ function showSetupError(message) {
 function hasContent() { return data.live.items.length || data.movies.items.length || data.series.items.length; }
 
 function reloadPlaylist() {
-  const url = localStorage.getItem(LS_URL) || configuredUrl();
+  const url = localStorage.getItem(LS_URL);
   const text = localStorage.getItem(LS_TEXT);
   if (url) cacheClear().then(() => { openSource(url, true); });
   else if (text) {
     try { loadM3uText(text, 'lista salva nesta TV'); } catch (e) { showSetupError(e.message); }
   } else showSetup();
 }
-function configuredUrl() { return ((window.MUGAR_CONFIG && window.MUGAR_CONFIG.playlistUrl) || '').trim(); }
+// "Recarregar lista" and the pairing screen's button: first what the portal says, then the list itself.
+function remoteReload() {
+  remote.note = 'Verificando…'; remotePaint();
+  return remoteCheck(true).then(result => {
+    if (result === 'reload') return;
+    const saved = !!localStorage.getItem(LS_URL) || !!localStorage.getItem(LS_TEXT);
+    if (saved && (result !== 'failed' || !hasContent())) reloadPlaylist();
+    else remotePaint();
+  });
+}
 
 /* ---------- remote control ---------- */
 
@@ -5935,11 +6246,11 @@ function onKeyDown(event) {
     if (code === KEY.IME_DONE || code === KEY.ENTER) {
       if (input.tagName === 'TEXTAREA' && code === KEY.ENTER) return;
       event.preventDefault();
-      if (inSetup) { input.blur(); $('btn-load').focus(); }
+      if (inSetup) { input.blur(); $('btn-pair-check').focus(); }
       else { applySearch(input); stopTyping(input, true); }
     } else if (code === KEY.IME_CANCEL || code === KEY.BACK || code === KEY.ESC) {
       event.preventDefault();
-      if (inSetup) { input.blur(); $('btn-load').focus(); }
+      if (inSetup) { input.blur(); $('btn-pair-check').focus(); }
       else stopTyping(input, false);
     } else if (inSetup && (code === KEY.UP || code === KEY.DOWN)) {
       event.preventDefault();
@@ -6306,7 +6617,7 @@ function bindUi() {
   $('set-audit').addEventListener('click', openAudit);
   $('set-diag').addEventListener('click', openDiag);
   $('set-survey').addEventListener('click', surveySeries);
-  $('btn-reload').addEventListener('click', reloadPlaylist);
+  $('btn-reload').addEventListener('click', remoteReload);
   $('btn-setup').addEventListener('click', showSetup);
 
   $('detail-play').addEventListener('click', () => { playFromDetail(false); });
@@ -6325,37 +6636,14 @@ function bindUi() {
     saveSettings(); renderSettings();
   });
 
-  $('btn-cancel-setup').addEventListener('click', () => {
-    if (hasContent()) hideSetup();
-    else toast('Carregue uma lista ou teste a demonstração para começar.');
-  });
-  $('btn-load').addEventListener('click', () => {
-    const url = $('playlist-url').value.trim();
-    const text = $('playlist-text').value.trim();
-    $('setup-error').classList.add('hidden');
-    if (text) {
-      try {
-        loadM3uText(text, 'lista colada manualmente');
-        try {
-          if (text.length < 1500000) localStorage.setItem(LS_TEXT, text);
-          localStorage.removeItem(LS_URL);
-        } catch (e) {}
-        if (listSettled('text')) return;
-        hideSetup();
-      } catch (err) { showSetupError(err.message); }
-    } else if (url) openSource(url);
-    else if (localStorage.getItem(LS_URL)) openSource(localStorage.getItem(LS_URL));
-    else showSetupError('Cole a URL da lista ou o conteúdo dela para continuar.');
-  });
-  $('btn-demo').addEventListener('click', () => {
-    loadM3uText(DEMO_PLAYLIST, 'demonstração');
-    hideSetup();
-  });
+  $('btn-cancel-setup').addEventListener('click', () => { if (hasContent()) hideSetup(); });
+  $('btn-pair-check').addEventListener('click', remoteReload);
 
   let suspended = null;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (backup.dirty) backupWrite();
+      liveClose();
       if (player.item) {
         suspended = { item: player.item, full: player.full, list: player.list, pos: player.pos };
         stopVideo(true);
@@ -6367,9 +6655,15 @@ function bindUi() {
       }
 
       if (Date.now() - (ui.lastRefresh || 0) > REFRESH_EVERY) setTimeout(refreshCatalog, 3000);
+      remoteDue();   // back on screen: the owner may have changed this TV's list meanwhile
+      liveConnect();
     }
   });
-  setInterval(() => { if (!document.hidden && Date.now() - (ui.lastRefresh || 0) >= REFRESH_EVERY - 5000) refreshCatalog(); }, 60000);
+  setInterval(() => {
+    if (document.hidden) return;
+    if (Date.now() - (ui.lastRefresh || 0) >= REFRESH_EVERY - 5000) refreshCatalog();
+    if (Date.now() - remote.lastCheck >= REFRESH_EVERY) remoteCheck(false);
+  }, 60000);
 }
 
 const SAVER_AFTER = 10 * 60 * 1000;
@@ -6436,8 +6730,8 @@ function init() {
 
   const savedUrl = localStorage.getItem(LS_URL);
   const savedText = localStorage.getItem(LS_TEXT);
+  remoteLoad().then(ok => { if (ok) { remoteCheck(false); liveConnect(); } });
   if (savedUrl) openSource(savedUrl);
-  else if (configuredUrl()) openSource(configuredUrl());
   else if (savedText) {
     try { loadM3uText(savedText, 'lista salva nesta TV'); } catch (e) { showSetup(); }
   } else showSetup();

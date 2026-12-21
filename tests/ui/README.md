@@ -4,8 +4,14 @@ Each script opens the app in headless Chromium against a **mock provider**
 (`server.js`, a fake Xtream Codes API) and a **fake AVPlay** (`avmock.js`),
 and drives it the way the remote control would.
 
-They never touch your list: the test server answers an empty `config.js` and
-the scripts point at the mock provider (`teste` / `segredo`).
+They never touch your list: the app is opened with the mock's address in `?url=` and
+the scripts point at the mock provider (`teste` / `segredo`). `remote-tv` starts its own copy of the remote
+server on this machine (`remote/test/dev.mjs`); the app is told about it before it starts
+(`window.MUGAR_TEST_REMOTE`) and never talks to the real one.
+
+A script must not trigger a page reload from inside `page.evaluate()` and wait on it there: on a slower
+machine (CI) the reload destroys the context while the call is still running. Start it from a timer
+(`setTimeout(() => ..., 0)`) and wait for the navigation outside.
 
 ```bash
 npm install                      # once (installs Playwright)
@@ -21,6 +27,8 @@ wrong state, or when the app records an internal error. Screenshots go to
 
 | Script | Covers |
 |---|---|
+| `per-list` | favourites, progress and recent channels kept apart per list; old data adopted by the list in use; backup of every list; only the most recent lists kept; changing list restarts the app |
+| `remote-tv` | the TV app with the portal and the server in Cloudflare's runtime (needs Wrangler, installed by `npm ci`): only the code on a TV with no list (read back module by module), pairing heard at once, a list that does not open refused and reported, a good one adopted, a change held during a film, stray answers never unpairing, the server going away and back, removal and re-pairing with the same code, two TVs on one list, the identity never in a backup, a refused token making a new identity |
 | `cache` | disk cache format, no parse or write when the provider answers the same, old and damaged records |
 | `hostile` | a provider that sends markup in every text field: nothing is rendered as HTML or run |
 | `layout` | every screen at the three interface sizes: text leaving its box or overlapping its neighbour, with the old `<button>` default the TV browser uses |

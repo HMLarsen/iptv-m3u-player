@@ -7,9 +7,12 @@ Overview and install steps are in `README.md`.
 
 ## Rules that do not change
 
+- **After every change, check whether it needs a step in `REVIEW.md` (the full review) and a line in the
+  docs (`README.md`, this file, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`), and do it in the same
+  change.** The owner should never have to ask for it.
 - **Never ask for, read, print or overwrite the list URL or any password.**
-  `app/js/config.js` holds the URL with the provider credentials and is
-  git-ignored. Do not open it. `app/Debug/`, `app/.tizen-rds/` and any
+  A leftover `app/js/config.js` on the owner's PC (no longer used by the app, still git-ignored) holds the
+  URL with the provider credentials. Do not open it. `app/Debug/`, `app/.tizen-rds/` and any
   `.wgt` carry a copy of it: do not read or share those either.
 - **Do not rewrite from scratch or change the stack.** Rewrite a part when
   there is a measured reason (see `REVIEW.md`).
@@ -169,7 +172,7 @@ playback:
   in the card.
 - **Screen sweep:** `npm run sweep` shoots every screen
   (`tests/sweep/screens.js`). A new screen or state gets a shot there.
-  The set-up screen never shows the saved list address again.
+  No screen ever shows the saved list address.
 - **Stream closed by the provider:** `onLiveEnded` reopens the same
   quality (`QUICK_END` guards against a stream that ends as soon as it
   starts). Every other failure goes through `onPlaybackError`, which
@@ -387,11 +390,34 @@ playback:
   Settings, the access code and the starter favourites (`LS_SEED`, once per TV, found by name in whatever list
   is first) are per TV, not per list. The backup carries every list's data and still never the address.
   Never store a new per-list thing under a bare key: add its base to `LIST_KEYS`.
-- **Remote (`remote/`, in progress):** a Cloudflare Worker + D1 and a portal where the owner keeps lists and TVs
-  and links one to the other; see `remote/README.md` for the design and protocol. Server and portal are done
-  and tested (`npm run test:remote`, needs Node 22). **Still to do: the TV side** (settings screen with the QR
-  code, `remoteUrl` from `config.js`, asking the server at start and hourly, trying a new list before adopting
-  it, reporting back). The server must never see a list address: keep all encryption on the two ends.
+- **The list comes from the owner's portal (`remote/`, `remote*` and `live*` functions in `app.js`; 3.7.0):**
+  no `config.js`, no place on the TV to type an address. With no list the app shows only the pairing screen
+  (the `#setup` layer): a QR code and a short code. Design, security and protocol: `remote/README.md`.
+  - The TV's identity (`LS_REMOTE`, v2: id, token, ECDH private key as JWK) is per TV and never in a backup.
+    **The QR code holds nothing secret** (id, token hash, public key); the key is agreed with the portal
+    (ECDH + HKDF). Keep it that way: never put the token or the private key in anything shown or sent,
+    except the token in `Authorization` and in the live connection's subprotocol.
+  - `remoteCheck()` runs at start, on coming back to the screen, hourly, on "Recarregar lista"
+    (`remoteReload`) and when the live connection rings (`liveConnect`, `{"t":"check"}`). A different address
+    is probed first (`remoteProbe`); then adopted (saved, app restarts) or held while something plays in full
+    screen (`remoteAdopt`, `remote.pending`); a list that does not open is refused, remembered
+    (`remote.failed`) and reported. Once a list is on screen the TV reports what it found
+    (`remoteReportLoaded`).
+  - **Only an answer with `mugar: 1` and status 404 marks the TV unpaired**; any other answer is "offline" and
+    changes nothing. Two 401s with `mugar: 1` make a new identity. The list on screen is kept in every case.
+  - Every request to the server goes to a fixed path (`/api/device/check`, `/status`): ids in the body.
+  - Opened from a web server (the tests) the app talks only to `window.MUGAR_TEST_REMOTE` (a local address),
+    never to `REMOTE_URL`. `?url=` still opens a list directly, for the tests.
+  - Server rules (`remote/src/worker.js`): changes that touch several rows are one `db.batch` with conditions
+    (never two requests); the schema changes only by adding a step at the end of `STEPS`; every id and blob is
+    checked by shape; owner endpoints send no CORS headers; device endpoints answer `mugar: 1`.
+  - Portal rules (`remote/public/`): all secrets handled in the browser; ids never in URLs (CodeQL's
+    `js/client-side-request-forgery`); fields at 16 px or more (phones zoom in below that); text only through
+    `textContent`; no inline script or style (strict CSP).
+  - Tests: `npm run test:remote` (server + portal) and `tests/ui/remote-tv.js` (TV + portal + server), both
+    in Cloudflare's runtime through `wrangler dev` (`remote/test/dev.mjs`).
+  - After changing `remote/`, the owner redeploys with `npx wrangler deploy` (he runs it). After creating the
+    account, `SETUP_CODE` should be deleted (`npx wrangler secret delete SETUP_CODE`).
 - **Playback speed is not possible on this TV (tested 19 December 2026, do not build it):** AVPlay `setSpeed`
   only takes whole numbers and is trick play by seeking. A web `<video>` with `playbackRate` was tried on the TV
   with a temporary test (3.4.42, removed in 3.4.43): sound only at 1x (silent at 0.5x, 1.5x and 3x), and the real

@@ -1,27 +1,101 @@
 # Mugar IPTV remote
 
-A small server and a portal to choose, from a phone or a computer, which list each TV uses.
+A small server and a portal to choose, from a phone or a computer, which list each TV uses, from anywhere.
 
-- **Portal** (`public/`): one owner signs in, keeps a set of lists and a set of TVs, and links a list to each TV.
-- **Server** (`src/worker.js`): a Cloudflare Worker with a D1 database. It stores opaque blobs and hands each
-  one to whoever proves they may have it.
-- **TV**: the app shows a QR code once (Settings → "Controle pelo celular"). After pairing it asks the server
-  for its list when it starts and once an hour.
+- **Portal** (`public/`): one owner signs in, keeps a set of lists and a set of TVs, and links a list to each
+  TV. Built for phones: no zoom when typing, large tap targets, works from 320 px wide, can be added to the
+  home screen.
+- **Server** (`src/worker.js`): a Cloudflare Worker with a D1 database, and one Durable Object (the *Hub*)
+  that holds the live connections of the TVs and the portal.
+- **TV**: with no list the app shows a QR code and nothing else. After pairing it asks for its list when it
+  starts, when it comes back to the screen, once an hour, on Settings → "Recarregar lista", and **at once**
+  when the server rings.
+
+Everything below runs on Cloudflare's free plan.
+
+## Live updates
+
+The Hub keeps one WebSocket per TV and per open portal (hibernating: an idle connection costs nothing) and
+rings them when something they show changes: a TV when its list is chosen, edited or removed, or when it is
+paired or removed; the portal when a TV reports back, comes online or goes off. A ring carries no data, only
+"ask again"; the answer always comes over HTTPS. So a missed ring (a dropped connection, a TV that was off)
+only delays an update until the next check, never loses it, and every reconnection checks once.
+
+The portal shows per TV, live: online or when it was last seen, the list chosen, and what the TV did with it
+(on its way, applied with how many channels, films and series, waiting for the video to stop, or why it could
+not open it), plus its app version and the short code it shows on screen. Each list shows its server (never
+the rest of the address) and a chip for every TV on it.
+
+## Pairing and keys
+
+A TV makes its identity on first use: an id, a token and an ECDH key pair (P-256). Its QR code holds
+`<portal>/#p=<id>.<token hash>.<public key>` and a short code (`ABCD-1234`, from the public key) shown on
+the TV and in the portal, to confirm it is the right TV.
+
+**Nothing in the QR code is secret.** Reading it, or photographing the TV's screen, gives no way to read what
+is sent to that TV or to act as it: the owner's portal answers with a public key of its own, and only the TV
+and the portal can reach the shared key (ECDH + HKDF). The token itself never leaves the TV; the server keeps
+the hash the owner registered from the code.
+
+Reading the code of a TV that is already paired changes nothing ("já está pareada"). A reinstalled TV makes a
+new identity; when pairing it, the portal offers to replace the old one, keeping its name and list, in one
+transaction.
+
+A TV only considers itself unpaired on an answer that is certainly the server's (`"mugar": 1` and status
+404). A wrong address, an outage, a page of the host, never. In every case it keeps the list it has. If the
+server twice refuses its token, it makes a new identity and shows its new code (only when opened).
 
 ## What the server can and cannot see
 
-It cannot see a list address, the owner's password, a TV's name or a TV's key.
+It cannot see a list address, the owner's password, a list or TV name, or a TV's key.
 
-- The password is turned into two keys in the browser (PBKDF2-SHA256, 600,000 rounds). One unwraps the
-  vault key; the other is sent as proof of identity, and the server keeps only its hash.
+- The password is turned into two keys in the browser (PBKDF2-SHA256, 600,000 rounds). One unwraps the vault
+  key; the other is sent as proof of identity, and the server keeps only its hash.
 - Lists and TV names are encrypted with the vault key (AES-GCM) before they are sent.
-- A TV makes its own secret and shows it in the QR code, after the `#` of the link, a part of an address
-  browsers never send. Its server token and its encryption key both come from that secret. The list a TV
-  downloads is encrypted with that TV's key.
+- What a TV downloads is encrypted with that TV's key (above).
 
-It can see: how many lists and TVs exist, which list id each TV points at, and when each TV last asked.
+It can see: how many lists and TVs exist, which list id each TV points at, when each TV last asked or was
+online, and which network addresses typed wrong passwords (hashed).
 
 A forgotten password cannot be reset: the vault key is lost with it. Delete the database and start again.
+
+## Protection against outsiders
+
+- Nothing is readable without the password. The page and its script are public and hold no data. Every data
+  endpoint needs a session (30 days, stored hashed); a visitor gets the same short "entre de novo".
+- Wrong passwords (and set-up codes) are counted per network address (the address Cloudflare reports, which
+  a client cannot choose): 5 wrong, then a lock of 15 minutes that doubles each time, up to 24 hours. A
+  stranger guessing locks out only himself, not the owner.
+- Each guess also costs the guesser 600,000 PBKDF2 rounds, and the server never holds anything that would let
+  a guess be checked offline.
+- The set-up code works only while there is no account. **After creating the account, delete it:**
+  `npx wrangler secret delete SETUP_CODE`. Then nobody can ever create one.
+- "Conta e segurança" in the portal: sign out here, sign out every device (closes their live connections at
+  once), change the password (other devices are signed out).
+- Requests: bodies over 64 KB refused before reading; every id and blob checked by shape; all SQL bound;
+  ids travel in the body, never in the URL; changes that touch several rows are one D1 transaction.
+- Live connections: only the owner (session) or a TV (its token) can listen for their own rings; a TV waiting
+  to be paired can listen only for its own id. At most 12 connections per network address, 20 waiting TVs and
+  200 in all.
+- Headers: a strict Content-Security-Policy (`script-src 'self'`, no inline code), no framing, no referrer,
+  no MIME sniffing, `noindex`. Every answer of the API is `no-store`.
+- What cannot be prevented on the free plan with a `workers.dev` address: someone who knows the address can
+  spend the day's request quota (100,000). The TVs then keep the list they have; nothing leaks and nothing is
+  billed. A custom domain on Cloudflare would allow a rate-limiting rule in front.
+
+## Data safety
+
+- Changes that must go together (a list and every TV's copy of it; pairing a TV and removing the one it
+  replaces; removing a list and clearing it from its TVs) are single D1 transactions, with conditions that
+  make a stale request (a list deleted meanwhile) fail instead of writing half.
+- Each TV's copy has a version number that only grows; the TV's reports name the version they are about.
+- The schema is set up and upgraded by the server itself, step by step (`STEPS` in `worker.js`, version in
+  the `meta` table). Each step is safe to run twice. A new step is added at the end, never edited.
+- Backups: D1 keeps every change for 7 days on the free plan (Time Travel). To go back:
+  `npx wrangler d1 time-travel info mugar-remote` and
+  `npx wrangler d1 time-travel restore mugar-remote --timestamp=2026-12-21T10:00:00-03:00`.
+  The restore answers with a bookmark that undoes it. A copy to keep: `npx wrangler d1 export mugar-remote
+  --remote --output=backup.sql` (everything in it is encrypted except the structure).
 
 ## Set-up (once, about 10 minutes, free)
 
@@ -29,44 +103,53 @@ You need a Cloudflare account (free plan) and Node.js.
 
 ```sh
 cd remote
-npx wrangler login                      # opens the browser; sign in to Cloudflare
-npx wrangler d1 create mugar-remote     # prints a database_id
-```
-
-Paste that `database_id` into `wrangler.toml`, then:
-
-```sh
+npx wrangler login
+npx wrangler d1 create mugar-remote     # prints a database_id: paste it into wrangler.toml
 npx wrangler deploy                     # prints the address, e.g. https://mugar-remote.<you>.workers.dev
-npx wrangler secret put SETUP_CODE      # type any phrase; it is asked once, to create the account
+npx wrangler secret put SETUP_CODE      # any phrase, used once to create the account
 ```
 
-Open the address, type the set-up code and choose a password (12 characters or more). The tables are
-created by the server on first use.
+Open the address, type the set-up code and choose a password (12 characters or more). Then
+`npx wrangler secret delete SETUP_CODE`.
 
-On each TV, put the address in `app/js/config.js` (never committed):
+Put the address in `REMOTE_URL` in `app/js/app.js` and build the app. It is not a secret.
 
-```js
-window.MUGAR_CONFIG = { playlistUrl: '...', remoteUrl: 'https://mugar-remote.<you>.workers.dev' };
-```
+**After any change under `remote/`: `npx wrangler deploy` again.** The first deploy after this version
+creates the Hub (the `[[migrations]]` block in `wrangler.toml`) and upgrades the database by itself.
 
-Free plan limits (100,000 requests a day; D1 row limits per day) are far above what a few TVs asking once
-an hour use. Past a limit the free plan answers with an error until the next day; it does not bill.
+Free plan limits (100,000 requests a day for the Worker and for the Hub, D1 row limits per day) are far above
+what a few TVs use: each TV pings its live connection every 25 s (pings cost nothing) and asks for its list
+only when rung, on start and once an hour. Past a limit the free plan answers with an error until the next
+day; it does not bill.
 
 ## Tests
 
 ```sh
-node --experimental-sqlite remote/test/remote.test.mjs
+npm run test:remote     # server + portal
+npm run test:ui         # includes tests/ui/remote-tv.js: TV app + portal + server
 ```
 
-Runs the Worker on this machine (Node's SQLite stands in for D1), drives the portal in a browser and plays
-the TV's part of the protocol.
+Both run the server in Cloudflare's own runtime on this machine (`wrangler dev`: workerd with a local D1 and
+Durable Object, `test/dev.mjs`), the portal in a phone-sized browser, and real TVs (the app) or TVs played by
+the test speaking the same protocol. They cover outsiders (no session, forged sessions and tokens, guessed
+codes, oversized and malformed requests, abuse of the live connection), everything on the wire and in the
+database (nothing readable), the data staying consistent through every change and refusal, live updates both
+ways, dropped connections, the server going away and coming back, removal and re-pairing, replacement of a
+reinstalled TV, two TVs on one list, a change held during a film, and the phone layout from 320 px wide.
 
 ## Protocol (what the TV app does)
 
-- First run: `id` = 16 random bytes (hex), `secret` = 32 random bytes (base64url).
-  `token = base64url(SHA-256("mugar-tv-token|" + secret))`, `key = SHA-256("mugar-tv-key|" + secret)`.
-- QR code: `<remoteUrl>/#p=<id>.<secret>`.
-- `GET /api/tv/<id>` with `Authorization: Bearer <token>` → `404` (not paired), `401` (wrong token) or
-  `{ paired, payload, at }`. `payload` is base64url(iv ‖ AES-GCM ciphertext) of `{ url, name }`, or `null`.
-- `POST /api/tv/<id>/status` with `{ status }`, the same sealing of
-  `{ for: <at>, ok, live, movies, series, app, error? }`.
+All requests are `POST` with a JSON body and `Authorization: Bearer <token>`; ids are never in the URL.
+
+- First run: `id` = 16 random bytes, `token` = 32 random bytes (both base64url), an ECDH P-256 key pair.
+  `tokenHash = base64url(SHA-256(token)[0..16])`; short code = first 4 bytes of SHA-256(public key), hex.
+- QR code: `<portal>/#p=<id>.<tokenHash>.<public key, raw, base64url>`.
+- `POST /api/device/check {id}` → `404 {mugar:1, paired:false}`, `401 {mugar:1}` (not this TV's token) or
+  `{mugar:1, paired:true, pub, payload, at}`. `pub` is the portal's public key; the TV's key is
+  `HKDF-SHA256(ECDH(tv private, pub), salt "mugar-pair-v2", info "tv|" + id)`. `payload` is
+  base64url(iv ‖ AES-GCM) of `{url, name}`, or `null`.
+- `POST /api/device/status {id, status}`, status sealed the same way:
+  `{for: <at>, ok, pending?, live, movies, series, app, error?}`.
+- Live: `wss://<portal>/api/live` with subprotocols `mugar.v1` and `tv.<id>.<token>` (paired) or
+  `wait.<id>` (showing its code). Send `ping` every 25 s (answered `pong` without waking the Hub). Messages:
+  `{"t":"check"}`.

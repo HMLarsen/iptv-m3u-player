@@ -12,3 +12,12 @@ run_worker_first = ["/api/*"]
 binding = "DB"
 database_name = "mugar-remote"
 database_id = "bac38627-270d-46b7-a09f-5c3f2d7d3c41"
+
+# The Hub: holds the live connections of the TVs and the portal (free plan: SQLite-backed class)
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]
