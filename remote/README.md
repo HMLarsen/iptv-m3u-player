@@ -26,6 +26,10 @@ The portal shows per TV, live: online or when it was last seen, the list chosen,
 not open it), plus its app version and the short code it shows on screen. Each list shows its server (never
 the rest of the address) and a chip for every TV on it.
 
+**Last seen.** The Hub writes it when a TV goes: the moment its connection closes (Home, another app, the app
+closed, the TV turned off), or its last ping (every 25 s) when it went silent without closing. Before 23 December
+2026 it was only written when the TV asked for its list, so a TV left with Home showed an old time.
+
 **End date of the account.** With an Xtream list the TV reads, from the provider, when the account ends and
 sends it in its report (again when the hourly re-read finds a new date, after a renewal). The TV and its list
 show "Vence em dd/mm/aaaa", yellow a week before with the days left, red "Venceu em" after, or "Sem

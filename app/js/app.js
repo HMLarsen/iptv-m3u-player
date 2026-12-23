@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.9.5';
+const VERSION = '3.9.6';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -1290,7 +1290,7 @@ function afterLoad(message) {
       lastRow.focus();
 
       setTimeout(() => {
-        if (ui.tab === 'live' && !player.item && ui.focusedLive === lastItem && $('setup').classList.contains('hidden')) {
+        if (ui.tab === 'live' && !document.hidden && !player.item && ui.focusedLive === lastItem && $('setup').classList.contains('hidden')) {
           playItem(lastItem, { full: false, list: ui.live.list });
         }
       }, 500);
@@ -4844,6 +4844,7 @@ function scheduleAutoRetry(item, list) {
   paint();
   const go = ui.retryNow = () => {
     clearTimeout(timers.autoRetry);
+    if (document.hidden) return;   // another app is on screen: no stream may open; tried again on coming back
     ui.retryNow = null;
     clearInterval(timers.retryTick);
     ui.retryKey = '';
@@ -7261,7 +7262,7 @@ function bindUi() {
       if (suspended) {
         const s = suspended; suspended = null;
         playItem(s.item, { full: s.full, list: s.list, startMs: s.item.kind === 'live' ? 0 : s.pos });
-      }
+      } else if (ui.retryKey && ui.retryNow) ui.retryNow();   // a dropped channel was waiting for its next attempt
 
       if (Date.now() - (ui.lastRefresh || 0) > REFRESH_EVERY) setTimeout(refreshCatalog, 3000);
       remoteDue();   // back on screen: the owner may have changed this TV's list meanwhile

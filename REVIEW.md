@@ -141,6 +141,15 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**"Last seen" in the portal, 23 December 2026 (server, with 3.9.6).** The owner saw an old time for a TV left with Home: the
+server wrote it only when the TV asked for its list. The Hub now writes it when the connection goes (`left`), or the last
+ping for a TV that went silent (tried here with a TV that stopped pinging: off after 75 s, right time). Needs a deploy.
+
+**Nothing opens with another app on screen, 23 December 2026 (3.9.6).** Leaving with Home already closed the stream. One gap:
+a channel that had dropped and was waiting for its next attempt could still open it in the background. Now it waits and
+is tried at once on coming back. `tests/ui/reconnect.js` leaves and returns in five states and counts the opens. **To
+confirm on a TV:** Home during a channel, then open one elsewhere with the same one-screen account.
+
 **Black preview on the 2021 TV, 23 December 2026 (3.9.5).** First run on the Q80A: the live preview was black, the same
 channel played in fullscreen. Other apps report the same on 2020 and 2021 sets: AVPlay's letterbox method draws nothing
 in a window smaller than the screen. On engines marked `old-engine` the preview now uses the "fill" method and the whole

@@ -82,6 +82,10 @@ playback:
 - Fast channel changes must not become one connection per channel: `zap`
   closes the current stream at once and opens the new one only after
   `ZAP_DELAY` without another press.
+- With another app on screen (`document.hidden`) no stream is open and none
+  may open: leaving stops the video, and a channel waiting to retry waits
+  for the app to come back (`ui.retryNow`). Any new automatic open must
+  check it.
 - Automatic attempts are sequential and spaced (`OPEN_TIMEOUT`,
   `scheduleAutoRetry`: 10 s for the first 3 rounds, then 30 s, giving up
   after `RETRY_GIVE_UP`).

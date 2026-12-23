@@ -262,11 +262,12 @@ async function owner(request, env, ctx, path) {
     return json({ ok: true });
   }
   if (path === 'data') {
+    const online = await onlineTvs(env);   // first: a TV found gone gets its "last seen" written, read just below
     const [lists, tvs] = await db.batch([
       db.prepare('SELECT id, enc, updated FROM lists ORDER BY updated'),
       db.prepare('SELECT id, name, key, list_id, payload_at, status, status_at, seen_at, created, token_hash IS NOT NULL AS paired FROM tvs ORDER BY created, id'),
     ]);
-    return json({ lists: lists.results, tvs: tvs.results, online: await onlineTvs(env), now: now() });
+    return json({ lists: lists.results, tvs: tvs.results, online, now: now() });
   }
 
   if (path === 'list/save') {
@@ -375,7 +376,8 @@ export default {
 /*
  * The Hub: one Durable Object that holds the open WebSockets of the TVs and of the portal, and rings them.
  * It keeps nothing but the sockets (hibernation: an idle socket costs nothing) and answers pings by itself.
- * A TV counts as online while its socket has pinged in the last 75 s.
+ * A TV counts as online while its socket has pinged in the last 75 s. When it goes, "last seen" is written: now for
+ * a connection that closes, the last ping for one that went silent (power cut, network gone).
  */
 const ONLINE_FOR = 75000, SOCKETS_MAX = 200, PER_ADDRESS = 12, WAITING_MAX = 20;
 export class Hub extends DurableObject {
@@ -387,7 +389,7 @@ export class Hub extends DurableObject {
     const path = new URL(request.url).pathname;
     if (path === '/connect') return this.connect(request);
     if (path === '/notify') { this.notify(await request.json()); return new Response(null, { status: 204 }); }
-    if (path === '/presence') return Response.json({ online: this.online() });
+    if (path === '/presence') { const online = this.online(); await this.saving; return Response.json({ online }); }
     if (path === '/reload') return Response.json(this.reload(String((await request.json()).id || '')));
     return new Response('not found', { status: 404 });
   }
@@ -410,16 +412,29 @@ export class Hub extends DurableObject {
   close(ws, code, reason) { try { ws.close(code, reason); } catch (e) { /* already closed */ } }
   send(tag, message) { for (const ws of this.ctx.getWebSockets(tag)) { try { ws.send(message); } catch (e) { /* closing */ } } }
   online(except) {
-    const ids = new Set(), at = Date.now();
+    const ids = new Set(), quiet = new Map(), at = Date.now();
     for (const ws of this.ctx.getWebSockets()) {
       if (ws === except) continue;
       const info = ws.deserializeAttachment() || {};
       if (!info.tag || !info.tag.startsWith('tv:')) continue;
-      const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
-      if (at - Math.max(info.at || 0, pinged ? pinged.getTime() : 0) > ONLINE_FOR) { this.close(ws, 4001, 'quiet'); continue; }
-      ids.add(info.tag.slice(3));
+      const id = info.tag.slice(3), alive = this.alive(ws, info);
+      if (at - alive > ONLINE_FOR) { this.close(ws, 4001, 'quiet'); quiet.set(id, alive); continue; }
+      ids.add(id);
     }
+    quiet.forEach((alive, id) => { if (!ids.has(id)) this.left(id, alive); });
     return Array.from(ids);
+  }
+  // the last sign of life of a socket (ms)
+  alive(ws, info) {
+    const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+    return Math.max(info.at || 0, pinged ? pinged.getTime() : 0);
+  }
+  // a TV went off: its "last seen" (never moved back)
+  left(id, ms) {
+    const at = Math.floor(ms / 1000);
+    const save = this.env.DB.prepare('UPDATE tvs SET seen_at = ?1 WHERE id = ?2 AND seen_at < ?1').bind(at, id).run().catch(() => null);
+    this.saving = Promise.all([this.saving, save]).then(() => null);
+    this.ctx.waitUntil(this.saving);
   }
   presence(except) { this.send('owner', JSON.stringify({ t: 'presence', online: this.online(except) })); }
   notify(what) {
@@ -446,6 +461,9 @@ export class Hub extends DurableObject {
   gone(ws) {
     const info = ws.deserializeAttachment() || {};
     this.close(ws, 1000, 'bye');
-    if (info.tag && info.tag.startsWith('tv:')) this.presence(ws);
+    if (!info.tag || !info.tag.startsWith('tv:')) return;
+    const id = info.tag.slice(3), at = Date.now(), alive = this.alive(ws, info);
+    if (!this.online(ws).includes(id)) this.left(id, at - alive > ONLINE_FOR ? alive : at);
+    this.presence(ws);
   }
 }

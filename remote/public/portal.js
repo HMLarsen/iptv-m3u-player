@@ -108,7 +108,12 @@
       if (event.data === 'pong') return;
       let msg;
       try { msg = JSON.parse(event.data); } catch (e) { return; }
-      if (msg.t === 'presence' && Array.isArray(msg.online)) { state.online = new Set(msg.online); render(); }
+      if (msg.t === 'presence' && Array.isArray(msg.online)) {
+        // a TV that has just gone off was seen now (the server writes the same); no need to ask for everything again
+        const online = new Set(msg.online);
+        state.tvs.forEach(tv => { if (state.online.has(tv.id) && !online.has(tv.id)) tv.seenAt = Math.max(tv.seenAt, nowSec()); });
+        state.online = online; render();
+      }
       else if (msg.t === 'refresh') soon();
     };
     ws.onclose = event => {

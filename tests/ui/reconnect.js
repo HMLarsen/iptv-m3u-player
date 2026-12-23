@@ -30,6 +30,23 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => { __av.failNext = 0; }); await p.keyboard.press('ArrowDown'); await sleep(600); const name = await p.evaluate(() => player.item.name); await sleep(2600); console.log('zap cancels :', name, '->', await p.evaluate(() => player.item.name + ' retryKey=' + JSON.stringify(ui.retryKey)));
   // 5) a channel that NEVER opened does not loop
   await p.keyboard.press('Escape'); await sleep(300); await p.evaluate(() => { stopVideo(); __av.failNext = 999; ui.live.query = 'sbt'; renderLiveList(false); focusZone('live-chans'); }); await p.keyboard.press('Enter'); await sleep(800); const n1 = await p.evaluate(() => __av.opens()); await sleep(2800); console.log('never played: extra opens', (await p.evaluate(() => __av.opens())) - n1, await s());
+  // 5b) another app comes on screen (Home): the stream closes and nothing opens until the app is back, playing or waiting to retry
+  const screen = async on => { await p.evaluate(v => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => !v }); document.dispatchEvent(new Event('visibilitychange')); }, on); };
+  const st = () => p.evaluate(() => ({ av: __av.state, opens: __av.opens(), full: player.full, name: player.item ? player.item.name : '' }));
+  const away = {};
+  for (const mode of ['preview', 'full', 'preview dropped', 'full dropped', 'zapping']) {
+    await p.evaluate(m => { stopVideo(); document.body.classList.remove('fullscreen'); hideOverlay(); __av.failNext = 0; ui.live.query = ''; ui.live.cat = CAT_ALL; renderLiveList(false); focusZone('live-chans');
+      const c = ui.live.list.find(x => x.name === 'Telecine Action'); ensureLiveRendered(c).focus(); playItem(c, { full: !/preview/.test(m), list: ui.live.list }); if (!/preview/.test(m)) enterFullscreen(); }, mode); await sleep(500);
+    if (/dropped/.test(mode)) { await p.evaluate(() => { __av.failNext = 999; __av.drop(); }); await sleep(900); await p.evaluate(() => { __av.failNext = 0; }); }
+    if (mode === 'zapping') await p.evaluate(() => zap(1));
+    const name = await p.evaluate(() => (player.item || ui.focusedLive).name);
+    await screen(false); await sleep(100); const out = await st(); await sleep(3000); const later = await st();
+    await screen(true); await sleep(700); const back = await st();
+    away[mode] = out.av + ' +' + (later.opens - out.opens) + ' ' + back.av + ' +' + (back.opens - later.opens) + ' ' + (back.name === name) + ' full=' + back.full;
+    if (out.av !== 'NONE' || later.av !== 'NONE' || later.opens !== out.opens) console.log('LASTERROR a stream is open while another app is on screen (' + mode + '): ' + JSON.stringify([out, later]));
+    if (back.av !== 'PLAYING' || back.opens !== later.opens + 1 || back.name !== name || back.full !== !/preview/.test(mode)) console.log('LASTERROR coming back does not reopen the channel once (' + mode + '): ' + JSON.stringify([name, back]));
+  }
+  console.log('away        :', JSON.stringify(away));
   // 6) two players are never open at the same time
   console.log('max simultaneous opens:', await p.evaluate(() => { let cur = 0, max = 0; __av.log.forEach(l => { if (l.name === 'open') { cur++; max = Math.max(max, cur); } if (l.name === 'close' && cur > 0) cur--; }); return max; }));
   console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors)));

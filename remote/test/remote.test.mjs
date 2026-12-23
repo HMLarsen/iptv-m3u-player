@@ -193,7 +193,16 @@ try {
   check('a second restart right after is held', (await api('tv/reload', { id: tv1.id }, owner)).status === 429);
   check('a TV that does not exist cannot be restarted', (await api('tv/reload', { id: 'A'.repeat(22) }, owner)).status === 404);
   check('nobody else can restart a TV', (await api('tv/reload', { id: tv1.id })).status === 401);
+  // "last seen" is when the TV left, not when it last asked for its list
+  const lastAsked = nowS() - 2 * 3600;
+  { const db = new DatabaseSync(server.dbFile()); db.exec('PRAGMA busy_timeout = 3000'); db.prepare('UPDATE tvs SET seen_at = ? WHERE id = ?').run(lastAsked, tv1.id); db.close(); }
+  await page.reload(); await until(() => page.evaluate(() => /Ligada agora/.test(document.querySelector('#tvs .card').textContent)));
   tv1.ws.close(); clearInterval(tv1.ping);
+  check('a TV that leaves is "vista há pouco" at once, live', await until(() => page.evaluate(() => /Desligada · vista há pouco/.test(document.querySelector('#tvs .card').textContent)), 15000), await page.textContent('#tvs .card'));
+  const seenAt = () => snapshot(server).tvs.find(t => t.id === tv1.id).seen_at;
+  check('and that is what is stored', await until(() => nowS() - seenAt() < 30, 5000), String(nowS() - seenAt()));
+  const fresh = await (await api('data', {}, owner)).json();
+  check('and what the portal reads when it opens', !fresh.online.includes(tv1.id) && nowS() - fresh.tvs.find(t => t.id === tv1.id).seen_at < 30);
   check('a TV that is off has no restart button', await until(() => page.evaluate(() => !document.querySelector('#tvs .card button.reload')), 15000));
   check('nor can it be restarted', (await api('tv/reload', { id: tv1.id }, owner)).status === 409);
   await tv1.listen(true);
