@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.9.4';
+const VERSION = '3.9.5';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -4639,11 +4639,16 @@ function applyRect(rect) {
   const el = player.usingAv ? $('avplayer') : $('htmlplayer');
   el.style.left = (rect.x * k) + 'px'; el.style.top = (rect.y * k) + 'px';
   el.style.width = (rect.w * k) + 'px'; el.style.height = (rect.h * k) + 'px';
-  if (player.usingAv) { try { if (av().getState() !== 'NONE') av().setDisplayRect(rect.x, rect.y, rect.w, rect.h); } catch (e) {} }
+  if (!player.usingAv) return;
+  if (FILL_SMALL) applyAspect();   // the method goes with the size: the preview and the whole screen use different ones
+  try { if (av().getState() !== 'NONE') av().setDisplayRect(rect.x, rect.y, rect.w, rect.h); } catch (e) {}
 }
+// 2021 and older TVs play the sound but draw no picture when a window smaller than the screen uses the "letterbox"
+// method: there the preview always fills its 16:9 box, and the chosen format applies to the whole screen only.
+const FILL_SMALL = document.documentElement.classList.contains('old-engine');
 function applyAspect() {
   const mode = ASPECTS[settings.aspect];
-  if (player.usingAv) { try { av().setDisplayMethod(mode.av); } catch (e) {} }
+  if (player.usingAv) { try { av().setDisplayMethod(FILL_SMALL && !player.full ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : mode.av); } catch (e) {} }
   else $('htmlplayer').style.objectFit = mode.fit;
 }
 

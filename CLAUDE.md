@@ -173,6 +173,9 @@ playback:
   other container (ts ↔ m3u8), then the next quality **with the same
   audio**. `SET_MODE_4K` is set on every open. `showPreviewCover` and
   `updateFullStatus` render the opening/failed states.
+- **Picture format:** `applyAspect` sets AVPlay's display method, `applyRect`
+  the place. On old engines (`FILL_SMALL`) the preview always uses the
+  "fill" method: letterbox in a small window is black on 2021 TVs.
 - **Fullscreen live:** Left `lastChannel` (only channels that started,
   tracked in `ui.goodLive`/`ui.prevLive`), Right `openChannelPanel`; the
   overlay headline is the programme (`updateOverlay`).

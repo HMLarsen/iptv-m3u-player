@@ -141,6 +141,13 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Black preview on the 2021 TV, 23 December 2026 (3.9.5).** First run on the Q80A: the live preview was black, the same
+channel played in fullscreen. Other apps report the same on 2020 and 2021 sets: AVPlay's letterbox method draws nothing
+in a window smaller than the screen. On engines marked `old-engine` the preview now uses the "fill" method and the whole
+screen keeps the chosen format (`FILL_SMALL`, `applyAspect`); the 2024 TV is unchanged. The fake player cannot show this:
+**any change to the video's place or format must be looked at on both TVs**, preview and fullscreen. Cost: a 4:3 channel is
+stretched in the preview of that TV only. **To confirm on the Q80A.**
+
 **Nothing lost in an update, 23 December 2026 (3.9.4).** The tool uninstalls the app before installing it, so
 what the user saved lives on in the copy alone. That copy took up to 10 minutes, was a single file, and an app that had failed
 to read it would write over it. Now: 3 minutes, two files in turns read back after writing, never an empty copy over a
