@@ -170,9 +170,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     focusEl(rows()[1]); await wait(60); out.plain = !on(); out.stillAfter = spots() === s0;                                   // this episode has nothing to show
     focusEl(rows()[2]); await wait(60); out.third = on() && /^T1 E3/.test(q('#de-head').textContent) && !/★/.test(q('#de-sub').textContent);
     focusEl(q('#detail-seasons .season')); await wait(60); out.left = !on();
-    // picture box: always 16:9, whole picture inside; a placeholder while it comes; a mark when there is none or it fails
+    // picture box: always 16:9 and filled by the picture, whatever its shape; a placeholder while it comes; a mark when there is none or it fails
     const box = q('#detail-ep'), pic = q('.de-pic'), cls = n => box.classList.contains(n), shape = () => { const r = pic.getBoundingClientRect(); return Math.abs(r.width / r.height - 16 / 9) < 0.02; };
-    focusEl(rows()[2]); await wait(700); out.shape = shape() && getComputedStyle(img).objectFit === 'contain';
+    focusEl(rows()[2]); await wait(700); out.shape = shape() && getComputedStyle(img).objectFit === 'cover' && Math.abs(img.getBoundingClientRect().width - pic.getBoundingClientRect().width) < 1 && Math.abs(img.getBoundingClientRect().height - pic.getBoundingClientRect().height) < 1;
     const keepHead = Math.round(q('#de-head').getBoundingClientRect().left);
     eps[6].image = '/nope/none-such.jpg?x=' + Date.now(); focusEl(rows()[6]); await wait(60); out.waiting = cls('loading') && !cls('noimg') && !img.classList.contains('ok') && /rgba/.test(getComputedStyle(pic).backgroundColor);
     await wait(900); out.failed = cls('noimg') && !cls('loading') && getComputedStyle(q('.de-none')).display !== 'none' && getComputedStyle(pic).display !== 'none' && Math.round(q('#de-head').getBoundingClientRect().left) === keepHead && shape();

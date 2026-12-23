@@ -139,6 +139,10 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Placeholders and episode pictures, 23 December 2026 (3.9.3).** From the owner's photos: on a cover with no
+picture the name touched the mark; both now have a fixed place with a clear space between them. An episode picture
+that is not 16:9 fills the box instead of leaving empty sides.
+
 **Full review, 23 December 2026 (3.9.2),** before the app goes to the 2021 TV. The owner confirmed 3.9.1 on the
 2024 TV.
 

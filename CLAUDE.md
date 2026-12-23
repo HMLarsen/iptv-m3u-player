@@ -215,7 +215,8 @@ playback:
   banner (`#hero.empty`). The banner names the selected title, so these
   covers have no name under them (`coverHtml`; `posterHtml`, with the
   name, is for search and "Parecidos", which have no banner); a cover with
-  no picture shows its name on itself (`.noimg .nm`, `dropPicture`). The
+  no picture shows its name on itself (`.noimg .nm`, `dropPicture`), with
+  the mark above it, each in a fixed place whatever the name's length. The
   synopsis takes all the room under the title: `fitPlot` keeps the normal
   text when it fits, else the smaller one (`.long`), and only then cuts on
   the last whole line. Series keep `PLOT_MAX` characters of it in the list.
@@ -529,7 +530,8 @@ playback:
 - **Closing the title page (`closeDetail`)** stops its timers (`epImage`, `epNext`, `seasonCover`), empties
   `epPics` and clears the image handlers. Anything new the page starts must be stopped there too.
 - **Episode picture states (`#detail-ep` classes):** the box is always 16:9 (size set in `fitSynopsis`) and
-  the picture is shown whole (`object-fit: contain`, TMDB size `w500` via `epImageUrl`). `loading` = still
+  the picture fills it (`object-fit: cover`, TMDB size `w500` via `epImageUrl`): one of another shape, such as
+  a poster, is cut instead of leaving empty sides (owner's request, 23 Dec 2026). `loading` = still
   placeholder while a picture seen for the first time comes (250 ms wait, the cursor may be passing by);
   `noimg` = no picture or it failed: the box stays, with an X and "sem imagem", so the text never shifts;
   `secret` = hidden by the setting. Pictures already shown are kept decoded in `epPics` (at most `EP_PICS`)
