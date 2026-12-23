@@ -45,6 +45,10 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { hideOverlay(); __av.prepDelay = 1500; __av.end(); }); await sleep(200); await shot('full-reconnecting'); await sleep(1500); await ev(() => { __av.prepDelay = 0; });
   await ev(() => { __av.failNext = 999; __av.drop(); }); await sleep(1200); await shot('full-dropped-countdown'); await ev(() => { __av.failNext = 0; }); await sleep(2600);
   await ev(() => { reminders.forEach(r => { r.start = Date.now() + 60000; }); saveReminders(); tick(); }); await shot('full-reminder-notice'); await key('Escape');
+  // several reminders at once (one already started, one with a long title): cards in a column, the second one selected
+  await ev(() => { const list = getIndex(data.live.items).visible.slice(30, 36), t = Date.now();
+    list.forEach((it, i) => reminders.push({ k: it.key, name: it.name, title: i === 1 ? 'Um programa de nome bem comprido, com subtítulo, temporada e episódio, que não cabe em uma linha só' : 'Programa ' + (i + 1), start: t + (i ? 60000 + i * 1000 : -40000) }));
+    saveReminders(); tick(); }); await key('ArrowDown'); await shot('full-reminders-many'); await key('Escape', 6); await ev(() => { while (ui.reminder) dismissReminder(); });
   await ev(() => { exitFullscreen(); stopVideo(); });
   // ---- films
   await ev(() => switchTab('movies', true)); await sleep(900); await shot('films-home');

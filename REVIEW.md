@@ -124,6 +124,21 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Layout and lists, 23 December 2026 (3.9.0).** Films and series: the banner is always on top and one row of
+covers shows at a time (two at the reduced size), in "Início" and in every category (owner's request, after a
+photo of another app that puts one title in focus). Lists follow the user at once (`listsChanged`): the
+reported case was a favourite added from the search not showing in the favourites page until another visit.
+The reminder notice is now one card per reminder with two buttons ("Cancelar" left, "Assistir" right), a chip
+with the minutes left, a scrolling column for many and a sound (Web Audio, six choices); layout picked by the
+owner from six pictures. New test `vod-rows` (57 checks);
+`reminders` extended. When reviewing these screens: check the three sizes on both engines, that no row is cut,
+that the banner follows the selection and that the arrows stay on the heading line.
+Checks: 25 UI scripts, `npm run test:old` (225 screens in both engines, largest difference 5.5%, the same
+monospace text as before), CodeQL (the 2 known results). `npm run perf`, measured on the same machine as 3.8.0
+(a slower one than on 21 December, so compare only these): open Films 180 ms (3.8.0: 165), a category with
+every film 60 to 125 ms (115 to 165), 40 rows down the grid 3.5 s (3.7 to 4.2 s), heap 20.2 MB (20.3).
+Not verified here: the reminder sound mixing with the video on the TVs (Web Audio next to AVPlay).
+
 **Two TVs, 21 December 2026 (3.8.0).** The app now runs on the owner's mother's TV too (2021, Tizen 6.0,
 Chromium 76), with no change for the 2024 TV (Chromium 108). Found by running the app in Chromium 76
 (Electron 6): flex `gap` (114 rules), `inset` (17), `aspect-ratio` (10), `overflow: clip` and `:has()` were

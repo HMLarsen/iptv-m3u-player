@@ -46,7 +46,9 @@
 .no-fgap #player-next-list li > :not(:last-child) { margin-right: 14px; }
 .no-fgap .chan-pick > :not(:last-child) { margin-bottom: 2px; }
 .no-fgap .next-item > :not(:last-child) { margin-right: 16px; }
-.no-fgap #reminder > :not(:last-child) { margin-right: 18px; }
+.no-fgap #reminder > :not(:last-child) { margin-bottom: 12px; }
+.no-fgap .rem-k > :not(:last-child) { margin-right: 10px; }
+.no-fgap .rem-btns > :not(:last-child) { margin-right: 12px; }
 .no-fgap #top-search > :not(:last-child) { margin-right: 10px; }
 .no-fgap #vod-filter > :not(:last-child) { margin-right: 8px; }
 .no-fgap .detail-top > :not(:last-child) { margin-right: 48px; }

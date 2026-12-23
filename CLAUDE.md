@@ -130,8 +130,8 @@ playback:
   their errors and the imgur placeholder with two captured listeners.
 - **Windowed lists:** `winSetup/winAppend/winPrepend/winEnsure/winOnFocus`
   keep about three screens of items in the DOM. Rows have a fixed height
-  (`--row-h`): the box shows a whole number of rows (3 poster rows, 2
-  with the enlarged interface; the columns follow) and scrolls only by whole rows (`w.top`, `winScroll`),
+  (`--row-h`): the box shows a whole number of rows (for posters `vodRows()`: one row, two at the
+  reduced size; the columns follow) and scrolls only by whole rows (`w.top`, `winScroll`),
   so nothing is ever cut. Never call `scrollIntoView` on these rows.
   Removed rows become a `::before` spacer (never padding on the scroll
   box: a flex item cannot shrink below its padding and the page would
@@ -171,7 +171,47 @@ playback:
   overlay headline is the programme (`updateOverlay`).
 - **Reminders:** `toggleReminder`, `checkReminders` (from `tick`, every
   20 s; fires `REMIND_AHEAD` before the start, `ui.reminder` is the list
-  on screen); `gotoChannel` jumps to a channel from any screen.
+  on screen, up to `REM_ON_SCREEN`); `gotoChannel` jumps to a channel from
+  any screen. Layout chosen by the owner (23 Dec 2026): one card per
+  reminder (`renderReminder`), top right, in a column with no box behind
+  it that shows whole cards only and follows the selection card by card
+  (`fitReminders`; cards outside the window are hidden, not just clipped,
+  and `toast` calls `refitReminders` because over video the short notice
+  sits under the cards); bell beside the "Lembrete" label,
+  a chip with the minutes left that turns red after the start (`remChip`,
+  refreshed from `tick` by `updateReminderChips`), the title wrapping
+  (card 560 to 900 px), and two buttons on the selected card, "Cancelar"
+  left and "Assistir" right (`ui.remYes`, `pickReminderButton`). It stays
+  until answered, with no countdown to go away. Each answer removes only
+  its own card (`takeReminder`). Like the yes/no question it never takes
+  the focus: Left/Right/Up/Down/OK/Back go to it, the other keys to the
+  screen under it.
+- **Reminder sound (`REM_SOUNDS`, `playRemSound`, `settings.remSound`):**
+  notes synthesised with the Web Audio API; never an `<audio>` element or
+  a file (a second media element takes the decoder from the video on
+  these TVs). The audio context is created for the sound and closed right
+  after it (`closeSound`), so nothing stays open during long use.
+- **Films and series layout (owner's rule, 23 Dec 2026):** the banner
+  (`#hero`) is always on top, in "Início" and in every category, and shows
+  the selected title (`setHero` from `onRailFocus` and from the grid's
+  focus). Under it one row of covers at a time, two at the reduced size
+  (`vodRows()`); never go back to a wall of covers. "Início" (`#rails`,
+  `renderRails`): each row is exactly one row high (`--rail-h`, covers
+  sized by `--rail-w`) and the box moves by whole rows (`railSnap`). A
+  category (`#vod-grid`, `winSetup` with `rows: vodRows()`) has the heading
+  `#vod-title` so both views share the same lines. The banner's height is
+  set per interface size in CSS (`body.ui-small` / `body.ui-big`, set by
+  `applyUiScale`). The two arrows sit on the heading line
+  (`placeVodMarks`), never over the covers. An empty category hides the
+  banner (`#hero.empty`).
+- **Lists follow the user (`listsChanged`, `refreshLists`):** anything
+  that changes what a list is built from (favourite, film watched, stopping
+  point, episode seen) calls `listsChanged(section)` or sets
+  `stale[section]`. The lists are rebuilt at once when on screen, otherwise
+  when the layer over them closes (`closeDetail`, `closeSearch`,
+  `leaveFullscreenUi`) or the section opens. `vodAnchor` / `vodRestore`
+  keep the selection on the same title (or its neighbour when it left the
+  list). A new piece of user state that feeds a list must do the same.
 - **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
   zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
@@ -292,7 +332,8 @@ playback:
   per list, placed once by `placeMarks`, shown / hidden by `setMarks`
   (class toggle only, nothing animated). Windowed lists (`WIN_MARKS`:
   channels, film / series grid) update in `winScroll` through
-  `winMarks`; whole-row lists (episodes, categories: `CAT_MARKS`,
+  `winMarks` (films and series share one pair, placed on the heading line
+  by `placeVodMarks`; the rows of "Início" drive it through `railMarks`); whole-row lists (episodes, categories: `CAT_MARKS`,
   `fitRows` / `snapRows`) through `rowMarks`; settings through
   `scrollMarks`. A new scrolling list must get its pair too.
 - **Category lists** are whole-row lists (`CAT_PITCH`): no row is ever

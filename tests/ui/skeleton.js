@@ -12,15 +12,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // ---- covers: no name inside the card, a mark behind the picture, the name under the card
   await p.evaluate(() => switchTab('movies', true)); await sleep(900);
-  const cards = await p.evaluate(() => [...document.querySelectorAll('#vod-home .poster:not(.more)')].slice(0, 12).map(c => { const cover = c.querySelector('.cover'); const own = [...cover.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
+  const cards = await p.evaluate(() => [...document.querySelectorAll('#rails .poster:not(.more)')].slice(0, 12).map(c => { const cover = c.querySelector('.cover'); const own = [...cover.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
     return { text: own, mark: (getComputedStyle(cover).backgroundImage.match(/gradient/g) || []).length >= 3 && !/svg/.test(getComputedStyle(cover).backgroundImage), title: c.querySelector('.title').textContent.length > 0 }; }));
   console.log('covers     :', cards.length, JSON.stringify(cards[0]));
   if (cards.length < 6 || cards.some(c => c.text || !c.mark || !c.title)) bad('cover placeholder: mark in the card, name only under it');
   // a cover that fails keeps the mark (the picture is removed)
-  const failed = await p.evaluate(async () => { const img = document.querySelector('#vod-home .poster:not(.more) img[src]'); if (!img) return 'removed'; const c = img.closest('.poster');
+  const failed = await p.evaluate(async () => { const img = document.querySelector('#rails .poster:not(.more) img[src]'); if (!img) return 'removed'; const c = img.closest('.poster');
     img.removeAttribute('data-full'); img.src = 'data:image/png;base64,AAAA'; await new Promise(r => setTimeout(r, 900)); return c.querySelector('img') ? 'img still there' : 'removed'; });
   // a picture is visible only after it loaded: while pending or broken nothing of it shows
-  const hid = await p.evaluate(async () => { const box = document.querySelector('#vod-home .poster:not(.more) .cover'); const img = document.createElement('img'); img.setAttribute('data-auto', ''); box.appendChild(img);
+  const hid = await p.evaluate(async () => { const box = document.querySelector('#rails .poster:not(.more) .cover'); const img = document.createElement('img'); img.setAttribute('data-auto', ''); box.appendChild(img);
     const before = getComputedStyle(img).visibility; img.src = '/img/slow-or-missing-' + Date.now() + '.png'; const during = getComputedStyle(img).visibility;
     const good = document.createElement('img'); good.setAttribute('data-auto', ''); box.appendChild(good);
     good.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; await new Promise(r => setTimeout(r, 400));

@@ -112,18 +112,19 @@
           <div id="vod-filter" class="hidden" data-zone="vod-filter" data-dir="row" data-up="tabs" data-down="vod-grid" data-left="vod-search"></div>
           <div id="vod-count" class="count-line"></div>
         </div>
-        <div id="vod-home" class="hidden">
-          <div id="hero">
-            <img id="hero-img" alt="">
-            <div class="hero-text">
-              <h2 id="hero-title"></h2>
-              <p id="hero-meta"></p>
-              <p id="hero-plot"></p>
-            </div>
+        <!-- the banner of the selected title, always on top; under it one row of titles (two at the reduced size):
+             the rows of "Início" (#rails) or the titles of a category (#vod-grid) -->
+        <div id="hero" class="empty">
+          <img id="hero-img" alt="">
+          <div class="hero-text">
+            <h2 id="hero-title"></h2>
+            <p id="hero-meta"></p>
+            <p id="hero-plot"></p>
           </div>
-          <div id="rails"></div>
         </div>
-        <div id="vod-grid" class="grid" data-zone="vod-grid" data-cols="7" data-left="vod-cats" data-up="vod-filter"></div>
+        <div id="rails" class="hidden"></div>
+        <h3 id="vod-title" class="hidden"></h3>
+        <div id="vod-grid" class="grid" data-zone="vod-grid" data-cols="6" data-left="vod-cats" data-up="vod-filter"></div>
         <i id="vg-up" class="more-rows up hidden"></i><i id="vg-down" class="more-rows down hidden"></i>
         <p id="vod-empty" class="empty hidden">Nada por aqui.</p>
       </section>
@@ -167,6 +168,9 @@
             <span class="s-title">Agrupar qualidades</span><span class="s-value" id="set-group-value"></span>
           </button>
           <h3 class="s-sec">Lembretes</h3>
+          <button class="setting" id="set-remsound" data-focusable>
+            <span class="s-title">Som do lembrete</span><span class="s-value" id="set-remsound-value"></span>
+          </button>
           <button class="setting" id="set-remind" data-focusable>
             <span class="s-title">Lembretes de programas</span><span class="s-value" id="set-remind-value"></span>
           </button>
@@ -391,14 +395,7 @@
 
   <!-- notification area, top right under the clock: programme reminder (shown over any screen), then short notices -->
   <div id="notes">
-  <div id="reminder" class="hidden">
-    <span class="rem-bell"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2.2h-15z"/><path d="M10 20.6a2.1 2.1 0 0 0 4 0"/></svg></span>
-    <div class="rem-text">
-      <p class="rem-k" id="rem-k">Lembrete</p>
-      <div id="rem-list"></div>
-      <p class="rem-keys" id="rem-keys"></p>
-    </div>
-  </div>
+  <div id="reminder" class="hidden"></div>
   <div id="toast" class="hidden"></div>
   </div>
 

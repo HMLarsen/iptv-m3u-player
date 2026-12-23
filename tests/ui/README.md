@@ -39,7 +39,8 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `reconnect` | dropped channel coming back, stall detection, cancellation |
 | `single-connection` | fast channel changes open one connection; catalogue revalidation |
 | `search` | unified search (channels, movies, series) and search by programme |
-| `reminders` | creating, firing, accepting and dismissing reminders |
+| `reminders` | creating, firing, accepting and dismissing reminders; the card's two buttons (Left/Right choose, "Cancelar" only dismisses, a new card starts on "Assistir"); each answer removes only its card; the chip (2 min, 1 min, started, red); a long title wrapping inside the 900 px limit; 12 cards on a transparent column that shows whole cards only and follows the selection; the sound (one short-lived audio context per arrival, none with "Desligado") |
+| `vod-rows` | films and series at the three sizes: banner always on top, one whole row under it (two at the reduced size) in "Início" and in a category, banner follows the selection, arrows on the heading line; lists follow the user: favourite from the search / title page / hold OK, favourite removed, watched with the "Vistos" filter, "Continuar assistindo", channel favourited in full screen |
 | `titles-and-filters` | grid filters, title page (button order, facts card, episode panel beside the title), similar titles, watched episodes |
 | `skeleton` | cover placeholders, title page placeholders (shaped chips, facts and pills; heading and covers of the similar row) with a slow and a failing provider; episode placeholder fills its panel, nothing animated |
 | `remote-keys` | privilege present, keys asked one by one, play/pause, forward/back, next/previous, channel up/down; removing a favourite asks first ("Não" on the left, removal selected) |

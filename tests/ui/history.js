@@ -130,7 +130,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     settings.uiScale = 2; applyUiScale(); switchTab('live', true); const list = getIndex(data.live.items).visible; playItem(list[0], { full: true, list }); await wait(1200);
     reminders = [{ k: list[1].key, name: list[1].name, title: 'Programa com um nome bem comprido para o aviso', start: Date.now() + 60000 }]; saveReminders(); tick(); await wait(300);
     toast('Não consegui tocar "' + list[0].name + '" (CONNECTION_FAILED). Pode estar fora do ar ou em formato que a TV não suporta.', 4000); await wait(200);
-    const a = document.getElementById('toast').getBoundingClientRect(), b = document.getElementById('reminder').getBoundingClientRect();
+    const a = document.getElementById('toast').getBoundingClientRect(), b = document.querySelector('#reminder .rem-card').getBoundingClientRect();
     const res = { ar: [a.left, a.right, a.top, a.bottom].map(Math.round), br: [b.left, b.right, b.top, b.bottom].map(Math.round), both: a.width > 0 && b.width > 0, apart: a.right <= b.left || a.top >= b.bottom || b.right <= a.left, toastIn: a.left >= 0 && a.right <= innerWidth && a.bottom <= innerHeight,
       area: Math.abs(a.right - b.right) < 2 && a.top >= b.bottom && a.left > innerWidth / 2, clock: b.top >= document.getElementById('player-clock').getBoundingClientRect().bottom - 1 && Math.abs(b.right - document.getElementById('player-clock').getBoundingClientRect().right) < 2 };
     dismissReminder(); exitFullscreen(); stopVideo(); settings.uiScale = 0; applyUiScale(); return res;
@@ -140,7 +140,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const out = await p.evaluate(async () => { const res = [];
     for (const sc of [0, 1, 2]) { settings.uiScale = sc; applyUiScale(); const ch = getIndex(data.live.items).visible[1]; switchTab('movies', true); reminders = [{ k: ch.key, name: ch.name, title: 'Programa', start: Date.now() + 60000 }]; saveReminders(); tick(); await new Promise(r => setTimeout(r, 300));
       toast('Aviso de teste fora da tela cheia, com um texto um pouco mais comprido para ver a largura'); await new Promise(r => setTimeout(r, 250));
-      const a = document.getElementById('toast').getBoundingClientRect(), b = document.getElementById('reminder').getBoundingClientRect();
+      const a = document.getElementById('toast').getBoundingClientRect(), b = document.querySelector('#reminder .rem-card').getBoundingClientRect();
       res.push({ centred: Math.abs((a.left + a.right) / 2 - innerWidth / 2) < 3, lower: a.top > innerHeight * 0.7 && a.bottom < innerHeight, inside: a.left >= 0 && a.right <= innerWidth, reminderTopRight: b.width > 0 && b.top < innerHeight / 3 && b.right > innerWidth * 0.9 && b.right <= innerWidth });
       dismissReminder(); }
     reminders = []; saveReminders(); settings.uiScale = 0; applyUiScale(); return res; });

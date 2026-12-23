@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.8.0';
+const VERSION = '3.9.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -216,6 +216,7 @@ if (settings.sort !== 'list') settings.sort = 'az';
 if (typeof settings.aspect !== 'number' || !ASPECTS[settings.aspect]) settings.aspect = 0;
 if (settings.liveExt !== 'ts' && settings.liveExt !== 'm3u8') settings.liveExt = '';
 settings.autoPreview = !!settings.autoPreview;
+if (typeof settings.remSound !== 'number' || !(settings.remSound >= 0 && settings.remSound < 7)) settings.remSound = 1;   // the reminder's sound (REM_SOUNDS); 0 = none
 settings.group = settings.group !== false;
 settings.hideEpImages = settings.hideEpImages === true;   // off unless turned on in settings
 
@@ -348,8 +349,10 @@ function toast(message, ms) {
   el.textContent = message;
   el.classList.remove('hidden');
   clearTimeout(timers.toast);
-  timers.toast = setTimeout(() => { el.classList.add('hidden'); }, ms || 3200);
+  timers.toast = setTimeout(() => { el.classList.add('hidden'); refitReminders(); }, ms || 3200);
+  refitReminders();   // over video the notice sits under the reminder cards and takes room from them
 }
+function refitReminders() { if (ui.reminder && ui.reminder.length > 1) fitReminders($('reminder')); }
 function setLoading(on, text) {
   if (text) $('loading-text').textContent = text;
   $('loading').classList.toggle('hidden', !on);
@@ -423,25 +426,80 @@ function refreshFavMarks(item) {
       (nodes[i].querySelector('.cover') || nodes[i]).appendChild(mark);
     } else if (!fav && mark) mark.parentNode.removeChild(mark);
   }
-  if (item.kind === 'live') {
-    renderCats('live');
-    if (ui.focusedLive === item) $('info-fav').classList.toggle('hidden', !fav);
-    if (ui.live.cat === CAT_FAV && !fav && !ui.live.query.trim()) {
-
-      const at = ui.live.list.indexOf(item);
-      const hadFocus = zoneOf(document.activeElement) && zoneName(zoneOf(document.activeElement)) === 'live-chans';
-      const top = $('live-chans').__win ? $('live-chans').__win.top : 0;
-      renderLiveList(true);
-      const near = at === -1 ? null : (ui.live.list[at] || ui.live.list[at - 1] || null);
-      const row = near && ensureLiveRendered(near, top);
-      if (row && hadFocus) row.focus();
-      else if (!row && hadFocus) focusZone('live-cats');
-    }
-  } else {
-    renderCats('vod');
-    if (ui.detail && ui.detail.item === item) updateDetailButtons();
-  }
+  if (item.kind === 'live') { if (ui.focusedLive === item) $('info-fav').classList.toggle('hidden', !fav); }
+  else if (ui.detail && ui.detail.item === item) updateDetailButtons();
   if (player.item === item) updateOverlay();
+  listsChanged(item.kind === 'live' ? 'live' : (item.kind === 'movie' ? 'movies' : 'series'));
+}
+/*
+ * Lists built from what the user did: favourites, "Continuar assistindo", the rows of "Início", the "Vistos"
+ * filter and the numbers beside the categories. Whatever changes one of them (a favourite, a film watched,
+ * the place where a title stopped) calls listsChanged(section). The lists of that section are rebuilt at once
+ * when they are on screen, and otherwise as soon as what covers them closes (title page, search, full-screen
+ * video) or the section is opened. The selected title stays selected; one that left the list hands the
+ * selection to its neighbour.
+ */
+const stale = { live: false, movies: false, series: false };
+function listsChanged(section) { stale[section] = true; refreshLists(); }
+function refreshLists() {
+  const tab = ui.tab;
+  if (!stale[tab] || ui.detail || ui.search || player.full || !data[tab] || !(tab === 'live' ? data.live.items.length : data[tab].loaded)) return false;
+  stale[tab] = false;
+  if (tab === 'live') refreshLive();
+  else { ui.vod.kind = tab; refreshVod(document.activeElement); }
+  return true;
+}
+// Channels: only the favourites list is built from them (the "recent" list waits for the next visit, so it
+// does not move under the remote while zapping).
+function refreshLive() {
+  renderCats('live');
+  if (ui.live.cat !== CAT_FAV || ui.live.query.trim()) return;
+  const box = $('live-chans'), el = document.activeElement, had = !!el && el.parentNode === box;
+  const was = had ? liveByKey(el.getAttribute('data-key')) : ui.focusedLive;
+  const at = ui.live.list.indexOf(was), top = box.__win ? box.__win.top : 0;
+  renderLiveList(false);
+  const near = ui.live.list.indexOf(was) !== -1 ? was : (at === -1 ? null : (ui.live.list[at] || ui.live.list[at - 1] || null));
+  const row = near && ensureLiveRendered(near, top);
+  if (row && had) row.focus(); else if (row) box.__last = row; else if (had) focusZone('live-cats');
+}
+// Where a poster of Films / Series is: its row of "Início" (by category) or the category page, the title, and its place in the row.
+function vodAnchor(el) {
+  const zone = el && document.body.contains(el) ? zoneOf(el) : null, name = zone ? zoneName(zone) : '';
+  if (name === 'vod-grid') return { grid: true, key: el.getAttribute('data-key'), at: Array.prototype.indexOf.call(zone.children, el) + (zone.__win ? zone.__win.start : 0), top: zone.__win ? zone.__win.top : 0 };
+  const rail = name.indexOf('rail-') === 0 ? ui.rails[+name.slice(5)] : null;
+  return rail ? { cat: rail.cat, row: +name.slice(5), key: el.getAttribute('data-key') || '', at: Array.prototype.indexOf.call(zone.children, el) } : null;
+}
+// The poster for that place after the lists were rebuilt (the same title, or the one now in its place); null if there is none.
+function vodRestore(anchor) {
+  if (!anchor) return null;
+  if (!vodHomeActive()) {
+    const list = ui.vod.list;
+    let item = anchor.key ? vodByKey(anchor.key) : null;
+    if (list.indexOf(item) === -1) item = anchor.grid ? list[Math.min(anchor.at, list.length - 1)] : null;
+    return item ? ensureVodRendered(item, anchor.grid ? anchor.top : null) : null;
+  }
+  if (anchor.grid || !ui.rails.length) return null;
+  let row = -1;
+  for (let i = 0; i < ui.rails.length; i++) if (ui.rails[i].cat === anchor.cat) { row = i; break; }
+  const same = row !== -1;
+  if (!same) row = Math.min(anchor.row, ui.rails.length - 1);
+  const box = $('rails');
+  if (ui.railsRendered < row + box.__rows + 2) appendRails(row + box.__rows + 2 - ui.railsRendered);
+  const strip = zoneEl('rail-' + row), rail = ui.rails[row];
+  if (!strip) return null;
+  let at = same ? rail.list.indexOf(vodByKey(anchor.key)) : 0;
+  if (at === -1) at = anchor.at;
+  while (rail.shown <= at && railGrow(strip, rail)) { /* until the row holds it */ }
+  return strip.children[Math.min(at, strip.children.length - 1)] || null;
+}
+function refreshVod(el) {
+  const anchor = vodAnchor(el), st = ui.vodState[ui.vod.kind];
+  renderCats('vod');
+  renderVod(false);
+  // with the selection elsewhere (categories, search field), the category page still remembers its last title
+  const back = vodRestore(anchor || (st.last && !vodHomeActive() ? { key: st.last } : null));
+  if (anchor) { if (back) back.focus(); else focusVodContent(); }
+  else if (back) { $('vod-grid').__last = back; setHero(vodByKey(st.last)); }
 }
 function cssEscape(value) { return String(value).replace(/["\\]/g, '\\$&'); }
 
@@ -2048,7 +2106,13 @@ function winSetup(box, list, html, want) {
   while (w.end - w.start < (rows + 1) * 2 * cols && winAppend(box)) { /* fill two screens */ }
   loadCovers(box, 0, (rows + 1) * cols);
   const marks = WIN_MARKS[box.id];
-  if (marks) { if (list.length) { placeMarks(box, marks, pitch * rows + 2 * ROW_PAD - ROW_GAP, 22); box.__above = null; box.__below = null; winMarks(box); } else clearRowMarks(box, marks); }
+  if (marks) {
+    if (!list.length) clearRowMarks(box, marks);
+    else {
+      if (box.id === 'vod-grid') placeVodMarks(box, $('vod-title').offsetTop); else placeMarks(box, marks, pitch * rows + 2 * ROW_PAD - ROW_GAP, 22);
+      box.__above = null; box.__below = null; winMarks(box);
+    }
+  }
 }
 function winPad(box) {
   const w = box.__win;
@@ -2399,11 +2463,18 @@ function toggleReminder(item, prog) {
   return on;
 }
 /*
- * Due reminders pop up REMIND_AHEAD before the programme starts and stay until
- * the user answers: OK opens the selected channel, Back dismisses. Several due
- * at once are listed together (▲▼ picks one); either answer clears them all.
+ * Due reminders pop up REMIND_AHEAD before the programme starts, each as its own card in the notification
+ * area (top right), and stay until answered, even after the programme has started: nobody is asked to be
+ * looking at the screen at the right moment. The selected card has two buttons: "Cancelar" on the left only
+ * dismisses it, "Assistir" on the right (chosen at first) opens the channel. The cards never take the focus:
+ * while one is up, Left/Right choose the button, OK presses it, Back dismisses the selected card and, with
+ * several, Up/Down move between them (the column scrolls); the other keys go on to the screen under them.
+ * Each answer removes that card only. A chip says how long is left, minute by minute, and turns red once the
+ * programme has started. A sound plays when one arrives (playRemSound).
  */
+const REM_ON_SCREEN = 12;
 function checkReminders(now) {
+  if (ui.reminder) updateReminderChips(now);
   if (!nextRemindAt || now < nextRemindAt) return;
   const due = ui.reminder || [];
   let added = false;
@@ -2415,44 +2486,148 @@ function checkReminders(now) {
   }
   saveReminders();
   if (!added) return;
-  if (!ui.reminder) ui.remSel = 0;
+  if (!ui.reminder) { ui.remSel = 0; ui.remYes = true; }
   if (ui.saver) hideSaver();
-  ui.reminder = due.slice(-4);
+  ui.reminder = due.slice(-REM_ON_SCREEN);
   if (ui.remSel >= ui.reminder.length) ui.remSel = 0;
   renderReminder();
+  playRemSound(settings.remSound);
+}
+// The chip of a card: minutes left (never less than "1 min"), then how long ago it started.
+function remChip(r, now) {
+  const left = r.start - now;
+  if (left > 0) return { text: 'começa em ' + Math.max(1, Math.ceil(left / 60000)) + ' min', late: false };
+  const ago = Math.floor(-left / 60000);
+  return { text: ago < 1 ? 'já começou' : 'começou há ' + ago + ' min', late: true };
 }
 function renderReminder() {
   const list = ui.reminder;
   if (!list) return;
-  const many = list.length > 1;
-  $('rem-k').textContent = many ? fmt(list.length) + ' lembretes' : 'Lembrete';
-  setHtml($('rem-list'), list.map((r, i) => '<div class="rem-item' + (many && i === ui.remSel ? ' sel' : '') + '"><h3>' + escapeHtml(r.title) + '</h3><p>' +
-    escapeHtml(r.name) + '  ·  ' + (r.start > Date.now() ? 'começa às ' : 'começou às ') + formatClock(new Date(r.start)) + '</p></div>').join(''));
-  setHtml($('rem-keys'), (many ? '<b>▲▼</b> escolher ' : '') + '<b>OK</b> assistir <b>Voltar</b> dispensar');
+  const many = list.length > 1, now = Date.now();
+  setHtml($('reminder'), list.map((r, i) => {
+    const sel = i === ui.remSel, chip = remChip(r, now);
+    return '<div class="rem-card' + (sel ? ' sel' : '') + '"><p class="rem-k"><span class="rem-bell">' + ICON_BELL + '</span><span class="rem-l">Lembrete</span>' +
+      (many ? '<i class="rem-n">' + (sel ? '▲▼  ' : '') + fmt(i + 1) + ' de ' + fmt(list.length) + '</i>' : '') +
+      '<b class="rem-chip' + (chip.late ? ' late' : '') + '">' + chip.text + '</b></p>' +
+      '<h3>' + escapeHtml(r.title) + '</h3><p class="rem-sub">' + escapeHtml(r.name) + '  ·  ' + formatClock(new Date(r.start)) + '</p>' +
+      (sel ? '<div class="rem-btns"><span id="rem-no"' + (ui.remYes === false ? ' class="sel"' : '') + '>Cancelar</span><span id="rem-yes"' + (ui.remYes === false ? '' : ' class="sel"') + '>Assistir</span></div>' : '') +
+      '</div>';
+  }).join(''));
   const el = $('reminder');
-  el.classList.toggle('many', many);
   el.classList.remove('hidden', 'out');
+  fitReminders(el);
+}
+// More cards than fit: only whole cards show. The column starts on a card and ends right after the last one
+// that fits under it; the selection pulls that window along (Up/Down). Read once per change, never per frame.
+const REM_PAD = 26;   // the column's own padding, top + bottom (CSS)
+function fitReminders(el) {
+  el.style.maxHeight = '';
+  const cards = el.children, n = cards.length, room = el.clientHeight - REM_PAD;
+  const show = (from, to) => { for (let i = 0; i < n; i++) cards[i].style.visibility = i < from || i > to ? 'hidden' : ''; };   // the room kept for shadows must not show a strip of the next card
+  if (n < 2 || el.scrollHeight <= el.clientHeight + 1) { el.__first = 0; el.scrollTop = 0; show(0, n); return; }
+  const span = (a, b) => cards[b].offsetTop + cards[b].offsetHeight - cards[a].offsetTop;
+  let first = Math.min(el.__first || 0, ui.remSel);
+  while (first < ui.remSel && span(first, ui.remSel) > room) first++;
+  let last = Math.max(first, ui.remSel);
+  while (last + 1 < n && span(first, last + 1) <= room) last++;
+  while (first > 0 && span(first - 1, last) <= room) first--;   // at the end of the list: no empty room left under it
+  el.__first = first;
+  el.style.maxHeight = (span(first, last) + REM_PAD) + 'px';
+  el.scrollTop = cards[first].offsetTop - 2;
+  show(first, last);
+}
+// From the clock tick: only the chips whose text changed are touched.
+function updateReminderChips(now) {
+  const list = ui.reminder, chips = $('reminder').querySelectorAll('.rem-chip');
+  for (let i = 0; i < chips.length && i < list.length; i++) {
+    const chip = remChip(list[i], now);
+    if (chips[i].textContent !== chip.text) { chips[i].textContent = chip.text; chips[i].classList.toggle('late', chip.late); }
+  }
 }
 function moveReminder(step) {
   const list = ui.reminder;
   if (!list || list.length < 2) return false;
   ui.remSel = (ui.remSel + step + list.length) % list.length;
+  ui.remYes = true;
   renderReminder();
   return true;
 }
-function dismissReminder() {
+function pickReminderButton(yes) {
   if (!ui.reminder) return;
+  ui.remYes = yes;
+  $('rem-yes').classList.toggle('sel', yes);
+  $('rem-no').classList.toggle('sel', !yes);
+}
+// Takes the selected card off the screen and returns its reminder; the other cards stay.
+function takeReminder() {
+  const list = ui.reminder;
+  if (!list) return null;
+  const r = list.splice(ui.remSel, 1)[0] || null;
+  ui.remYes = true;
+  if (list.length) { if (ui.remSel >= list.length) ui.remSel = list.length - 1; renderReminder(); return r; }
   ui.reminder = null;
   const el = $('reminder');
   el.classList.add('out');
-  setTimeout(() => { if (!ui.reminder) el.classList.add('hidden'); }, 220);
+  setTimeout(() => { if (!ui.reminder) { el.classList.add('hidden'); setHtml(el, ''); } }, 220);
+  return r;
 }
+function dismissReminder() { takeReminder(); }
 function acceptReminder() {
-  const r = ui.reminder && ui.reminder[ui.remSel];
-  dismissReminder();
+  const r = takeReminder();
   const item = r && liveByKey(r.k);
   if (!item) { toast('Esse canal não está mais na lista.'); return; }
   gotoChannel(item, true);
+}
+
+/*
+ * The sound of a reminder: a few soft notes made with the Web Audio API. No audio file and no media element
+ * (a second media element takes the TV's decoder from the video); the audio context exists only while the
+ * notes play. Each note: [frequency in Hz, start in s, length in s, level 0..1, wave].
+ */
+var REM_SOUNDS = [
+  { label: 'Desligado' },
+  { label: 'Sino', notes: [[880, 0, 1.5, 0.5], [1760, 0, 0.9, 0.16], [2640, 0, 0.45, 0.07]] },
+  { label: 'Dois toques', notes: [[659.25, 0, 1.0, 0.5], [1318.5, 0, 0.5, 0.12], [523.25, 0.42, 1.4, 0.5], [1046.5, 0.42, 0.7, 0.12]] },
+  { label: 'Carrilhão', notes: [[523.25, 0, 0.9, 0.4, 'triangle'], [659.25, 0.14, 0.9, 0.4, 'triangle'], [783.99, 0.28, 0.9, 0.4, 'triangle'], [1046.5, 0.42, 1.4, 0.45, 'triangle']] },
+  { label: 'Marimba', notes: [[783.99, 0, 0.4, 0.55], [3135.96, 0, 0.07, 0.12], [1046.5, 0.17, 0.6, 0.55], [4186, 0.17, 0.07, 0.1]] },
+  { label: 'Suave', notes: [[587.33, 0, 1.2, 0.42], [880, 0.24, 1.4, 0.42], [1174.66, 0.24, 0.8, 0.08]] },
+  { label: 'Três bipes', notes: [[1318.5, 0, 0.16, 0.4, 'triangle'], [1318.5, 0.24, 0.16, 0.4, 'triangle'], [1318.5, 0.48, 0.3, 0.4, 'triangle']] }
+];
+const REM_VOLUME = 0.9;
+const sound = { ctx: null };
+// Schedules the notes on an audio context (the live one, or an offline one when the samples are rendered); returns their length in seconds.
+function chime(ctx, notes, t0) {
+  const master = ctx.createGain();
+  master.gain.value = REM_VOLUME; master.connect(ctx.destination);
+  let end = 0;
+  notes.forEach(n => {
+    const osc = ctx.createOscillator(), gain = ctx.createGain(), at = t0 + n[1];
+    osc.type = n[4] || 'sine'; osc.frequency.value = n[0];
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(n[3], at + 0.012);   // a soft start: no click
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + n[2]);
+    osc.connect(gain); gain.connect(master);
+    osc.start(at); osc.stop(at + n[2] + 0.05);
+    end = Math.max(end, n[1] + n[2]);
+  });
+  return end;
+}
+function closeSound() {
+  const ctx = sound.ctx;
+  sound.ctx = null; clearTimeout(timers.sound);
+  if (ctx) { try { const done = ctx.close(); if (done && done.catch) done.catch(() => {}); } catch (e) { /* already closed */ } }
+}
+function playRemSound(id) {
+  const kind = REM_SOUNDS[id], Ctx = window.AudioContext || window.webkitAudioContext;
+  closeSound();
+  if (!kind || !kind.notes || !Ctx) return false;
+  try {
+    const ctx = sound.ctx = new Ctx();
+    const length = chime(ctx, kind.notes, ctx.currentTime + 0.06);
+    if (ctx.state === 'suspended' && ctx.resume) { const on = ctx.resume(); if (on && on.catch) on.catch(() => {}); }
+    timers.sound = setTimeout(closeSound, Math.round((length + 0.4) * 1000));
+    return true;
+  } catch (e) { closeSound(); return false; }
 }
 
 // Jumps to a channel from anywhere: closes layers, selects its category, focuses it and starts playing.
@@ -2549,6 +2724,7 @@ function setWatched(item, on) {
     if (on && !mark) addHtml(nodes[i], 'beforeend', SEEN_TAG);
     else if (!on && mark) nodes[i].removeChild(mark);
   }
+  listsChanged('movies');
 }
 const SEEN_TAG = '<span class="seen-tag">' + ic('check') + '</span>';
 
@@ -2611,10 +2787,14 @@ function renderVodGrid(keepFocus) {
   const focusedKey = hadFocus ? document.activeElement.getAttribute('data-key') : null;
   ui.vod.list = applyVodFilter(filterItems(data[kind].items, st.cat, st.query, kind), kind);
   const oldTop = box.__win ? box.__win.top : 0;
-  // three rows of posters; two when the interface is enlarged, or the covers get too small
-  winSetup(box, ui.vod.list, posterHtml, { rows: uiScale() > 1 ? 2 : 3 });
-  ui.vod.rendered = box.__win.end;
   const n = ui.vod.list.length;
+  // the banner and the heading first: the row of posters takes the room that is left under them
+  $('vod-title').textContent = st.query.trim() ? 'Resultados da busca' : vodCatTitle(st.cat, kind);
+  $('vod-title').classList.toggle('hidden', !n);
+  if (n) $('hero').classList.remove('empty'); else setHero(null);
+  winSetup(box, ui.vod.list, posterHtml, { rows: vodRows() });
+  ui.vod.rendered = box.__win.end;
+  if (n) setHero(ui.vod.list[0]);
   const noun = kind === 'movies' ? (n === 1 ? ' filme' : ' filmes') : (n === 1 ? ' série' : ' séries');
   $('vod-count').textContent = st.query.trim() ? fmt(n) + (n === 1 ? ' resultado' : ' resultados')
     : fmt(n) + noun;
@@ -2629,6 +2809,16 @@ function renderVodGrid(keepFocus) {
 }
 /* ---------- movies and series: home (hero + rails) ---------- */
 
+// One row of titles under the banner, so each title gets the attention; two rows at the reduced size.
+function vodRows() { return uiScale() < 1 ? 2 : 1; }
+// The name a category goes by over its row of titles ("Início" and the category pages use the same).
+function vodCatTitle(cat, kind) {
+  if (cat === CAT_FAV) return 'Meus favoritos';
+  if (cat === CAT_NEW) return kind === 'series' ? 'Atualizadas recentemente' : 'Adicionados recentemente';
+  if (cat === CAT_CONT) return 'Continuar assistindo';
+  if (cat === CAT_ALL) return kind === 'series' ? 'Todas as séries' : 'Todos os filmes';
+  return catText(cat);
+}
 function vodHomeActive() {
   const isVod = ui.tab === 'movies' || ui.tab === 'series';
   if (!isVod) return false;
@@ -2708,11 +2898,11 @@ function cycleFilter(which) {
 
 function renderVod(keepFocus) {
   const home = vodHomeActive();
-  $('vod-home').classList.toggle('hidden', !home);
+  $('rails').classList.toggle('hidden', !home);
   $('vod-grid').classList.toggle('hidden', home);
   $('vod-filter').classList.toggle('hidden', home);
   if (!home) renderFilterBar();
-  if (home) { $('vod-empty').classList.add('hidden'); renderRails(); }
+  if (home) { $('vod-title').classList.add('hidden'); $('vod-empty').classList.add('hidden'); renderRails(); }
   else renderVodGrid(keepFocus);
 }
 function focusVodContent() {
@@ -2725,8 +2915,7 @@ function renderRails() {
   let rails = [];
   buildCats(items, kind).forEach(cat => {
     if (cat.name === CAT_HOME || cat.name === CAT_ALL || cat.name === CAT_ADULT || !cat.count) return;
-    const title = cat.name === CAT_FAV ? 'Meus favoritos' : (cat.name === CAT_NEW ? (kind === 'series' ? 'Atualizadas recentemente' : 'Adicionados recentemente') : (cat.name === CAT_CONT ? 'Continuar assistindo' : catPlain(cat.name)));
-    rails.push({ title, cat: cat.name, count: cat.count });
+    rails.push({ title: vodCatTitle(cat.name, kind), cat: cat.name, count: cat.count });
   });
 
   const rank = r => r.cat === CAT_CONT ? 0 : (r.cat === CAT_FAV ? 1 : 2);
@@ -2734,17 +2923,51 @@ function renderRails() {
     .sort((a, b) => (rank(a) - rank(b)) || (a.i - b.i));
   ui.rails = rails;
   ui.railsRendered = 0;
-  const box = $('rails');
+  const box = $('rails'), marks = WIN_MARKS['vod-grid'];
   setHtml(box, '');
-  box.scrollTop = 0;
   $('vod-count').textContent = fmt(getIndex(items).visible.length) + (kind === 'movies' ? ' filmes' : ' séries');
-  appendRails(3);
   if (!rails.length) {
     $('vod-empty').classList.remove('hidden');
     $('vod-empty').textContent = kind === 'movies' ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.';
-    setHero(null);
-  } else setHero(ui.rails[0].list && ui.rails[0].list[0]);
+    setHero(null); clearRowMarks(box, marks);
+    return;
+  }
+  // Whole rows only, as in the category pages: the rows share the room under the banner (one row, or two at
+  // the reduced size), each exactly one row high, and the box moves one row at a time. The covers take their
+  // size from that height. The arrows on its edges say there are more rows.
+  $('hero').classList.remove('empty');
+  const rows = vodRows();
+  let room = Math.floor((box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / uiScale()) - WIN_BOTTOM;
+  if (!(room > 100)) room = 440 * rows;
+  const pitch = Math.floor(room / rows);
+  box.style.height = (pitch * rows) + 'px';
+  box.style.setProperty('--rail-h', pitch + 'px');
+  box.style.setProperty('--rail-w', Math.floor((pitch - RAIL_EXTRA) * 2 / 3) + 'px');
+  box.__rows = rows; box.__pitch = pitch; box.__first = 0; box.scrollTop = 0;
+  placeVodMarks(box, box.offsetTop + 4);   // before the rows are written: the layout is read once, while the box is empty
+  appendRails(rows + 2);
+  box.__above = null; box.__below = null; railMarks(box);
+  setHero(ui.rails[0].list && ui.rails[0].list[0]);
 }
+// Films and series show one row at a time, so the two arrows do not sit over the covers: they stay side by
+// side at the right end of the heading line (`top`), lit while there are rows above / below.
+function placeVodMarks(box, top) {
+  const marks = WIN_MARKS['vod-grid'], up = $(marks[0]), down = $(marks[1]), hero = $('hero');
+  const right = hero.offsetLeft + hero.offsetWidth;
+  up.style.top = down.style.top = top + 'px';
+  down.style.left = (right - 19) + 'px'; up.style.left = (right - 19 - 48) + 'px';   // 38 px marks, centred on `left` (CSS)
+  box.__marks = marks;
+}
+const RAIL_EXTRA = 100;   // height a row of "Início" needs besides its covers: its heading, the title line and the spacing
+// The row at `index` in view, moving whole rows (the rows not built yet still count as "more below").
+function railSnap(box, index) {
+  const rows = box.__rows || 1;
+  let first = box.__first || 0;
+  if (index < first) first = index; else if (index > first + rows - 1) first = index - rows + 1;
+  box.__first = first; box.scrollTop = first * box.__pitch;
+  railMarks(box);
+}
+function railMarks(box) { const first = box.__first || 0; setMarks(box, first > 0, first + (box.__rows || 1) < ui.rails.length); }
 function appendRails(count) {
   const kind = ui.vod.kind, items = data[kind].items;
   let html = '';
@@ -2771,24 +2994,28 @@ function railMoreHtml(rail) {
   return '<button class="poster more" data-focusable data-more="' + escapeHtml(rail.cat) + '">' +
     '<span class="cover">Ver todos<br>' + fmt(rail.list.length) + '</span><span class="title"></span></button>';
 }
+// Adds the next covers to a row of "Início" (up to RAIL_MAX, then "Ver todos"); false when it is complete.
+function railGrow(strip, rail) {
+  const most = Math.min(rail.list.length, RAIL_MAX);
+  if (rail.shown >= most) return false;
+  const next = Math.min(rail.shown + RAIL_BATCH, most);
+  addHtml(strip, 'beforeend', rail.list.slice(rail.shown, next).map(posterHtml).join(''));
+  rail.shown = next;
+  if (next >= most) addHtml(strip, 'beforeend', railMoreHtml(rail));
+  return true;
+}
 function onRailFocus(strip, el) {
   const i = +zoneName(strip).slice(5);
   const rail = ui.rails[i];
   if (!rail) return;
 
-  if (ui.railsRendered < i + 3) appendRails(i + 3 - ui.railsRendered);
+  const box = $('rails');
+  if (ui.railsRendered < i + box.__rows + 2) appendRails(i + box.__rows + 2 - ui.railsRendered);
 
   const index = Array.prototype.indexOf.call(strip.children, el);
-  if (rail.shown < Math.min(rail.list.length, RAIL_MAX) && index >= rail.shown - 5) {
-    const next = Math.min(rail.shown + RAIL_BATCH, rail.list.length, RAIL_MAX);
-    addHtml(strip, 'beforeend', rail.list.slice(rail.shown, next).map(posterHtml).join(''));
-    rail.shown = next;
-    if (next >= Math.min(rail.list.length, RAIL_MAX)) addHtml(strip, 'beforeend', railMoreHtml(rail));
-  }
+  if (index >= rail.shown - 5) railGrow(strip, rail);
   loadStripCovers(strip, index);
-  const section = strip.parentNode;
-
-  $('rails').scrollTop = section.offsetTop - $('rails').offsetTop;
+  railSnap(box, i);
   if (!el.hasAttribute('data-more')) setHero(vodByKey(el.getAttribute('data-key')));
 }
 
@@ -2905,7 +3132,7 @@ function switchTab(tab, focusContent) {
   if (tab === 'live') {
     layoutLive();
     renderCats('live');
-    renderLiveList(false);
+    renderLiveList(false); stale.live = false;
     // back on the channel that was selected (the list is rebuilt, only its position is kept)
     const liveRow = ui.focusedLive && ensureLiveRendered(ui.focusedLive);
     if (liveRow) $('live-chans').__last = liveRow;
@@ -2917,6 +3144,7 @@ function switchTab(tab, focusContent) {
     $('vod-search').value = ui.vodState[tab].query;
     $('vod-search').placeholder = tab === 'movies' ? 'Buscar filme…' : 'Buscar série…';
     setHtml($('vod-cats'), ''); setHtml($('vod-grid'), ''); setHtml($('rails'), ''); $('vod-count').textContent = '';
+    setHero(null); $('vod-title').classList.add('hidden');   // nothing of the other section stays while this one loads
     const showVod = async () => {
       if (ui.tab !== tab) return;
       if (data[tab].pending && !ui.detail && !player.item) {
@@ -2926,11 +3154,11 @@ function switchTab(tab, focusContent) {
         if (ui.tab !== tab) return;
       }
       renderCats('vod');
-      renderVod(false);
+      renderVod(false); stale[tab] = false;
       // back on the title that was selected in this section
       const st = ui.vodState[tab], lastItem = !vodHomeActive() && st.last && vodByKey(st.last);
       const lastEl = lastItem && ensureVodRendered(lastItem);
-      if (lastEl) $('vod-grid').__last = lastEl;
+      if (lastEl) { $('vod-grid').__last = lastEl; setHero(lastItem); }
       if (focusContent) focusVodContent();
     };
     if (data[tab].loaded) showVod(); else loadVod(tab).then(showVod);
@@ -2963,6 +3191,7 @@ function renderSettings() {
   $('set-ext-value').textContent = settings.liveExt ? (settings.liveExt === 'm3u8' ? 'HLS (m3u8)' : 'MPEG-TS (ts)')
     : 'Padrão (MPEG-TS)';
   $('set-autoprev-value').textContent = settings.autoPreview ? 'Ligado' : 'Desligado';
+  $('set-remsound-value').textContent = REM_SOUNDS[settings.remSound].label;
   $('set-backup-value').textContent = !fsOk() ? 'Indisponível'
     : 'Automática ligada';
   $('set-restore-value').textContent = backup.confirm > Date.now() ? 'OK de novo confirma' : '';
@@ -3005,6 +3234,8 @@ function renderAccount() {
 const dItem = (inner, label, on) => '<div class="d-item' + (on ? ' on' : '') + '"><div class="d-screen">' + inner + '</div><span>' + label + '</span></div>';
 const dRows = rows => rows.map(r => '<i class="d-row">' + r + '</i>').join('');
 const dGrid = (cols, n) => '<div class="d-grid" style="--c:' + cols + '">' + new Array(n + 1).join('<i></i>') + '</div>';
+// films and series as they are laid out: the banner, then the row(s) of covers
+const dVod = (cols, n) => '<div class="d-vod"><u></u>' + dGrid(cols, n) + '</div>';
 const dLive = playing => '<div class="d-live"><div>' + dRows(['Globo', '<b>HBO</b>', 'Telecine']) + '</div>' +
   '<div class="d-prev' + (playing ? ' play' : '') + '">' + (playing ? ic('play') : 'OK') + '</div></div>';
 const KEY_HELP = [
@@ -3038,10 +3269,10 @@ const SET_INFO = {
   'set-scale': {
     sec: 'Imagem e reprodução',
     text: ['Muda o tamanho de textos, capas e listas em todo o app.'],
-    demo: () => dItem(dGrid(7, 21), 'Reduzido', settings.uiScale === 1) + dItem(dGrid(6, 18), 'Padrão', !settings.uiScale) + dItem(dGrid(4, 8), 'Ampliado', settings.uiScale === 2),
-    opts: () => [['Reduzido', 'Mostra mais itens por tela.', settings.uiScale === 1],
-      ['Padrão', 'Equilíbrio entre tamanho e quantidade de itens.', !settings.uiScale],
-      ['Ampliado', 'Mais fácil de ler de longe. A grade de filmes e séries passa a ter 2 fileiras.', settings.uiScale === 2]]
+    demo: () => dItem(dVod(10, 20), 'Reduzido', settings.uiScale === 1) + dItem(dVod(6, 6), 'Padrão', !settings.uiScale) + dItem(dVod(5, 5), 'Ampliado', settings.uiScale === 2),
+    opts: () => [['Reduzido', 'Mostra mais itens por tela: duas fileiras de filmes e séries.', settings.uiScale === 1],
+      ['Padrão', 'Um título em destaque e uma fileira de capas por vez.', !settings.uiScale],
+      ['Ampliado', 'Mais fácil de ler de longe, também com uma fileira por vez.', settings.uiScale === 2]]
   },
   'set-aspect': {
     sec: 'Imagem e reprodução',
@@ -3092,6 +3323,12 @@ const SET_INFO = {
     demo: () => dItem(dRows(['Telecine 4K', 'Telecine FHD', 'Telecine HD']), 'Desligado', !settings.group) + dItem(dRows(['Telecine <u>4K</u><u>FHD</u><u>HD</u>', 'TNT <u>FHD</u><u>HD</u>']), 'Ligado', settings.group),
     opts: () => [['Ligado', 'Cada canal aparece uma vez e abre na melhor qualidade. A troca de qualidade fica nas opções do canal.', settings.group],
       ['Desligado', 'Cada qualidade aparece como um canal separado na lista.', !settings.group]]
+  },
+  'set-remsound': {
+    sec: 'Lembretes',
+    text: ['O som toca quando um lembrete aparece, para avisar mesmo se ninguém estiver olhando para a tela.',
+      'OK passa para o próximo som e toca uma amostra.'],
+    opts: () => REM_SOUNDS.map((kind, i) => [kind.label, i ? '' : 'O lembrete aparece em silêncio.', settings.remSound === i])
   },
   'set-remind': {
     sec: 'Lembretes',
@@ -3859,6 +4096,13 @@ function closeDetail() {
     else if (!(ui.search.rows[0] && focusZone('sr-' + ui.search.rows[0].id))) focusZone('skeys');
     return;
   }
+  // something the lists are built from changed while the page was open: rebuilt, back on the title that opened it
+  if (stale[ui.vod.kind] && ui.tab === ui.vod.kind) {
+    stale[ui.vod.kind] = false;
+    refreshVod(from);
+    if (!vodAnchor(document.activeElement)) focusVodContent();
+    return;
+  }
   if (vodHomeActive()) {
 
     renderCats('vod');
@@ -4082,6 +4326,7 @@ function uiScale() { return (UI_SCALES[settings.uiScale] || UI_SCALES[0]).k; }
 // UI size setting: the page is laid out larger or smaller and scaled back to the screen. No-op at the default size.
 function applyUiScale() {
   const k = uiScale(), st = document.body.style;
+  document.body.classList.toggle('ui-small', k < 1); document.body.classList.toggle('ui-big', k > 1);   // sizes the stylesheet sets per interface size
   if (k === 1) { st.width = st.height = st.transform = st.transformOrigin = ''; }
   else {
     const w = window.innerWidth || 1920, h = window.innerHeight || 1080;
@@ -4356,7 +4601,7 @@ function onPlaybackEnded() {
   if (!item) return;
   if (item.kind === 'movie') {
     setWatched(item, true);
-    delete resume.movie[item.key]; saveJson(LS_RESUME, resume);
+    delete resume.movie[item.key]; saveJson(LS_RESUME, resume); stale.movies = true;
     exitFullscreen();
   } else if (item.kind === 'episode') {
     setSeen(item.series.key, item.id, true);
@@ -4365,7 +4610,7 @@ function onPlaybackEnded() {
       toast('Próximo episódio…');
       playEpisode(next.season, next.index, 0);
     } else {
-      delete resume.series[item.series.key]; saveJson(LS_RESUME, resume);
+      delete resume.series[item.series.key]; saveJson(LS_RESUME, resume); stale.series = true;
       exitFullscreen();
     }
   } else {
@@ -4469,6 +4714,7 @@ function saveResume() {
   }
   capResume();
   saveJson(LS_RESUME, resume);
+  stale[item.kind === 'movie' ? 'movies' : 'series'] = true;   // "Continuar assistindo": rebuilt when the video and the title page close
 }
 
 let seen = loadJson(LS_SEEN, {});
@@ -4484,6 +4730,7 @@ function setSeen(seriesKey, epId, on) {
   const keys = Object.keys(seen);
   if (keys.length > KEEP.seen + 10) keys.sort((a, b) => seen[a].t - seen[b].t).slice(0, keys.length - KEEP.seen).forEach(k => { delete seen[k]; });
   saveJson(LS_SEEN, seen);
+  stale.series = true;
 }
 
 function capResume() {
@@ -4762,6 +5009,7 @@ function leaveFullscreenUi() {
     return;
   }
   if (ui.tab === 'live') {
+    refreshLists();   // a favourite marked during the video: the favourites list shows it
     const item = player.item || ui.focusedLive;
     const row = item && ensureLiveRendered(item);
     if (row) row.focus();
@@ -5439,6 +5687,7 @@ function onFocusIn(event) {
   } else if (name === 'vod-grid') {
     ui.vodState[ui.vod.kind].last = el.getAttribute('data-key');
     winOnFocus(zone, el); ui.vod.rendered = zone.__win ? zone.__win.end : 0;
+    setHero(vodByKey(el.getAttribute('data-key')));
   } else if (name.indexOf('sr-') === 0) {
     onSearchRowFocus(zone, el);
   } else if (name === 'tabs') {
@@ -5681,6 +5930,8 @@ function closeSearch() {
   ui.search = null;
   $('vsearch').classList.add('hidden');
   setHtml($('sres'), '');
+  if (ui.tab === 'movies' || ui.tab === 'series') ui.vod.kind = ui.tab;
+  refreshLists();   // a favourite marked from the results: the lists under the search show it
   if (scope === 'all') $('top-search').focus();
   else if (ui.tab === 'live') { renderCats('live'); $('live-search').focus(); }
   else if (ui.tab === 'movies' || ui.tab === 'series') { ui.vod.kind = ui.tab; renderCats('vod'); $('vod-search').focus(); }
@@ -6270,10 +6521,15 @@ function onKeyDown(event) {
     moveReminder(code === KEY.UP ? -1 : 1);
     return;
   }
+  if (ui.reminder && (code === KEY.LEFT || code === KEY.RIGHT)) {
+    event.preventDefault();
+    pickReminderButton(code === KEY.RIGHT);
+    return;
+  }
   if (ui.reminder && (code === KEY.ENTER || code === KEY.BACK || code === KEY.ESC)) {
     event.preventDefault();
     ok.down = false; ok.long = true;
-    if (code === KEY.ENTER) acceptReminder(); else dismissReminder();
+    if (code === KEY.ENTER && ui.remYes !== false) acceptReminder(); else dismissReminder();
     return;
   }
   const setupOpen = !$('setup').classList.contains('hidden');
@@ -6635,6 +6891,11 @@ function bindUi() {
   });
   $('set-backup').addEventListener('click', backupToUsb);
   $('set-restore').addEventListener('click', backupRestore);
+  $('set-remsound').addEventListener('click', () => {
+    settings.remSound = (settings.remSound + 1) % REM_SOUNDS.length;
+    saveSettings(); renderSettings(); showSetCard('set-remsound');
+    playRemSound(settings.remSound);
+  });
   $('set-autoprev').addEventListener('click', () => {
     settings.autoPreview = !settings.autoPreview;
     saveSettings(); renderSettings();

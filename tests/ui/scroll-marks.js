@@ -13,6 +13,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(60); } };
   const marks = (up, down, box) => p.evaluate(([u, d, bx]) => { const U = document.getElementById(u).getBoundingClientRect(), D = document.getElementById(d).getBoundingClientRect(), B = document.getElementById(bx).getBoundingClientRect();
     const near = (r, y) => r.width === 0 || Math.abs((r.top + r.bottom) / 2 - y) < 40 * uiScale(), inX = r => r.width === 0 || (r.left > B.left && r.right < B.right), onScreen = r => r.width === 0 || (r.top >= 0 && r.bottom <= innerHeight);
+    // films and series show one row at a time: their two arrows sit on the heading line over the row, not over the covers
+    if (bx === 'vod-grid') { const H = document.getElementById('vod-title').getBoundingClientRect(), on = r => r.width === 0 || (r.top >= H.top - 4 && r.bottom <= B.top + 8 && r.right <= B.right + 1 && r.left > B.left);
+      return (U.width ? 'U' : '-') + (D.width ? 'D' : '-') + (on(U) && on(D) && (!U.width || !D.width || U.right <= D.left) ? '' : '!'); }
     return (U.width ? 'U' : '-') + (D.width ? 'D' : '-') + (near(U, B.top) && near(D, B.bottom) && inX(U) && inX(D) && onScreen(U) && onScreen(D) ? '' : '!'); }, [up, down, box]);
 
   for (const sc of [0, 2]) {

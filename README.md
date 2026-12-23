@@ -27,8 +27,16 @@ arrows, OK and Back; there are no colour-button functions.
   air is the headline; the channel is a chip in the corner.
 - **Reminders:** OK on an upcoming programme creates or removes a reminder
   (the focused row shows which). Two minutes before it starts a notice
-  appears on any screen and stays until answered: OK to watch, Back to
-  dismiss. Several due at once are listed together; Up/Down picks one.
+  appears on any screen, top right, and stays until answered (also after
+  the programme has started), with a sound of your choice (Ajustes >
+  Lembretes > Som do lembrete: six sounds or none). Its two buttons:
+  "Cancelar" (left) dismisses it, "Assistir" (right, selected at first)
+  opens the channel; Left/Right choose, OK presses, Back also dismisses.
+  A chip counts the minutes left ("começa em 2 min", "em 1 min") and turns
+  red once it has started ("já começou", "começou há 3 min"). Long titles
+  wrap. Several due at once are separate cards in a column (up to 12,
+  whole cards only, moving with the selection); Up/Down moves between them
+  and each answer removes only its own card.
 - Resilience: a channel that does not start within 10 s moves to the next
   quality with the same audio. A channel that was playing and dropped is
   reopened automatically (every 10 s, then 30 s) for up to 5 minutes.
@@ -36,8 +44,16 @@ arrows, OK and Back; there are no colour-button functions.
 - Reopens on the last channel and category.
 
 **Movies and series**
-- Home with rails (continue watching, recently added, releases, categories)
-  and a grid per category.
+- One layout for "Início" and for every category: the banner of the
+  selected title on top (title, year, length, rating, synopsis, wide
+  picture), and under it one row of covers at a time (two rows at the
+  reduced interface size). "Início" has a row per list (continue watching,
+  favourites, recently added, releases, categories); a category page shows
+  its titles row by row. Two small arrows on the heading line say there
+  are more rows above or below.
+- Favourites, "Continuar assistindo", the "Vistos" filter and the numbers
+  beside the categories follow every change at once (or as soon as the
+  title page, the search or the video closes); the selection stays put.
 - **Grid filters:** sort (default, newest, rating, year), year, rating and,
   for series, genre.
 - Versions of the same title (dubbed, subtitled, 4K, extended) are grouped

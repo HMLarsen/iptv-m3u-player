@@ -70,7 +70,7 @@ button, input, textarea { font: inherit; color: var(--text); outline: none; }
 /* A gradient starts at the padding edge by default and repeats under a transparent border, which shows as a
    strip of the other end of the gradient along the edges. Anything that can take focus (it has such a border)
    paints its background from the border edge instead. */
-button, [data-focusable], .confirm-btns span, .rem-item, .cover { background-origin: border-box !important; }   /* !important: every later `background:` shorthand resets it */
+button, [data-focusable], .confirm-btns span, .rem-btns span, .cover { background-origin: border-box !important; }   /* !important: every later `background:` shorthand resets it */
 button {
   cursor: pointer; background: var(--panel);
   border: 3px solid transparent; border-radius: var(--r);
@@ -255,13 +255,16 @@ button {
 .poster:focus .cover { border-color: var(--accent); }
 .poster.more .cover { font-size: 24px; color: var(--text); background: rgba(124, 58, 237, .28); line-height: 1.5; }
 
-/* ---------- movies and series home: hero + rails ---------- */
-#vod-home { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* ---------- movies and series: the banner of the selected title, then one row of titles ----------
+   The banner is always there ("Início" and every category) and takes close to half of the column; what is
+   left under it is one whole row of covers (two at the reduced size): see vodRows(), renderRails(), winSetup(). */
 #hero {
-  position: relative; flex: 0 0 266px; margin: 6px 8px 10px; border-radius: var(--r); overflow: hidden;
+  position: relative; flex: 0 0 436px; margin: 6px 8px 10px; border-radius: var(--r); overflow: hidden;
   background: linear-gradient(120deg, #27154a, #1a0d30);
 }
-#hero.empty { visibility: hidden; }
+body.ui-small #hero { flex-basis: 360px; }
+body.ui-big #hero { flex-basis: 324px; }
+#hero.empty { display: none; }
 #hero-img {
   position: absolute; right: 0; top: 0; width: 66%; height: 100%; object-fit: cover; object-position: center 22%;
   opacity: 0; visibility: hidden;   /* hidden at once when the film changes; only a loaded picture fades in */
@@ -271,21 +274,30 @@ button {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(90deg, #1e0f38 36%, rgba(30, 15, 56, .72) 58%, rgba(30, 15, 56, 0) 92%);
 }
-.hero-text { position: relative; z-index: 1; width: 60%; padding: 26px 34px; }
-#hero-title { font-size: 40px; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hero-text { position: relative; z-index: 1; width: 58%; padding: 34px 40px; }
+#hero-title { font-size: 46px; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.ui-big .hero-text { padding: 24px 34px; }
+body.ui-big #hero-title { font-size: 40px; }
 #hero-meta { font-size: 21px; color: var(--accent); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #hero-plot {
-  font-size: 21px; line-height: 1.4; color: #d9d0f5; margin-top: 10px;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 22px; line-height: 1.4; color: #d9d0f5; margin-top: 14px;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
-#rails { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding-bottom: 320px; }
+body.ui-big #hero-plot, body.ui-small #hero-plot { -webkit-line-clamp: 3; }
+/* the rows of "Início": each exactly one row high (--rail-h, set with the box's height by renderRails) */
+#rails { position: relative; flex: 0 0 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 #rails::-webkit-scrollbar, .strip::-webkit-scrollbar { display: none; }
-.rail { contain: layout style; padding-top: 4px; }
-.rail h3 { font-size: 25px; padding: 6px 12px 2px; }
+.rail { contain: layout paint style; height: var(--rail-h, 440px); overflow: hidden; padding-top: 4px; }
+.rail h3, #vod-title { font-size: 25px; padding: 6px 12px 2px; height: 38px; }
+#vod-title { flex: 0 0 auto; margin-top: 4px; padding-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail h3 span { font-size: 18px; color: var(--muted); font-weight: 400; margin-left: 12px; }
 .strip { display: flex; gap: 16px; overflow-x: auto; padding: 10px 12px 4px; scrollbar-width: none; }
 .strip .poster { flex: 0 0 164px; width: 164px; }
 .strip .poster .title { font-size: 18px; height: 46px; margin-top: 6px; }
+#rails .strip .poster { flex: 0 0 var(--rail-w, 230px); width: var(--rail-w, 230px); }
+#rails .strip .poster .title {   /* one line, as under the covers of a category */
+  display: block; height: 26px; line-height: 26px; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset;
+}
 .poster:focus .title { color: var(--accent); }
 
 /* ---------- title page: base rules (layout is overridden further down) ---------- */
@@ -539,13 +551,12 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #screen-vod .grid-head, #vod-grid, #hero { margin-right: var(--edge); }
 #vod-grid { padding-right: 8px; }
 .strip { padding-right: var(--edge); }
-#rails { padding-bottom: 260px; }
 .settings-wrap { gap: 48px; padding-top: 6px; }
 #settings-list { width: 860px; flex-basis: 860px; }
 #vsearch { padding: var(--edge) var(--edge) 0; gap: 36px; }
 #sres { padding-bottom: 36px; }
 #diag { padding: var(--edge) 48px; }
-#vod-grid { grid-template-columns: repeat(7, 1fr); }   /* 7 posters per row */
+#vod-grid { grid-template-columns: repeat(6, 1fr); }   /* until winSetup counts the columns */
 
 /* ==== Theme: purple surfaces, yellow accent (complementary to violet: best contrast for focus and selection) ==== */
 .cat.active { background: linear-gradient(90deg, #6d3fd0, #4f2aa3); }
@@ -643,25 +654,33 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 @keyframes rem-act-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
 .next-item.on .n, .panel-item.on .n { color: var(--accent); }
 .next-item:focus { border-color: var(--accent); background: rgba(255, 215, 94, .16); }
+/* Reminder notices: one card each, in a column that scrolls when there are many (no box behind them).
+   A card is as wide as its text asks, between 560 px and the column's 900 px; longer titles wrap. */
 #reminder {
-  position: fixed; right: 36px; top: 36px; z-index: 12; width: 640px;
-  display: flex; gap: 18px; align-items: flex-start; padding: 20px 24px; border-radius: var(--r);
-  background: #2a1556; border: 2px solid var(--accent); box-shadow: 0 18px 50px rgba(0, 0, 0, .55);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 12px; max-width: 100%;
+  position: relative; flex: 0 1 auto; min-height: 0; overflow: hidden; background: transparent;   /* moved card by card by fitReminders */
+  padding: 2px 16px 24px 28px; margin: -2px -16px -12px 0;   /* room for the cards' shadows inside the clipping box (REM_PAD = 2 + 24) */
   animation: rem-in .28s cubic-bezier(.2, .9, .3, 1.1) both; transition: opacity .2s, transform .2s;
 }
 #reminder.out { opacity: 0; transform: translateY(-14px); }
-.rem-bell { font-size: 40px; line-height: 1; color: var(--accent); padding-top: 4px; }
-.rem-text { min-width: 0; flex: 1; }
-.rem-k { font-size: 17px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); font-weight: 700; }
-.rem-item { padding: 4px 0; border: 2px solid transparent; border-radius: var(--r); }
-.rem-item h3 { font-size: 28px; line-height: 1.15; margin: 2px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rem-item p { font-size: 20px; color: var(--muted); }
-#reminder.many .rem-item { padding: 8px 14px; margin: 6px 0 0 -14px; }
-#reminder.many .rem-item h3 { font-size: 24px; -webkit-line-clamp: 1; }
-#reminder.many .rem-item.sel { border-color: var(--accent); background: rgba(255, 215, 94, .16); }
-.rem-keys { font-size: 19px; margin-top: 12px; color: #e3dbfa; }
-.rem-keys b { display: inline-block; padding: 2px 10px; margin: 0 6px 0 0; border-radius: var(--r); background: rgba(255, 255, 255, .14); font-weight: 600; }
-.rem-keys b + b, .rem-keys b:nth-of-type(2) { margin-left: 14px; }
+.rem-card {
+  flex: 0 0 auto; box-sizing: border-box; min-width: 560px; max-width: 100%; padding: 18px 24px 22px; border-radius: var(--r);
+  background: #2a1556; border: 2px solid var(--line); box-shadow: 0 10px 24px rgba(0, 0, 0, .5);
+}
+.rem-card.sel { border-color: var(--accent); }
+.rem-k { display: flex; align-items: center; gap: 10px; font-size: 17px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.rem-bell { display: flex; font-size: 26px; line-height: 1; }
+.rem-n { font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--muted); margin-left: 6px; white-space: pre; }
+.rem-chip { margin-left: auto; flex: 0 0 auto; font-size: 17px; letter-spacing: 0; text-transform: none; white-space: nowrap; color: #1a1206; background: var(--accent); border-radius: 999px; padding: 4px 14px; }
+.rem-chip.late { color: #fff; background: #d9364f; }
+.rem-k > :nth-last-child(2) { margin-right: 22px; }   /* the chip never touches what is before it */
+.rem-card h3 { font-size: 30px; line-height: 1.2; margin: 12px 0 4px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rem-sub { font-size: 20px; color: var(--muted); }
+.rem-card:not(.sel) h3 { font-size: 24px; -webkit-line-clamp: 1; margin-top: 8px; }
+/* the two answers of the selected card: Left/Right choose, OK presses (the cards never take the focus, so `.sel` marks the choice) */
+.rem-btns { display: flex; gap: 12px; margin-top: 18px; }
+.rem-btns span { flex: 1 1 0; padding: 12px 22px; border-radius: var(--r); font-size: 22px; font-weight: 600; text-align: center; background: rgba(255, 255, 255, .1); border: 3px solid transparent; box-sizing: border-box; }
+.rem-btns span.sel { background: var(--accent); color: #1a1206; border-color: #fff; }
 @keyframes rem-in { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
 
 /* ---------- unified search: one row per content type ---------- */
@@ -894,6 +913,8 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .d-row u { padding: 0 5px; border-radius: 4px; font-size: 11px; line-height: 16px; text-decoration: none; color: #1a1206; background: var(--accent); }
 .d-grid { display: grid; grid-template-columns: repeat(var(--c), 1fr); gap: 5px; width: 100%; }
 .d-grid i { aspect-ratio: 2 / 3; border-radius: 3px; background: rgba(170, 130, 255, .38); }
+.d-vod { width: 100%; }
+.d-vod u { display: block; height: 0; padding-top: 24%; margin-bottom: 5px; border-radius: 3px; background: rgba(170, 130, 255, .2); }
 .d-pic { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
 .d-pic i { display: block; height: 100%; background: linear-gradient(135deg, #6d3fd0, #2c7a6b); position: relative; }
 .d-pic i::after { content: ""; position: absolute; left: 50%; top: 50%; height: 46%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 3px solid #fff; }
@@ -1119,13 +1140,12 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 
 /* ---- one notification area for the whole app: top right, under the clock ---- */
 #notes {
-  position: fixed; right: 40px; top: 96px; z-index: 12; width: 640px; pointer-events: none;
+  position: fixed; right: 40px; top: 96px; z-index: 12; width: 900px; max-height: calc(100% - 136px); pointer-events: none;
   display: flex; flex-direction: column; align-items: flex-end; gap: 12px;
 }
 #notes > * { pointer-events: auto; }
-#reminder { position: static; right: auto; top: auto; width: 100%; }
 #toast {
-  position: static; left: auto; bottom: auto; transform: none; max-width: 100%;
+  position: static; left: auto; bottom: auto; transform: none; max-width: 640px; flex: 0 0 auto;
   text-align: left; padding: 14px 22px; box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
 }
 
@@ -1259,7 +1279,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #hero.loading #hero-meta > * { color: transparent; background: var(--sk); border-radius: var(--r); }
 #hero.loading .hm-text { flex: 0 0 240px; height: 20px; }
 #hero.loading #hero-plot {
-  display: block; height: 59px; width: 92%; color: transparent; border-radius: var(--r);
+  display: block; height: 89px; width: 92%; color: transparent; border-radius: var(--r);
   background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 30px);
 }
 
