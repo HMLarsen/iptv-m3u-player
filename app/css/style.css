@@ -260,10 +260,10 @@ button {
    left under it is one whole row of covers (two at the reduced size): see vodRows(), renderRails(), winSetup(). */
 #hero {
   position: relative; flex: 0 0 436px; margin: 6px 8px 10px; border-radius: var(--r); overflow: hidden;
-  background: linear-gradient(120deg, #27154a, #1a0d30);
+  background: linear-gradient(120deg, #27154a, #1a0d30); contain: layout paint style;
 }
-body.ui-small #hero { flex-basis: 360px; }
-body.ui-big #hero { flex-basis: 324px; }
+body.ui-small #hero { flex-basis: 392px; }
+body.ui-big #hero { flex-basis: 390px; }
 #hero.empty { display: none; }
 #hero-img {
   position: absolute; right: 0; top: 0; width: 66%; height: 100%; object-fit: cover; object-position: center 22%;
@@ -272,18 +272,19 @@ body.ui-big #hero { flex-basis: 324px; }
 #hero-img.on { opacity: .62; visibility: visible; transition: opacity .28s ease-out; }
 #hero::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, #1e0f38 36%, rgba(30, 15, 56, .72) 58%, rgba(30, 15, 56, 0) 92%);
+  background: linear-gradient(90deg, #1e0f38 38%, rgba(30, 15, 56, .8) 62%, rgba(30, 15, 56, 0) 94%);
 }
-.hero-text { position: relative; z-index: 1; width: 58%; padding: 34px 40px; }
-#hero-title { font-size: 46px; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-body.ui-big .hero-text { padding: 24px 34px; }
-body.ui-big #hero-title { font-size: 40px; }
+.hero-text { position: relative; z-index: 1; width: 64%; height: 100%; padding: 28px 40px 26px; display: flex; flex-direction: column; }
+#hero-title { flex: 0 0 auto; font-size: 46px; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body.ui-big .hero-text { width: 70%; padding: 18px 34px 14px; }
+body.ui-big #hero-title { font-size: 38px; }
 #hero-meta { font-size: 21px; color: var(--accent); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#hero-plot {
-  font-size: 22px; line-height: 1.4; color: #d9d0f5; margin-top: 14px;
-  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
-}
-body.ui-big #hero-plot, body.ui-small #hero-plot { -webkit-line-clamp: 3; }
+/* the synopsis: all the room left under the title; fitPlot() counts its lines */
+.hero-plot-box { flex: 1 1 0; min-height: 0; margin-top: 14px; overflow: hidden; }
+#hero-plot { font-size: 23px; line-height: 32px; color: #d9d0f5; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+body.ui-big .hero-plot-box { margin-top: 10px; }
+#hero-plot.long { font-size: 20px; line-height: 27px; }
+body.ui-small #hero-plot.long { font-size: 21px; }
 /* the rows of "Início": each exactly one row high (--rail-h, set with the box's height by renderRails) */
 #rails { position: relative; flex: 0 0 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
 #rails::-webkit-scrollbar, .strip::-webkit-scrollbar { display: none; }
@@ -295,9 +296,6 @@ body.ui-big #hero-plot, body.ui-small #hero-plot { -webkit-line-clamp: 3; }
 .strip .poster { flex: 0 0 164px; width: 164px; }
 .strip .poster .title { font-size: 18px; height: 46px; margin-top: 6px; }
 #rails .strip .poster { flex: 0 0 var(--rail-w, 230px); width: var(--rail-w, 230px); }
-#rails .strip .poster .title {   /* one line, as under the covers of a category */
-  display: block; height: 26px; line-height: 26px; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset;
-}
 .poster:focus .title { color: var(--accent); }
 
 /* ---------- title page: base rules (layout is overridden further down) ---------- */
@@ -770,10 +768,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 /* align-items must be set: the TV browser gives <button> flex-start, which lets the title grow past its column */
 #vod-grid .poster { display: flex; flex-direction: column; align-items: stretch; margin: 8px 0; min-width: 0; min-height: 0; }
 #vod-grid .poster .cover { aspect-ratio: auto; flex: 1 1 0; min-height: 0; }
-#vod-grid .poster .title {
-  flex: 0 0 auto; display: block; width: 100%; min-width: 0; height: 26px; line-height: 26px; margin-top: 6px; font-size: 19px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset;
-}
 
 /* ---------- icons ---------- */
 .ico .fill { fill: currentColor; }
@@ -1104,7 +1098,8 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #detail-actions { margin-left: -4px; }
 
 /* ---- still placeholders (no animation, no extra elements): cheap on the TV ---- */
-/* cover not loaded, or missing: a clapperboard mark on the card; the name stays on the line under it.
+/* cover not loaded, or missing: a clapperboard mark on the card; the name stays on the line under it,
+   or, where covers have no such line (Films and Series), is written on a card that has no picture (.noimg).
    Drawn with plain gradients: an SVG background on every card made grid scrolling stutter (measured). */
 .poster:not(.more):not(.chan-card) .cover {
   /* an open clapperboard: the board, and the arm lifted at an angle above it (one slanted band, no stripes) */
@@ -1112,6 +1107,11 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
     linear-gradient(-13deg, transparent 39%, rgba(196, 181, 245, .62) 39%, rgba(196, 181, 245, .62) 59%, transparent 59%) 50% 41% / 38% 9% no-repeat,
     linear-gradient(rgba(143, 124, 196, .42), rgba(143, 124, 196, .42)) 50% 56% / 38% 17% no-repeat,
     linear-gradient(160deg, #3a2270, #1e0f38);
+}
+.poster .nm { display: none; }
+.poster .noimg .nm {
+  position: absolute; left: 14px; right: 14px; top: 64%; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  font-size: 20px; line-height: 25px; color: #d9d0f5;
 }
 /* the one big poster of the title page can afford the drawn icon */
 #detail-poster-wrap {
@@ -1279,7 +1279,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #hero.loading #hero-meta > * { color: transparent; background: var(--sk); border-radius: var(--r); }
 #hero.loading .hm-text { flex: 0 0 240px; height: 20px; }
 #hero.loading #hero-plot {
-  display: block; height: 89px; width: 92%; color: transparent; border-radius: var(--r);
+  display: block; height: 119px; width: 92%; color: transparent; border-radius: var(--r);
   background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 30px);
 }
 
@@ -1324,7 +1324,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #de-plot { margin-top: 6px; font-size: 22px; line-height: 1.4; color: #e9e2ff; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- home banner: the line under the title ---------- */
-#hero-meta { display: flex; align-items: center; gap: 10px; height: 34px; margin-top: 10px; color: var(--muted); }
+#hero-meta { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; height: 34px; margin-top: 10px; color: var(--muted); }
 .hm-chip { flex: 0 0 auto; font-size: 19px; font-weight: 600; line-height: 34px; padding: 0 12px; border-radius: var(--r); color: var(--text); background: rgba(170, 130, 255, .18); }
 .hm-chip.star { color: var(--accent); background: rgba(255, 215, 94, .2); }
 .hm-text { flex: 0 1 auto; min-width: 0; margin-left: 6px; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

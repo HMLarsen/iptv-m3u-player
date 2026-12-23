@@ -124,6 +124,19 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**No blinking lists, whole synopsis, 23 December 2026 (3.9.1).** Reported on the 2024 TV: the screen blinked
+when a title was favourited in "Início" and the synopsis ended in "…" with room left under it. Cause of the
+first: any change drew every row, the categories and the banner again, and the pictures loaded again. Now only
+what enters or leaves is touched (`patchList`, `winPatch`, `patchRails`, `patchCats`); closing a title page no
+longer redraws a category; the hourly channel list is patched too. The synopsis uses all the banner's room
+(`fitPlot`), series keep 900 characters of it instead of 360 (saved lists are read again once,
+`SERIES_FORMAT`). Covers of films and series lost the name under them and are bigger. Reminder sound lowered
+(0.9 to 0.4). When reviewing: a change to a list must not recreate the elements that stay (`vod-rows`
+measures it), and the synopsis at the three sizes.
+Checks: 25 UI scripts, `npm run test:old` (225 screens in both engines, all within 6%), CodeQL on `app/` and
+`tests/` (the 2 known results). CPU slowed 6x: a favourite in "Início" 40 ms before, 10 ms now; in a category 38 and 8; a title
+page closed 48 and 20. `npm run perf`: open Films 142 ms, 40 rows down 2.9 s, heap 20.0 MB at the end.
+
 **Layout and lists, 23 December 2026 (3.9.0).** Films and series: the banner is always on top and one row of
 covers shows at a time (two at the reduced size), in "Início" and in every category (owner's request, after a
 photo of another app that puts one title in focus). Lists follow the user at once (`listsChanged`): the

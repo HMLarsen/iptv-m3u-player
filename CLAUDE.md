@@ -191,6 +191,8 @@ playback:
   a file (a second media element takes the decoder from the video on
   these TVs). The audio context is created for the sound and closed right
   after it (`closeSound`), so nothing stays open during long use.
+  `REM_VOLUME` is the one volume of the notice and of the sample in the
+  settings (0.4 since 23 Dec 2026: 0.9 was loud next to the TV's sound).
 - **Films and series layout (owner's rule, 23 Dec 2026):** the banner
   (`#hero`) is always on top, in "Início" and in every category, and shows
   the selected title (`setHero` from `onRailFocus` and from the grid's
@@ -203,15 +205,31 @@ playback:
   set per interface size in CSS (`body.ui-small` / `body.ui-big`, set by
   `applyUiScale`). The two arrows sit on the heading line
   (`placeVodMarks`), never over the covers. An empty category hides the
-  banner (`#hero.empty`).
+  banner (`#hero.empty`). The banner names the selected title, so these
+  covers have no name under them (`coverHtml`; `posterHtml`, with the
+  name, is for search and "Parecidos", which have no banner); a cover with
+  no picture shows its name on itself (`.noimg .nm`, `dropPicture`). The
+  synopsis takes all the room under the title: `fitPlot` keeps the normal
+  text when it fits, else the smaller one (`.long`), and only then cuts on
+  the last whole line. Series keep `PLOT_MAX` characters of it in the list.
 - **Lists follow the user (`listsChanged`, `refreshLists`):** anything
   that changes what a list is built from (favourite, film watched, stopping
   point, episode seen) calls `listsChanged(section)` or sets
-  `stale[section]`. The lists are rebuilt at once when on screen, otherwise
+  `stale[section]`. The lists are updated at once when on screen, otherwise
   when the layer over them closes (`closeDetail`, `closeSearch`,
   `leaveFullscreenUi`) or the section opens. `vodAnchor` / `vodRestore`
   keep the selection on the same title (or its neighbour when it left the
   list). A new piece of user state that feeds a list must do the same.
+- **Never write a list again to change part of it (owner's rule, 23 Dec
+  2026):** a list drawn again blinks (its pictures load again) and costs
+  time. When items enter or leave a list on screen, use `patchList` (one
+  box), `winPatch` (windowed lists), `patchRails` / `patchStrip`
+  ("Início") and `patchCats` (categories): every element that stays is the
+  same element, with its picture and the focus. `renderCats`,
+  `renderRails`, `renderVodGrid` and `renderLiveList` draw from nothing:
+  only for another category, section, search or filter, or when a patch
+  returns false. Closing a title page with nothing changed writes nothing.
+  The hourly channel list is patched the same way (`applyPendingLive`).
 - **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
   zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
@@ -288,7 +306,8 @@ playback:
   `#detail.loading` rules on `:empty` boxes and `#detail-facts::after`.
   `loadDetailInfo` sets and clears `.loading` (also on failure).
   `SIMILAR_SKELETON` fills "Parecidos" until `renderSimilar` runs. Do
-  not put the title text inside `.cover` again.
+  not put the title text as text of `.cover` again (`.nm` is hidden
+  unless the cover has no picture; never while one is loading).
 - **Pictures:** an `img[data-auto]` is hidden until its `load` event adds
   the class `ok`, so a missing picture never flashes the browser's
   broken mark; on error it is removed and the placeholder stays.

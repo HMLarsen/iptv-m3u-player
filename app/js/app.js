@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.9.0';
+const VERSION = '3.9.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -434,8 +434,8 @@ function refreshFavMarks(item) {
 /*
  * Lists built from what the user did: favourites, "Continuar assistindo", the rows of "Início", the "Vistos"
  * filter and the numbers beside the categories. Whatever changes one of them (a favourite, a film watched,
- * the place where a title stopped) calls listsChanged(section). The lists of that section are rebuilt at once
- * when they are on screen, and otherwise as soon as what covers them closes (title page, search, full-screen
+ * the place where a title stopped) calls listsChanged(section). The lists of that section are updated at once
+ * when they are on screen (only the items that entered or left: patchList, patchRails, winPatch, patchCats), and otherwise as soon as what covers them closes (title page, search, full-screen
  * video) or the section is opened. The selected title stays selected; one that left the list hands the
  * selection to its neighbour.
  */
@@ -452,15 +452,22 @@ function refreshLists() {
 // Channels: only the favourites list is built from them (the "recent" list waits for the next visit, so it
 // does not move under the remote while zapping).
 function refreshLive() {
-  renderCats('live');
+  patchCats('live');
   if (ui.live.cat !== CAT_FAV || ui.live.query.trim()) return;
   const box = $('live-chans'), el = document.activeElement, had = !!el && el.parentNode === box;
   const was = had ? liveByKey(el.getAttribute('data-key')) : ui.focusedLive;
   const at = ui.live.list.indexOf(was), top = box.__win ? box.__win.top : 0;
-  renderLiveList(false);
+  updateLiveList();
   const near = ui.live.list.indexOf(was) !== -1 ? was : (at === -1 ? null : (ui.live.list[at] || ui.live.list[at - 1] || null));
-  const row = near && ensureLiveRendered(near, top);
-  if (row && had) row.focus(); else if (row) box.__last = row; else if (had) focusZone('live-cats');
+  const row = near && ensureLiveRendered(near, Math.min(top, box.__win.top));
+  if (row && had) { if (row !== document.activeElement) row.focus(); } else if (row) box.__last = row; else if (had) focusZone('live-cats');
+}
+// The channel list with what it should hold now: only the rows that differ are touched when that is possible.
+function updateLiveList(same) {
+  const list = filterItems(data.live.items, ui.live.cat, ui.live.query, 'live');
+  if (!winPatch($('live-chans'), list, same)) { renderLiveList(false); return; }
+  ui.live.list = list; ui.live.rendered = $('live-chans').__win.end;
+  liveCount();
 }
 // Where a poster of Films / Series is: its row of "Início" (by category) or the category page, the title, and its place in the row.
 function vodAnchor(el) {
@@ -493,13 +500,56 @@ function vodRestore(anchor) {
   return strip.children[Math.min(at, strip.children.length - 1)] || null;
 }
 function refreshVod(el) {
-  const anchor = vodAnchor(el), st = ui.vodState[ui.vod.kind];
-  renderCats('vod');
+  const anchor = vodAnchor(el), st = ui.vodState[ui.vod.kind], home = vodHomeActive();
+  patchCats('vod');
+  if (home ? patchRails(!!anchor) : patchVodGrid()) {
+    const box = $(home ? 'rails' : 'vod-grid');
+    syncResumeBars(box);
+    if (anchor) {
+      const back = vodRestore(anchor);
+      if (!back) focusVodContent();
+      else if (back !== document.activeElement) back.focus();
+      else if (home) { back.scrollIntoView({ block: 'nearest', inline: 'nearest' }); railSnap(box, +zoneName(zoneOf(back)).slice(5)); }
+    } else if (!ui.heroItem || !findRow(box, ui.heroItem.key)) setHero(home ? ui.rails[0].list[0] : ui.vod.list[0]);   // the banner's title left the lists
+    return;
+  }
   renderVod(false);
   // with the selection elsewhere (categories, search field), the category page still remembers its last title
   const back = vodRestore(anchor || (st.last && !vodHomeActive() ? { key: st.last } : null));
   if (anchor) { if (back) back.focus(); else focusVodContent(); }
   else if (back) { $('vod-grid').__last = back; setHero(vodByKey(st.last)); }
+}
+function patchVodGrid() {
+  const list = vodListNow();
+  if (!winPatch($('vod-grid'), list)) return false;
+  ui.vod.list = list; ui.vod.rendered = $('vod-grid').__win.end;
+  vodCount();
+  return true;
+}
+/*
+ * Brings a list on screen up to date without writing it again: what left is removed, what entered is inserted
+ * in its place, what moved is moved, and every other element stays the same one, with its picture and the
+ * selection. So nothing blinks. `next` holds what the box must show, `keyOf` what tells the items apart
+ * (the `attr` of their elements); other children (a "Ver todos" card at the end) are left alone.
+ * True when anything was touched.
+ */
+function patchList(box, next, html, attr, keyOf) {
+  attr = attr || 'data-key'; keyOf = keyOf || (it => it.key);
+  const want = new Set(next.map(keyOf)), have = new Map();
+  let touched = false;
+  for (let el = box.firstElementChild; el;) {
+    const after = el.nextElementSibling, key = el.getAttribute(attr);
+    if (key !== null) { if (want.has(key) && !have.has(key)) have.set(key, el); else { box.removeChild(el); touched = true; } }
+    el = after;
+  }
+  let at = box.firstElementChild;
+  next.forEach(it => {
+    const el = have.get(keyOf(it));
+    if (el && el === at) { at = at.nextElementSibling; return; }
+    if (el) box.insertBefore(el, at); else if (at) addHtml(at, 'beforebegin', html(it)); else addHtml(box, 'beforeend', html(it));
+    touched = true;
+  });
+  return touched;
 }
 function cssEscape(value) { return String(value).replace(/["\\]/g, '\\$&'); }
 
@@ -938,12 +988,12 @@ function applyPendingLive() {
   renderAccount();
   if (ui.tab !== 'live') return;
   if (!getIndex(data.live.items).cats[ui.live.cat] && ![CAT_ALL, CAT_FAV, CAT_RECENT, CAT_ADULT].includes(ui.live.cat)) ui.live.cat = CAT_ALL;
-  renderCats('live');
-  renderLiveList(false);
+  patchCats('live');
+  updateLiveList((a, b) => a.name === b.name && a.logo === b.logo && !a.variants === !b.variants && (!a.variants || variantLabel(a) === variantLabel(b)));
   if (where.indexOf('live-') === 0) {
     const it = key && liveByKey(key);
     const row = it && ensureLiveRendered(it);
-    if (row && where !== 'live-cats') row.focus();
+    if (row && where !== 'live-cats') { if (row === document.activeElement) showLiveInfo(it); else row.focus(); }
     else if (where === 'live-cats') { if (!focusZone('live-cats')) focusZone('live-chans'); }
     else if (!focusZone('live-chans')) focusZone('live-cats');
   }
@@ -1004,7 +1054,8 @@ function resetLibrary() {
 const NAME_MAX = 200;
 // A provider name, trimmed and bounded: nothing downstream (regular expressions, layout) sees an arbitrarily long string.
 function cleanName(value, fallback) { return String(value || fallback).trim().slice(0, NAME_MAX) || fallback; }
-const PLOT_MAX = 360;   // list entries keep a short synopsis; the title page fetches the full one
+const PLOT_MAX = 900, CAST_MAX = 360;   // what a list entry keeps of a series' synopsis (all the banner can show) and cast; the title page fetches the full ones
+const SERIES_FORMAT = 'p900/';   // starts the signature of a saved series list: one saved with shorter synopses counts as changed, once
 function clip(text, max) {
   text = String(text || '');
   return text.length > max ? text.slice(0, max).replace(/\s+\S*$/, '') + '…' : text;
@@ -1014,7 +1065,7 @@ async function fetchVod(kind, known) {
   const texts = await Promise.all(movies
     ? [apiBytes('get_vod_categories'), apiBytes('get_vod_streams')]
     : [apiBytes('get_series_categories'), apiBytes('get_series')]);
-  const rawSig = (await bytesSig(texts[0])) + '/' + (await bytesSig(texts[1]));
+  const rawSig = (kind === 'series' ? SERIES_FORMAT : '') + (await bytesSig(texts[0])) + '/' + (await bytesSig(texts[1]));
   if (known && rawSig === known) return { same: true, rawSig };
 
   const cats = catMap(parseApi(texts[0]));
@@ -1043,7 +1094,7 @@ async function fetchVod(kind, known) {
         backdrop: fixLogo(Array.isArray(v.backdrop_path) ? v.backdrop_path[0] : v.backdrop_path),
         trailer: youtubeId(v.youtube_trailer),
         plot: clip(v.plot, PLOT_MAX), genre: v.genre || '', rating: v.rating || '',
-        year: String(v.year || v.releaseDate || v.release_date || '').slice(0, 4), cast: clip(v.cast, PLOT_MAX), order: i,
+        year: String(v.year || v.releaseDate || v.release_date || '').slice(0, 4), cast: clip(v.cast, CAST_MAX), order: i,
         tmdb: tmdbOf(v)
       };
     }
@@ -1097,7 +1148,7 @@ function loadVod(kind, silent) {
           if (data.source !== source || data[kind] !== lib || fresh.same) return;
           lib.rawSig = fresh.rawSig;
           saveCache(kind, fresh);
-          if (fresh.sig !== rec.sig) queueVodSwap(kind, fresh);
+          if (fresh.sig !== rec.sig || (kind === 'series' && (rec.rawSig || '').indexOf(SERIES_FORMAT) !== 0)) queueVodSwap(kind, fresh);
         }).catch(() => {});
         return;
       }
@@ -1896,7 +1947,7 @@ function noteRecent(item) {
   if (!item || item.adult || recent[0] === item.key) return;
   recent = [item.key].concat(recent.filter(k => k !== item.key)).slice(0, RECENT_MAX);
   saveJson(LS_RECENT, recent);
-  if (ui.tab === 'live' && !player.full && ui.live.cat !== CAT_RECENT) renderCats('live');
+  if (ui.tab === 'live' && !player.full && ui.live.cat !== CAT_RECENT) patchCats('live');
 }
 
 function buildCats(items, kind) {
@@ -1924,6 +1975,31 @@ function buildCats(items, kind) {
   return cats;
 }
 
+const catCount = cat => cat.count === '' ? '' : fmt(cat.count);
+function catRowHtml(cat, active) {
+  return '<button class="cat' + (cat.name === active ? ' active' : '') + '" data-focusable data-cat="' + escapeHtml(cat.name) + '"><span class="c-name">' + catHtml(cat.name) +
+    '</span><span class="c-count">' + catCount(cat) + '</span></button>';
+}
+// The categories already on screen with today's numbers: the text of the counts that changed, and a category that
+// appears or goes ("Continuar assistindo", "Canais recentes"). The column stays where it is scrolled.
+function patchCats(which) {
+  const isLive = which === 'live', box = $(isLive ? 'live-cats' : 'vod-cats');
+  if (!box.firstElementChild || !isVisible(box) || !box.__pitch) { renderCats(which); return; }
+  const kind = isLive ? 'live' : ui.vod.kind, active = isLive ? ui.live.cat : ui.vodState[kind].cat;
+  const cats = buildCats(data[kind].items, kind), first = box.__first || 0, topRow = box.children[first];
+  const had = document.activeElement && document.activeElement.parentNode === box;
+  const touched = patchList(box, cats, cat => catRowHtml(cat, active), 'data-cat', cat => cat.name);
+  cats.forEach((cat, i) => {
+    const row = box.children[i], n = row.lastElementChild, text = catCount(cat);
+    if (n.textContent !== text) n.textContent = text;
+    row.classList.toggle('active', cat.name === active);
+  });
+  if (!touched) return;
+  const at = first ? Math.max(0, Array.prototype.indexOf.call(box.children, topRow)) : 0;
+  box.__first = Math.max(0, Math.min(at, cats.length - (box.__rows || 1))); box.scrollTop = box.__first * box.__pitch;
+  rowMarks(box);
+  if (had && document.activeElement.parentNode !== box) focusZone(zoneName(box));
+}
 function renderCats(which) {
   const isLive = which === 'live';
   const box = $(isLive ? 'live-cats' : 'vod-cats');
@@ -1931,10 +2007,7 @@ function renderCats(which) {
   const active = isLive ? ui.live.cat : ui.vodState[ui.vod.kind].cat;
   const focusedCat = (document.activeElement && document.activeElement.parentNode === box)
     ? document.activeElement.getAttribute('data-cat') : null;
-  const html = buildCats(items, isLive ? 'live' : ui.vod.kind).map(cat => '<button class="cat' + (cat.name === active ? ' active' : '') + '" data-focusable data-cat="' +
-    escapeHtml(cat.name) + '"><span class="c-name">' + catHtml(cat.name) +
-    '</span><span class="c-count">' + (cat.count === '' ? '' : fmt(cat.count)) + '</span></button>').join('');
-  setHtml(box, html);
+  setHtml(box, buildCats(items, isLive ? 'live' : ui.vod.kind).map(cat => catRowHtml(cat, active)).join(''));
   box.__last = null;
   // whole rows only, with the arrows; the list opens on the chosen category (or on the focused one)
   if (isVisible(box)) {
@@ -2051,12 +2124,8 @@ function renderLiveList(keepFocus) {
   const oldTop = box.__win ? box.__win.top : 0;
   winSetup(box, ui.live.list, chanHtml, { rowH: 86 });
   ui.live.rendered = box.__win.end;
-  const n = ui.live.list.length;
-  // category on the left, how many on the right
-  const searching = !!ui.live.query.trim();
-  setHtml($('live-count'), '<span class="cl-cat">' + (searching ? 'Busca em todos os canais' : (ui.live.cat === CAT_ALL ? 'Todos os canais' : catHtml(ui.live.cat))) +
-    '</span><span class="cl-n">' + fmt(n) + (searching ? (n === 1 ? ' resultado' : ' resultados') : (n === 1 ? ' canal' : ' canais')) + '</span>');
-  $('live-empty').classList.toggle('hidden', n > 0);
+  liveCount();
+  $('live-empty').classList.toggle('hidden', ui.live.list.length > 0);
   $('live-empty').textContent = ui.live.cat === CAT_FAV && !ui.live.query
     ? 'Nenhum favorito ainda. Segure OK em um canal para favoritar.' : 'Nenhum canal aqui.';
   if (hadFocus) {
@@ -2064,6 +2133,13 @@ function renderLiveList(keepFocus) {
     if (!again) again = box.querySelector('.chan');
     if (again) again.focus(); else focusZone('live-cats');
   }
+}
+// Over the channels: the category on the left, how many on the right.
+function liveCount() {
+  const n = ui.live.list.length;
+  const searching = !!ui.live.query.trim();
+  setHtml($('live-count'), '<span class="cl-cat">' + (searching ? 'Busca em todos os canais' : (ui.live.cat === CAT_ALL ? 'Todos os canais' : catHtml(ui.live.cat))) +
+    '</span><span class="cl-n">' + fmt(n) + (searching ? (n === 1 ? ' resultado' : ' resultados') : (n === 1 ? ' canal' : ' canais')) + '</span>');
 }
 
 /*
@@ -2078,7 +2154,7 @@ function renderLiveList(keepFocus) {
  *   want.rowH  approximate row height (lists; the number of rows follows)
  */
 const WIN_BOTTOM = 14;     // space kept between the last row and the bottom of the screen
-const POSTER_EXTRA = 58;   // height a poster needs besides its cover: margins and the title line
+const POSTER_EXTRA = 16;   // height a poster needs besides its cover: its margins
 function winSetup(box, list, html, want) {
   let cols = +box.getAttribute('data-cols') || 1;
   let room = Math.floor((box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / uiScale()) - WIN_BOTTOM;
@@ -2113,6 +2189,29 @@ function winSetup(box, list, html, want) {
       box.__above = null; box.__below = null; winMarks(box);
     }
   }
+}
+// The same windowed list with other items (see patchList): the part in the DOM is patched in place, the scroll
+// row stays. False when it cannot be (nothing before or after, or the rows on screen are gone): draw it whole.
+// `same(old, new)`: whether two items with one key look alike (a list loaded again brings new objects).
+function winPatch(box, list, same) {
+  const w = box.__win;
+  if (!w || !w.list.length || !list.length || !box.firstElementChild) return false;
+  if (list === w.list) return true;
+  const top = Math.min(w.top, Math.max(0, Math.ceil(list.length / w.cols) - w.rows));
+  if (top * w.cols < w.start) return false;
+  const end = Math.min(list.length, Math.max(w.end === w.list.length ? w.end + w.cols : w.end, w.start + (w.rows + 1) * 2 * w.cols));
+  const part = list.slice(w.start, end);
+  if (same) {
+    const old = new Map(w.list.slice(w.start, w.end).map(it => [it.key, it]));
+    part.forEach(it => { const o = old.get(it.key), el = o && !same(o, it) && findRow(box, it.key); if (el) el.remove(); });
+  }
+  patchList(box, part, w.html);
+  w.list = list; w.end = end; w.top = top;
+  box.scrollTop = top * w.pitch;
+  winMarks(box);
+  const at = top * w.cols - w.start;
+  loadCovers(box, at - w.cols, at + (w.rows + 1) * w.cols);
+  return true;
 }
 function winPad(box) {
   const w = box.__win;
@@ -2264,7 +2363,7 @@ function loadCovers(box, from, to) {
     if (el.__cov) continue;
     el.__cov = 1;
     const img = el.querySelector('img[data-src]');
-    if (img) { const src = webUrl(img.getAttribute('data-src')); img.removeAttribute('data-src'); if (src) img.src = src; else img.remove(); }
+    if (img) { const src = webUrl(img.getAttribute('data-src')); img.removeAttribute('data-src'); if (src) img.src = src; else dropPicture(img); }
   }
 }
 const STRIP_AHEAD = 11;   // covers loaded in a strip: the ones on screen plus a few ahead
@@ -2593,7 +2692,7 @@ var REM_SOUNDS = [
   { label: 'Suave', notes: [[587.33, 0, 1.2, 0.42], [880, 0.24, 1.4, 0.42], [1174.66, 0.24, 0.8, 0.08]] },
   { label: 'Três bipes', notes: [[1318.5, 0, 0.16, 0.4, 'triangle'], [1318.5, 0.24, 0.16, 0.4, 'triangle'], [1318.5, 0.48, 0.3, 0.4, 'triangle']] }
 ];
-const REM_VOLUME = 0.9;
+const REM_VOLUME = 0.4;   // the owner found 0.9 loud next to the TV's own sound (23 Dec 2026); the sample in the settings and the reminder share it
 const sound = { ctx: null };
 // Schedules the notes on an audio context (the live one, or an offline one when the samples are rendered); returns their length in seconds.
 function chime(ctx, notes, t0) {
@@ -2762,9 +2861,17 @@ function markVisit(kind) {
   updateNewDots();
 }
 
-function posterHtml(item) {
+// How far a title was watched, in percent (0 = no bar on its cover).
+function resumePct(item) {
   const r = resumeOf(item);
-  const pct = (r && r.dur) ? Math.min(100, Math.round((r.pos / r.dur) * 100)) : 0;
+  return r && r.dur ? Math.min(100, Math.round((r.pos / r.dur) * 100)) : 0;
+}
+// Films and series pages: the cover alone, since the banner names the selected title; a cover with no picture
+// writes the name on itself (.nm, shown only by .noimg). Search and similar titles have no banner: posterHtml.
+function coverHtml(item) { return posterMarkup(item, false); }
+function posterHtml(item) { return posterMarkup(item, true); }
+function posterMarkup(item, named) {
+  const pct = resumePct(item);
   let img = '';
   if (item.logo) {
     const small = thumbUrl(item.logo);
@@ -2772,32 +2879,56 @@ function posterHtml(item) {
       (small !== item.logo ? ' data-full="' + escapeHtml(item.logo) + '"' : '') + '>';
   }
   return '<button class="poster" data-focusable data-key="' + escapeHtml(item.key) + '">' +
-    '<span class="cover">' +   // empty cover = placeholder drawn in CSS; the name is the line under the card
+    '<span class="cover' + (item.logo ? '' : ' noimg') + '">' +   // empty cover = placeholder drawn in CSS
     (item.variants ? '<span class="vers">' + item.variants.length + ' versões</span>' : '') + img +
     (isNew(item) ? '<span class="new-tag">Novo</span>' : '') +
     (isFav(item) ? '<span class="star">★</span>' : '') +
     (watched[item.key] && item.kind === 'movie' ? SEEN_TAG : '') +
     (pct ? '<span class="resume"><i style="width:' + pct + '%"></i></span>' : '') +
-    '</span><span class="title">' + escapeHtml(item.name) + '</span></button>';
+    (named ? '</span><span class="title">' : '<span class="nm">') + escapeHtml(item.name) + '</span>' + (named ? '' : '</span>') + '</button>';
+}
+// The bar on the covers already on screen, after something was watched.
+function syncResumeBars(box) {
+  const nodes = box.querySelectorAll('.poster[data-key]');
+  for (let i = 0; i < nodes.length; i++) {
+    const item = vodByKey(nodes[i].getAttribute('data-key')), pct = item ? resumePct(item) : 0;
+    const cover = nodes[i].firstElementChild, bar = cover.querySelector('.resume');
+    if (!pct) { if (bar) bar.remove(); }
+    else if (bar) bar.firstElementChild.style.width = pct + '%';
+    else addHtml(cover, 'beforeend', '<span class="resume"><i style="width:' + pct + '%"></i></span>');
+  }
+}
+// Takes a picture that cannot be shown off its place; a cover then shows its placeholder and name.
+function dropPicture(img) {
+  const box = img.parentNode;
+  img.remove();
+  if (box && box.classList.contains('cover')) box.classList.add('noimg');
+}
+function vodListNow() {
+  const kind = ui.vod.kind, st = ui.vodState[kind];
+  return applyVodFilter(filterItems(data[kind].items, st.cat, st.query, kind), kind);
+}
+function vodCount() {
+  const n = ui.vod.list.length, one = n === 1, films = ui.vod.kind === 'movies';
+  $('vod-count').textContent = fmt(n) + (ui.vodState[ui.vod.kind].query.trim() ? (one ? ' resultado' : ' resultados')
+    : films ? (one ? ' filme' : ' filmes') : (one ? ' série' : ' séries'));
 }
 function renderVodGrid(keepFocus) {
   const kind = ui.vod.kind, st = ui.vodState[kind];
   const box = $('vod-grid');
   const hadFocus = keepFocus && document.activeElement && document.activeElement.parentNode === box;
   const focusedKey = hadFocus ? document.activeElement.getAttribute('data-key') : null;
-  ui.vod.list = applyVodFilter(filterItems(data[kind].items, st.cat, st.query, kind), kind);
+  ui.vod.list = vodListNow();
   const oldTop = box.__win ? box.__win.top : 0;
   const n = ui.vod.list.length;
   // the banner and the heading first: the row of posters takes the room that is left under them
   $('vod-title').textContent = st.query.trim() ? 'Resultados da busca' : vodCatTitle(st.cat, kind);
   $('vod-title').classList.toggle('hidden', !n);
   if (n) $('hero').classList.remove('empty'); else setHero(null);
-  winSetup(box, ui.vod.list, posterHtml, { rows: vodRows() });
+  winSetup(box, ui.vod.list, coverHtml, { rows: vodRows() });
   ui.vod.rendered = box.__win.end;
   if (n) setHero(ui.vod.list[0]);
-  const noun = kind === 'movies' ? (n === 1 ? ' filme' : ' filmes') : (n === 1 ? ' série' : ' séries');
-  $('vod-count').textContent = st.query.trim() ? fmt(n) + (n === 1 ? ' resultado' : ' resultados')
-    : fmt(n) + noun;
+  vodCount();
   $('vod-empty').classList.toggle('hidden', n > 0);
   $('vod-empty').textContent = !data[kind].items.length
     ? (kind === 'movies' ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.')
@@ -2910,18 +3041,21 @@ function focusVodContent() {
   else if (!focusZone('vod-grid')) focusZone('vod-cats');
 }
 
-function renderRails() {
-  const kind = ui.vod.kind, items = data[kind].items;
+// The rows of "Início", in order (their titles are only looked up when a row is built).
+function vodRails(kind) {
   let rails = [];
-  buildCats(items, kind).forEach(cat => {
+  buildCats(data[kind].items, kind).forEach(cat => {
     if (cat.name === CAT_HOME || cat.name === CAT_ALL || cat.name === CAT_ADULT || !cat.count) return;
     rails.push({ title: vodCatTitle(cat.name, kind), cat: cat.name, count: cat.count });
   });
 
   const rank = r => r.cat === CAT_CONT ? 0 : (r.cat === CAT_FAV ? 1 : 2);
-  rails = rails.map((r, i) => { r.i = i; return r; })
+  return rails.map((r, i) => { r.i = i; return r; })
     .sort((a, b) => (rank(a) - rank(b)) || (a.i - b.i));
-  ui.rails = rails;
+}
+function renderRails() {
+  const kind = ui.vod.kind, items = data[kind].items, rails = vodRails(kind);
+  ui.rails = rails; ui.railsOf = items;
   ui.railsRendered = 0;
   const box = $('rails'), marks = WIN_MARKS['vod-grid'];
   setHtml(box, '');
@@ -2958,7 +3092,7 @@ function placeVodMarks(box, top) {
   down.style.left = (right - 19) + 'px'; up.style.left = (right - 19 - 48) + 'px';   // 38 px marks, centred on `left` (CSS)
   box.__marks = marks;
 }
-const RAIL_EXTRA = 100;   // height a row of "Início" needs besides its covers: its heading, the title line and the spacing
+const RAIL_EXTRA = 64;   // height a row of "Início" needs besides its covers: its heading and the spacing
 // The row at `index` in view, moving whole rows (the rows not built yet still count as "more below").
 function railSnap(box, index) {
   const rows = box.__rows || 1;
@@ -2968,38 +3102,85 @@ function railSnap(box, index) {
   railMarks(box);
 }
 function railMarks(box) { const first = box.__first || 0; setMarks(box, first > 0, first + (box.__rows || 1) < ui.rails.length); }
+const railUp = i => i === 0 ? 'vod-search' : 'rail-' + (i - 1);
+function railHtml(i) {
+  const kind = ui.vod.kind, rail = ui.rails[i];
+  rail.list = filterItems(data[kind].items, rail.cat, '', kind);
+  rail.shown = Math.min(RAIL_BATCH, rail.list.length);
+  const fresh = rail.cat === CAT_NEW ? newCount(kind) : 0;
+  return '<section class="rail"><h3>' + escapeHtml(rail.title) + '<span>' + fmt(rail.list.length) + '</span>' +
+    (fresh ? '<em>' + fmt(fresh) + (fresh === 1 ? ' novo' : ' novos') + ' desde a última visita</em>' : '') + '</h3>' +
+    '<div class="strip" data-zone="rail-' + i + '" data-dir="row" data-left="vod-cats" data-up="' + railUp(i) + '" data-down="rail-' + (i + 1) + '">' +
+    rail.list.slice(0, rail.shown).map(coverHtml).join('') + railMoreHtml(rail) + '</div></section>';
+}
 function appendRails(count) {
-  const kind = ui.vod.kind, items = data[kind].items;
   let html = '';
-  for (let n = 0; n < count && ui.railsRendered < ui.rails.length; n++) {
-    const i = ui.railsRendered++;
-    const rail = ui.rails[i];
-    rail.list = filterItems(items, rail.cat, '', kind);
-    rail.shown = Math.min(RAIL_BATCH, rail.list.length);
-    const fresh = rail.cat === CAT_NEW ? newCount(kind) : 0;
-    html += '<section class="rail"><h3>' + escapeHtml(rail.title) + '<span>' + fmt(rail.list.length) + '</span>' +
-      (fresh ? '<em>' + fmt(fresh) + (fresh === 1 ? ' novo' : ' novos') + ' desde a última visita</em>' : '') + '</h3>' +
-      '<div class="strip" data-zone="rail-' + i + '" data-dir="row" data-left="vod-cats" data-up="' +
-      (i === 0 ? 'vod-search' : 'rail-' + (i - 1)) + '" data-down="rail-' + (i + 1) + '">' +
-      rail.list.slice(0, rail.shown).map(posterHtml).join('') + railMoreHtml(rail) + '</div></section>';
-  }
+  for (let n = 0; n < count && ui.railsRendered < ui.rails.length; n++) html += railHtml(ui.railsRendered++);
   if (!html) return;
   const box = $('rails'), had = box.children.length;
   addHtml(box, 'beforeend', html);
   for (let k = had; k < box.children.length; k++) loadStripCovers(box.children[k].lastElementChild, 0);
 }
+/*
+ * "Início" after a change of the user's own lists: only "Continuar assistindo" and "Meus favoritos" can differ.
+ * A row that appears is inserted, one that emptied is removed, and in the two rows only the covers that entered
+ * or left are touched; every other row keeps its elements (and its pictures). False: it has to be drawn whole.
+ */
+function patchRails(anchored) {
+  const kind = ui.vod.kind, box = $('rails'), old = ui.rails, next = vodRails(kind), rows = box.__rows || 1;
+  if (!box.children.length || !next.length || ui.railsOf !== data[kind].items) return false;
+  const was = new Map(), stay = new Set(next.map(r => r.cat));
+  for (let i = 0; i < box.children.length; i++) was.set(old[i].cat, { rail: old[i], el: box.children[i] });
+  const topCat = (old[box.__first || 0] || old[0]).cat;
+  let built = rows + 2;
+  next.forEach((r, i) => { if (was.has(r.cat)) built = Math.max(built, i + 1); });
+  was.forEach((o, cat) => { if (!stay.has(cat)) box.removeChild(o.el); });
+  ui.rails = next; ui.railsRendered = Math.min(built, next.length);
+  let at = box.firstElementChild;
+  for (let i = 0; i < ui.railsRendered; i++) {
+    const rail = next[i], o = was.get(rail.cat);
+    if (!o) {
+      if (at) addHtml(at, 'beforebegin', railHtml(i)); else addHtml(box, 'beforeend', railHtml(i));
+      loadStripCovers((at ? at.previousElementSibling : box.lastElementChild).lastElementChild, 0);
+      continue;
+    }
+    if (o.el === at) at = at.nextElementSibling; else box.insertBefore(o.el, at);
+    rail.list = o.rail.list; rail.shown = o.rail.shown;
+    const strip = o.el.lastElementChild;
+    if (zoneName(strip) !== 'rail-' + i) {
+      strip.setAttribute('data-zone', 'rail-' + i); strip.setAttribute('data-up', railUp(i)); strip.setAttribute('data-down', 'rail-' + (i + 1));
+    }
+    if (rail.cat === CAT_FAV || rail.cat === CAT_CONT) patchStrip(o.el, strip, rail);
+  }
+  // the same row stays in view (with the selection elsewhere, a page at its top stays at its top)
+  let first = 0;
+  if (anchored || box.__first) for (let i = 0; i < next.length; i++) if (next[i].cat === topCat) { first = i; break; }
+  box.__first = Math.max(0, Math.min(first, next.length - rows)); box.scrollTop = box.__first * box.__pitch;
+  railMarks(box);
+  return true;
+}
+function patchStrip(section, strip, rail) {
+  rail.list = filterItems(data[ui.vod.kind].items, rail.cat, '', ui.vod.kind);
+  rail.shown = Math.min(rail.list.length, Math.max(rail.shown, RAIL_BATCH));
+  patchList(strip, rail.list.slice(0, rail.shown), coverHtml);
+  const n = fmt(rail.list.length), more = strip.querySelector('.more'), html = railMoreHtml(rail);
+  section.firstElementChild.querySelector('span').textContent = n;
+  if (more && !html) more.remove(); else if (html && !more) addHtml(strip, 'beforeend', html); else if (more) more.firstElementChild.lastChild.nodeValue = n;
+  const last = strip.__last && strip.__last.parentNode === strip ? Array.prototype.indexOf.call(strip.children, strip.__last) : 0;
+  loadStripCovers(strip, last);
+}
 function railMoreHtml(rail) {
   if (rail.shown < Math.min(rail.list.length, RAIL_MAX)) return '';
   if (rail.list.length <= rail.shown) return '';
   return '<button class="poster more" data-focusable data-more="' + escapeHtml(rail.cat) + '">' +
-    '<span class="cover">Ver todos<br>' + fmt(rail.list.length) + '</span><span class="title"></span></button>';
+    '<span class="cover">Ver todos<br>' + fmt(rail.list.length) + '</span></button>';
 }
 // Adds the next covers to a row of "Início" (up to RAIL_MAX, then "Ver todos"); false when it is complete.
 function railGrow(strip, rail) {
   const most = Math.min(rail.list.length, RAIL_MAX);
   if (rail.shown >= most) return false;
   const next = Math.min(rail.shown + RAIL_BATCH, most);
-  addHtml(strip, 'beforeend', rail.list.slice(rail.shown, next).map(posterHtml).join(''));
+  addHtml(strip, 'beforeend', rail.list.slice(rail.shown, next).map(coverHtml).join(''));
   rail.shown = next;
   if (next >= most) addHtml(strip, 'beforeend', railMoreHtml(rail));
   return true;
@@ -3039,6 +3220,16 @@ function setHero(item) {
     }).catch(() => { if (ui.heroItem === item) { $('hero').classList.remove('loading'); fillHero(item, null); } });
   }, 300);
 }
+// The synopsis takes all the room the title leaves in the banner. One that does not fit goes to the smaller text
+// (.long), and only what is still too long ends in "…" (on the last whole line). Read once, then written.
+const HERO_LONG_LINE = 27;   // line height of the smaller text (CSS)
+function fitPlot() {
+  const plot = $('hero-plot'), box = plot.parentNode;
+  plot.classList.remove('long'); plot.style.webkitLineClamp = 'none';
+  const room = box.clientHeight;
+  if (!room || plot.offsetHeight <= room) return;
+  plot.classList.add('long'); plot.style.webkitLineClamp = String(Math.max(1, Math.floor(room / HERO_LONG_LINE)));
+}
 // the line under the title while it waits: the three chips most films end up with, then the genres
 const HERO_SKELETON = '<span class="hm-chip">0000</span><span class="hm-chip">0h 00min</span><span class="hm-chip">★ 0,0</span><span class="hm-text"></span>';
 function fillHero(item, info) {
@@ -3052,6 +3243,7 @@ function fillHero(item, info) {
   setHtml($('hero-meta'), chip(year) + chip(duration) + chip(rating && +rating ? '★ ' + String(Math.round(+rating * 10) / 10).replace('.', ',') : '', ' star') +
     '<span class="hm-text">' + escapeHtml(genres.concat(catPlain(item.cat) || []).filter((g, i, all) => all.findIndex(x => normalize(x) === normalize(g)) === i).join('  ·  ')) + '</span>');
   $('hero-plot').textContent = info.plot || info.description || item.plot || '';
+  fitPlot();
   // The wide picture of a film comes only with its details (one request per film), so it is remembered on the
   // item once seen. Until the right picture has loaded the banner is plain: never the previous film's picture,
   // never the cover stretched, never an image without a picture in it.
@@ -4096,19 +4288,16 @@ function closeDetail() {
     else if (!(ui.search.rows[0] && focusZone('sr-' + ui.search.rows[0].id))) focusZone('skeys');
     return;
   }
-  // something the lists are built from changed while the page was open: rebuilt, back on the title that opened it
+  const kept = from && document.body.contains(from) && isVisible(from);
+  // something the lists are built from changed while the page was open: updated, back on the title that opened it
   if (stale[ui.vod.kind] && ui.tab === ui.vod.kind) {
     stale[ui.vod.kind] = false;
     refreshVod(from);
     if (!vodAnchor(document.activeElement)) focusVodContent();
     return;
   }
-  if (vodHomeActive()) {
-
-    renderCats('vod');
-    if (from && document.body.contains(from) && isVisible(from)) from.focus(); else focusVodContent();
-    return;
-  }
+  if (kept) { from.focus(); return; }   // nothing changed: the page under it is still right, and stays as it is
+  if (vodHomeActive()) { renderCats('vod'); focusVodContent(); return; }
 
   renderCats('vod');
   renderVodGrid(false);
@@ -5933,8 +6122,8 @@ function closeSearch() {
   if (ui.tab === 'movies' || ui.tab === 'series') ui.vod.kind = ui.tab;
   refreshLists();   // a favourite marked from the results: the lists under the search show it
   if (scope === 'all') $('top-search').focus();
-  else if (ui.tab === 'live') { renderCats('live'); $('live-search').focus(); }
-  else if (ui.tab === 'movies' || ui.tab === 'series') { ui.vod.kind = ui.tab; renderCats('vod'); $('vod-search').focus(); }
+  else if (ui.tab === 'live') { patchCats('live'); $('live-search').focus(); }
+  else if (ui.tab === 'movies' || ui.tab === 'series') { ui.vod.kind = ui.tab; patchCats('vod'); $('vod-search').focus(); }
   else focusDefault();
 }
 function pickLiveFromSearch(item) {
@@ -6806,13 +6995,13 @@ function bindImages() {
     const img = event.target;
     if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-auto')) return;
     const full = webUrl(img.getAttribute('data-full'));
-    if (full) { img.removeAttribute('data-full'); img.src = full; } else img.remove();
+    if (full) { img.removeAttribute('data-full'); img.src = full; } else dropPicture(img);
   }, true);
   document.addEventListener('load', event => {
     const img = event.target;
     if (!img || img.tagName !== 'IMG') return;
     // imgur's "removed" picture is never shown, wherever the image is (lists, title page, fullscreen)
-    if (logoGone(img) && (img.getAttribute('data-auto') === 'gone' || isImgurHost(img.currentSrc || img.src))) { if (img.hasAttribute('data-auto')) img.remove(); else img.style.display = 'none'; }
+    if (logoGone(img) && (img.getAttribute('data-auto') === 'gone' || isImgurHost(img.currentSrc || img.src))) { if (img.hasAttribute('data-auto')) dropPicture(img); else img.style.display = 'none'; }
     else if (img.hasAttribute('data-auto')) img.classList.add('ok');   // shown only once it has really loaded: no broken-picture flash
   }, true);
 }

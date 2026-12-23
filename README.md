@@ -49,8 +49,11 @@ arrows, OK and Back; there are no colour-button functions.
   picture), and under it one row of covers at a time (two rows at the
   reduced interface size). "Início" has a row per list (continue watching,
   favourites, recently added, releases, categories); a category page shows
-  its titles row by row. Two small arrows on the heading line say there
+  its titles row by row. The synopsis uses all the room of the banner, and the
+  covers have no name under them (the banner says it). Two small arrows on the heading line say there
   are more rows above or below.
+- When a title enters or leaves a list, only its cover changes: nothing
+  else on the screen is drawn again.
 - Favourites, "Continuar assistindo", the "Vistos" filter and the numbers
   beside the categories follow every change at once (or as soon as the
   title page, the search or the video closes); the selection stays put.
@@ -70,8 +73,8 @@ arrows, OK and Back; there are no colour-button functions.
   shows whole rows only, scrolls one row at a time, and floating arrows
   say when there are more episodes above or below.
 - **Still placeholders while things load:** a cover that has not arrived
-  (or failed) shows a film mark, with the name on the line under the
-  card; the title page shows grey bars where the synopsis, facts,
+  (or failed) shows a film mark; one that has no picture also shows the
+  name; the title page shows grey bars where the synopsis, facts,
   seasons and episodes will appear, and blank cards in "Você também pode gostar".
   None of them is animated.
 - **Notifications:** the reminder card appears at the top right, under

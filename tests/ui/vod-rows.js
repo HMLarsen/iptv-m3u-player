@@ -27,7 +27,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     const cover = box.querySelector('.poster .cover'), cr = cover ? rect(cover) : { w: 1, h: 1 };
     return { home, hero: vis(hero) ? rect(hero) : null, box: br, rows: rowTops.length, cut: posters.filter(r => r.t < br.t - 1 || r.b > br.b + 1).length, n: posters.length,
       colBottom: rect(box.parentNode).b, marks, head, title: home ? '' : document.getElementById('vod-title').textContent, ratio: cr.h / cr.w,
-      heroTitle: document.getElementById('hero-title').textContent, focus: (document.activeElement.querySelector('.title') || {}).textContent || '',
+      heroTitle: document.getElementById('hero-title').textContent, focus: (document.activeElement.querySelector('.nm') || {}).textContent || '',
       marksOverCovers: marks.filter(m => posters.some(r => m.l < r.r && m.r > r.l && m.t < r.b && m.b > r.t)).length, marksOnHead: marks.every(m => m.t >= head.t - 4 && m.b <= head.b + 6) };
   });
   for (const sc of [0, 1, 2]) {
@@ -124,6 +124,94 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     stopVideo(); toggleFav(other, true); await wait(300); out.removed = ui.live.list.length === n0 && !findRow(document.getElementById('live-chans'), other.key) && zoneName(zoneOf(document.activeElement)) === 'live-chans';
     return out; });
   check('channel favourited in full screen: in the favourites list on the way out, and gone again when removed', live.during === live.n0 && live.after === live.n0 + 1 && live.inList && live.row && live.focus && live.removed, live);
+
+  /* ---------- nothing blinks: only what enters or leaves is touched ---------- */
+  // every element of the screen is marked; whatever is written again loses its mark. `gone` / `born` count the covers and
+  // category rows removed and created, `heroImg` how often the banner's picture was asked for again.
+  const watchDom = fn => p.evaluate(async src => { const wait = ms => new Promise(r => setTimeout(r, ms));
+    const all = () => [...document.querySelectorAll('#rails .poster, #vod-grid .poster, #vod-cats .cat, #live-chans .chan, #live-cats .cat')], key = e => e.getAttribute('data-key') || e.getAttribute('data-cat') || 'more';
+    const before = all(), imgs = before.map(e => e.querySelector('img')), hero = document.getElementById('hero-img'), hsrc = [], mo = new MutationObserver(m => m.forEach(x => hsrc.push(x.attributeName))); mo.observe(hero, { attributes: true });
+    before.forEach(e => { e.__mark = 1; }); let focusEvents = 0; const onF = () => { focusEvents++; }; document.addEventListener('focusin', onF);
+    await (0, eval)('(' + src + ')')(wait); await wait(60);
+    mo.disconnect(); document.removeEventListener('focusin', onF); const after = all(), set = new Set(after);
+    return { gone: before.filter(e => !set.has(e)).map(key), born: after.filter(e => !e.__mark).map(key), imgsKept: before.every((e, i) => !set.has(e) || e.querySelector('img') === imgs[i] || !!e.querySelector('.noimg')), heroImg: hsrc.length, focusEvents, focus: document.activeElement.getAttribute('data-key') }; }, fn.toString());
+  await p.evaluate(ks => { stopVideo(); favs.movie = {}; resume.movie = {}; watched = {}; ks.slice(0, 3).forEach(k => { favs.movie[k] = 1; }); switchTab('movies', true); ui.vodState.movies.cat = CAT_HOME; renderCats('vod'); renderVod(false); focusVodContent(); }, keys); await sleep(500);
+  await key('ArrowDown'); await key('ArrowRight', 2); await sleep(700);
+  const sees = () => p.evaluate(() => { const r = document.activeElement.getBoundingClientRect(), b = document.getElementById(vodHomeActive() ? 'rails' : 'vod-grid').getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && r.left >= b.left - 1 && r.right <= innerWidth + 1; });
+  let d = await watchDom(async () => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key'))); });
+  check('no blink: a favourite in "Início" adds one cover to its row and touches nothing else', d.gone.length === 0 && d.born.length === 1 && d.born[0] === d.focus && d.imgsKept && d.heroImg === 0 && d.focusEvents === 0 && await sees(), d);
+  d = await watchDom(async () => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key')), true); });
+  check('no blink: taking it back removes that one cover', d.gone.length === 1 && d.gone[0] === d.focus && d.born.length === 0 && d.imgsKept && d.heroImg === 0 && d.focusEvents === 0 && await sees(), d);
+  // the whole row leaves and comes back: the other rows and the one under the remote stay
+  const place = () => p.evaluate(() => ({ zone: zoneName(zoneOf(document.activeElement)), cat: ui.rails[+zoneName(zoneOf(document.activeElement)).slice(5)].cat, up: zoneOf(document.activeElement).getAttribute('data-up'), hero: document.getElementById('hero-title').textContent, name: document.activeElement.querySelector('.nm').textContent,
+    order: [...document.querySelectorAll('#rails .strip')].every((s, i) => s.getAttribute('data-zone') === 'rail-' + i && s.getAttribute('data-down') === 'rail-' + (i + 1)), heads: [...document.querySelectorAll('#rails h3')].map((h, i) => h.firstChild.textContent === ui.rails[i].title).every(Boolean) }));
+  const pl0 = await place();
+  d = await watchDom(async () => { Object.keys(favs.movie).forEach(k => toggleFav(vodByKey(k), true)); });
+  const pl1 = await place(), seen1 = await sees();
+  check('no blink: the last favourite takes its row away, the row under the remote stays in view', d.gone.length === 3 && d.born.length === 0 && d.imgsKept && d.heroImg === 0 && pl0.zone === 'rail-1' && pl1.zone === 'rail-0' && pl1.up === 'vod-search' && pl1.cat === pl0.cat && pl1.order && pl1.heads && seen1, { d, pl0, pl1, seen1 });
+  d = await watchDom(async () => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key'))); });
+  const pl2 = await place();
+  check('no blink: the first favourite brings the row back above, the row under the remote stays in view', d.gone.length === 0 && d.born.length === 1 && d.imgsKept && d.heroImg === 0 && d.focusEvents === 0 && pl2.zone === 'rail-1' && pl2.cat === pl0.cat && pl2.order && pl2.heads && await sees(), { d, pl2 });
+  await key('ArrowUp'); const pl3 = await place(); await key('ArrowDown'); const pl4 = await place();
+  check('Up and Down still go row by row afterwards', pl3.zone === 'rail-0' && pl3.name === pl3.hero && pl4.zone === 'rail-1' && pl4.name === pl4.hero && await sees(), { pl3, pl4 });
+  // a title page opened and closed: nothing changed, nothing is written; a film half watched only gains its bar and its row
+  d = await watchDom(async wait => { openDetail(vodByKey(document.activeElement.getAttribute('data-key'))); await wait(500); closeDetail(); });
+  check('no blink: a title page opened and closed leaves the lists alone', d.gone.length === 0 && d.born.length === 0 && d.imgsKept && d.heroImg === 0, d);
+  d = await watchDom(async wait => { openDetail(vodByKey(document.activeElement.getAttribute('data-key'))); await wait(500); const it = ui.detail.item; player.item = it; player.dur = 6000000; player.pos = 1800000; player.started = true; saveResume(); player.item = null; player.started = false; closeDetail(); });
+  check('no blink: a film half watched adds its row and the category, and a bar on the cover already there', d.gone.length === 0 && d.born.length === 2 && d.imgsKept && d.heroImg === 0 && await sees() && await p.evaluate(() => document.activeElement.querySelector('.resume i').style.width === '30%'), d);
+  // a category page: closing a title page and marking a favourite rewrite nothing; the favourites page loses one cover
+  await p.evaluate(() => { ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); }); await key('ArrowDown', 6); await key('ArrowRight', 1); await sleep(600);
+  d = await watchDom(async wait => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key'))); await wait(50); openDetail(vodByKey(document.activeElement.getAttribute('data-key'))); await wait(500); closeDetail(); });
+  check('no blink: favourite and title page in a category leave the covers alone', d.gone.length === 0 && d.born.length === 0 && d.imgsKept && d.heroImg === 0 && await sees(), d);
+  const big = await p.evaluate(() => { const v = getIndex(data.movies.items).visible; favs.movie = {}; v.slice(0, 60).forEach(i => { favs.movie[i.key] = 1; }); ui.vodState.movies.cat = CAT_FAV; renderCats('vod'); renderVod(false); focusVodContent(); return v.length; });
+  await key('ArrowDown', 5); await key('ArrowRight', 2); await sleep(600); const g0 = await p.evaluate(() => ({ list: ui.vod.list.map(i => i.key), focus: document.activeElement.getAttribute('data-key'), top: document.getElementById('vod-grid').__win.top }));
+  d = await watchDom(async () => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key')), true); });
+  const g1 = await p.evaluate(() => { const w = document.getElementById('vod-grid').__win; return { focus: document.activeElement.getAttribute('data-key'), top: w.top, dom: [...document.querySelectorAll('#vod-grid .poster')].map(e => e.getAttribute('data-key')).join() === ui.vod.list.slice(w.start, w.end).map(i => i.key).join() }; });
+  check('no blink: on a long favourites page only the removed cover goes, the next one is selected in its place', big > 60 && d.gone.length === 1 && d.gone[0] === g0.focus && d.born.length <= 1 && d.imgsKept && g1.focus === g0.list[g0.list.indexOf(g0.focus) + 1] && g1.top === g0.top && g1.dom && await sees(), { d, g0: g0.focus, g1 });
+  // fuzz: any run of additions and removals ends exactly as a page drawn from nothing
+  const fuzz = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), v = getIndex(data.movies.items).visible; let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; }; const bad = [];
+    const snap = () => vodHomeActive() ? [...document.querySelectorAll('#rails .rail')].slice(0, 3).map(r => r.querySelector('h3').textContent + '|' + [...r.querySelectorAll('.poster')].slice(0, 14).map(e => (e.getAttribute('data-key') || e.textContent) + (e.querySelector('.star') ? '*' : '') + (e.querySelector('.resume') ? '~' : '')).join()).join('\n')
+      : [...document.querySelectorAll('#vod-grid .poster')].slice(0, 10).map(e => e.getAttribute('data-key') + (e.querySelector('.star') ? '*' : '')).join();
+    const cats = () => [...document.querySelectorAll('#vod-cats .cat')].map(c => c.getAttribute('data-cat') + c.lastElementChild.textContent + c.classList.contains('active')).join();
+    for (const cat of [CAT_HOME, CAT_FAV, CAT_CONT]) {
+      favs.movie = {}; resume.movie = {}; ui.vodState.movies.cat = cat; renderCats('vod'); renderVod(false); focusZone('vod-cats');
+      for (let n = 0; n < 60; n++) {
+        const it = v[rnd(25)];
+        if (rnd(3)) { if (favs.movie[it.key]) delete favs.movie[it.key]; else favs.movie[it.key] = 1; refreshFavMarks(it); }
+        else { if (resume.movie[it.key] && rnd(2)) delete resume.movie[it.key]; else resume.movie[it.key] = { pos: 10 + rnd(80), dur: 100, t: 1000 + n }; listsChanged('movies'); }
+        const a = snap(), ca = cats(); renderCats('vod'); renderVod(false); const b = snap(), cb = cats();
+        if (a !== b || ca !== cb) { bad.push(cat + ' step ' + n + '\n' + a + '\n--\n' + b + '\n' + ca + '\n' + cb); break; }
+      }
+      await wait(20);
+    }
+    favs.movie = {}; resume.movie = {}; ui.vodState.movies.cat = CAT_HOME; renderCats('vod'); renderVod(false); return bad; });
+  check('any run of changes ends like a page drawn from nothing', fuzz.length === 0, fuzz.join('\n').slice(0, 1500));
+  // channels: a favourite leaves the favourites list; the hourly list with one channel gone, one new and one renamed
+  const chan = await p.evaluate(() => { switchTab('live', true); ui.live.cat = CAT_FAV; ui.live.query = ''; getIndex(data.live.items).visible.slice(0, 30).forEach(i => { favs.live[i.key] = 1; }); renderCats('live'); renderLiveList(false); focusZone('live-chans'); return ui.live.list.map(i => i.key); });
+  await key('ArrowDown', 3); d = await watchDom(async () => { toggleFav(liveByKey(document.activeElement.getAttribute('data-key')), true); });
+  check('no blink: a channel taken off the favourites is the only row that goes', d.gone.length === 1 && d.gone[0] === chan[3] && d.born.length <= 1 && d.imgsKept && d.focus === chan[4], d);
+  await p.evaluate(() => { stopVideo(); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await key('ArrowDown', 4); await sleep(300);
+  d = await watchDom(async () => { stopVideo(); const vis = getIndex(data.live.items).visible, out = vis[2].key, ren = vis[6].key; window.__swap = { out, ren };
+    const items = (data.live.raw || data.live.items).filter(i => i.key !== out).map(i => Object.assign({}, i, i.key === ren ? { logo: '/img/other.svg' } : {})); queueLiveSwap(items); });
+  const sw = await p.evaluate(() => ({ s: window.__swap, dom: [...document.querySelectorAll('#live-chans .chan')].map(e => e.getAttribute('data-key')).join() === ui.live.list.slice(document.getElementById('live-chans').__win.start, document.getElementById('live-chans').__win.end).map(i => i.key).join(), fresh: ui.focusedLive === liveByKey(document.activeElement.getAttribute('data-key')) }));
+  check('no blink: the hourly channel list touches only the channels that differ', d.gone.includes(sw.s.out) && d.gone.length <= 2 && d.born.length <= 2 && d.imgsKept && sw.dom && sw.fresh, { d, sw });
+
+  /* ---------- covers without a name, synopsis to the end ---------- */
+  for (const sc of [0, 1, 2]) {
+    const out = await p.evaluate(async sc => { const wait = ms => new Promise(r => setTimeout(r, ms)); settings.uiScale = sc; applyUiScale(); switchTab('movies', true); ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); await wait(700);
+      const cards = [...document.querySelectorAll('#vod-grid .poster')], c0 = cards[0], res = { titles: document.querySelectorAll('#vod-grid .title, #rails .title').length, shown: getComputedStyle(c0.querySelector('.nm')).display, fill: c0.querySelector('.cover').offsetHeight / c0.offsetHeight };
+      const c1 = cards.filter(c => c.querySelector('img'))[1]; dropPicture(c1.querySelector('img')); const nm = c1.querySelector('.nm').getBoundingClientRect(), cv = c1.querySelector('.cover').getBoundingClientRect(); res.missing = nm.height > 10 && nm.top > cv.top + cv.height * .55 && nm.bottom < cv.bottom - 4 && nm.left >= cv.left;
+      const it = ui.vod.list[0], word = 'palavra comum ', plot = document.getElementById('hero-plot'), box = plot.parentNode, hero = document.getElementById('hero').getBoundingClientRect(); res.plots = [];
+      for (const [title, n] of [['Curto', 80], ['Curto', 560], ['Um título de filme comprido que passa para a segunda linha do destaque, sem dúvida nenhuma', 540], ['Curto', 1500]]) {
+        document.getElementById('hero-title').textContent = title; fillHero(it, { plot: word.repeat(200).slice(0, n - 1) + '.' }); const r = plot.getBoundingClientRect(), lh = parseFloat(getComputedStyle(plot).lineHeight);
+        res.plots.push({ n, cut: plot.scrollHeight > plot.clientHeight + 1, inside: r.bottom <= hero.bottom - 10 && plot.offsetHeight <= box.clientHeight, whole: plot.offsetHeight % lh === 0, left: box.clientHeight - plot.offsetHeight, lh, long: plot.classList.contains('long') }); }
+      return res; }, sc);
+    const [short, mid, two, huge] = out.plots, tag = ' (size ' + sc + ')';
+    check('covers: no name under them, the cover takes the row; one with no picture says its name' + tag, out.titles === 0 && out.shown === 'none' && out.fill > 0.99 && out.missing, out);
+    check('synopsis: goes to its end, under a title of one or two lines; only one longer than the banner is cut, on a whole last line' + tag,
+      !short.cut && !short.long && !mid.cut && !two.cut && huge.cut && huge.long && huge.left < huge.lh && out.plots.every(x => x.inside && x.whole), out.plots);
+  }
+  await p.evaluate(() => { settings.uiScale = 0; applyUiScale(); });
 
   await p.screenshot({ path: __dirname + '/out/vod-rows.jpg', type: 'jpeg', quality: 70 });
   if (errs.length) console.log('LASTERROR page errors: ' + errs.join(' | '));
