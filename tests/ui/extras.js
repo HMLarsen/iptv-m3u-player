@@ -161,18 +161,34 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.goto(URL); await sleep(3500);
   const back = await p.evaluate(k => ({ fav: !!favs.live[k], watched: Object.keys(watched).length, recent: recent.length, toast: document.getElementById('toast').textContent }), auto.fav);
   check('fresh install restores by itself', back.fav && back.watched >= 1 && back.recent >= 3, JSON.stringify(back));
-  // the one-time clean start (3.7.1): a TV that never ran it erases what older versions saved, once
-  await p.evaluate(() => { const d = __fs.files(); delete d['documents/mugar-iptv-fresh.txt']; localStorage.setItem('__fs', JSON.stringify(d)); });
-  await p.goto(URL); await sleep(4500);
-  const wiped = await p.evaluate(k => ({ fav: !!favs.live[k], watched: Object.keys(watched).length, recent: recent.length, copy: __fs.files()['documents/mugar-iptv-backup.json'], mark: __fs.files()['documents/mugar-iptv-fresh.txt'], toast: document.getElementById('toast').textContent, list: data.live.items.length }), auto.fav);
-  check('clean start erases favourites, progress and the copy once', !wiped.fav && wiped.watched === 0 && wiped.recent === 0 && !wiped.copy && wiped.mark === '3.7.1' && !/restaurad/.test(wiped.toast) && wiped.list > 0, JSON.stringify(wiped));
-  await p.evaluate(async k => { toggleFav(liveByKey(k)); backup.dirty = true; await backupWrite(); }, auto.fav);
-  await p.goto(URL); await sleep(3000);
-  check('clean start runs only once', await p.evaluate(k => !!favs.live[k], auto.fav));
-  // (the running page must not save the emptied storage on its way out: a real reinstall has no page open)
-  await p.evaluate(() => { backup.dirty = false; clearTimeout(backup.timer); backup.timer = null; Object.keys(localStorage).filter(k => k.indexOf('mugarIptv.') === 0).forEach(k => localStorage.removeItem(k)); });
-  await p.goto(URL); await sleep(3500);
-  check('a later reinstall still restores the copy', await p.evaluate(k => !!favs.live[k], auto.fav), await p.evaluate(() => document.getElementById('toast').textContent));
+  // the copy: at most every 3 minutes, two files in turns, never lost
+  check('a change is copied within 3 minutes', await p.evaluate(() => BACKUP_EVERY === 180000 && !!backup.timer));
+  const A = 'documents/mugar-iptv-backup.json', B = 'documents/mugar-iptv-backup-2.json';
+  const reinstall = async (url, wait) => { await p.evaluate(() => { backup.dirty = false; clearTimeout(backup.timer); backup.timer = null; sessionStorage.clear(); Object.keys(localStorage).filter(k => k.indexOf('mugarIptv.') === 0).forEach(k => localStorage.removeItem(k)); }); await p.goto(url || URL); await sleep(wait || 3500); };
+  const has = k => p.evaluate(k => !!favs.live[k], k);
+  const turns = await p.evaluate(async ([A, B]) => { const n = f => { try { return JSON.parse(__fs.files()[f]).n || 0; } catch (e) { return -1; } }, out = []; for (let i = 0; i < 4; i++) { backup.dirty = true; const ok = await backupWrite(); out.push([ok, n(A), n(B)]); } return out; }, [A, B]);
+  check('two copies, written in turns', turns.every((t, i) => t[0] && Math.abs(t[1] - t[2]) === 1 && (i === 0 || (turns[i - 1][1] === t[1]) !== (turns[i - 1][2] === t[2]))), turns);
+  const extra = await p.evaluate(() => { const it = getIndex(data.live.items).visible.filter(i => !isFav(i))[2]; favs.live[it.key] = 1; saveJson(LS_FAVS, favs); return it.key; });
+  const cut = await p.evaluate(async ([A, B]) => { const before = __fs.files(); __fs.cut = 1; const ok = await backupWrite(); const now = __fs.files(); renderSettings(); return { ok, spoiled: [A, B].filter(f => now[f] !== before[f]).length, failed: backup.failed, dirty: backup.dirty, again: !!backup.timer, says: document.getElementById('set-backup-value').textContent }; }, [A, B]);
+  check('a write cut short: noticed, tried again, the other copy intact', !cut.ok && cut.spoiled === 1 && cut.failed && cut.dirty && cut.again && /Falhou/.test(cut.says), cut);
+  await reinstall(); check('reinstall after a write cut short: the other copy comes back', await has(auto.fav) && !(await has(extra)));
+  await p.evaluate(async k => { favs.live[k] = 1; saveJson(LS_FAVS, favs); await backupWrite(); }, extra);
+  await reinstall(); check('the newest copy is the one that comes back', await has(auto.fav) && await has(extra));
+  // the TV as it is after a reinstall: no list yet, it comes later with the pairing
+  await reinstall(URL.split('?')[0]); const bare = await p.evaluate(() => LIST_ID); await p.goto(URL); await sleep(3500);
+  check('reinstalled with no list: everything is there once the list arrives', bare === 'none' && await has(auto.fav) && await has(extra) && await p.evaluate(() => Object.keys(watched).length >= 1 && recent.length >= 3), bare);
+  // an empty app never writes over a copy that has something
+  const empty = await p.evaluate(async ([A, B]) => { const before = __fs.files(), keep = {}; Object.keys(localStorage).filter(k => /@/.test(k)).forEach(k => { keep[k] = localStorage.getItem(k); localStorage.removeItem(k); }); backup.dirty = true; const ok = await backupWrite(); const now = __fs.files(); Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k])); return { ok, same: now[A] === before[A] && now[B] === before[B] }; }, [A, B]);
+  check('an empty app never replaces a good copy', !empty.ok && empty.same, empty);
+  // the copies cannot be read when it starts: nothing is written over them, and they come back when they can be read
+  await p.evaluate(() => localStorage.setItem('__noread', '1')); const kept = await p.evaluate(() => JSON.stringify(__fs.files())); await reinstall();
+  const held = await p.evaluate(async () => { const it = getIndex(data.live.items).visible[9]; toggleFav(it); const ok = await backupWrite(); return { ok, hold: backup.hold, files: JSON.stringify(__fs.files()) }; });
+  check('unreadable copies on a fresh install: left alone', !held.ok && held.hold && held.files === kept, { ok: held.ok, hold: held.hold });
+  await p.evaluate(() => { localStorage.removeItem('__noread'); stopVideo(); clearTimeout(timers.rescue); RESCUE_EVERY = 50; backupRescue(3); }); await sleep(4000);
+  check('...and brought back as soon as they can be read', await has(auto.fav) && await has(extra) && !(await p.evaluate(() => backup.hold)));
+  // nothing in the app erases what is saved any more (the clean start of 3.7.1 did its job and is gone)
+  await p.evaluate(() => { const d = __fs.files(); delete d['documents/mugar-iptv-fresh.txt']; localStorage.setItem('__fs', JSON.stringify(d)); }); await p.goto(URL); await sleep(3000);
+  check('no clean start any more', await has(auto.fav) && await p.evaluate(A => !!__fs.files()[A], A));
   // USB stick
   await p.evaluate(() => { switchTab('settings', true); renderSettings(); document.getElementById('set-backup').focus(); }); await sleep(200);
   await p.screenshot({ path: __dirname + '/out/extras-backup-settings.jpg', type: 'jpeg', quality: 70 });

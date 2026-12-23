@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.9.3';
+const VERSION = '3.9.4';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -172,14 +172,14 @@ const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETT
   LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_SEED];   // what marks the backup as stale when written
 const BACKUP_GLOBAL = [LS_SETTINGS, LS_SEED];   // one per TV; the rest (LIST_KEYS) is kept once per list
 const BACKUP_FILE = 'mugar-iptv-backup.json';
-const BACKUP_HOME = 'documents/' + BACKUP_FILE;   // copy kept by the app in the TV's own storage
-// A one-time clean start: the first time a TV runs an app with this mark, everything saved by older versions
-// (favourites, progress, the copy in the TV's storage, the pairing identity) is erased once. The mark is a file
-// in the TV's storage, so reinstalling the app later does not erase again: the copy then comes back as usual.
-const FRESH_MARK = 'documents/mugar-iptv-fresh.txt';
-const FRESH_ID = '3.7.1';
-let BACKUP_EVERY = 10 * 60 * 1000;
-const backup = { dirty: false, timer: null, at: 0, confirm: 0 };
+// Two copies kept by the app in the TV's own storage, written in turns: a write cut short (the app closed or
+// uninstalled meanwhile) can only spoil one of them.
+const BACKUP_HOMES = ['documents/' + BACKUP_FILE, 'documents/mugar-iptv-backup-2.json'];
+let BACKUP_EVERY = 3 * 60 * 1000;
+let RESCUE_EVERY = 20000;
+// turn: the copy to write next; full: a copy on the TV has something of the user's; hold: the copies could not be
+// read on a fresh install, so nothing may be written over them
+const backup = { dirty: false, timer: null, at: 0, confirm: 0, look: null, busy: null, turn: 0, n: 0, full: false, hold: false, failed: false };
 const RAIL_BATCH = 14;   // posters per batch in a rail
 const RAIL_MAX = 42;   // after this many, the rail ends with "see all"
 const NEW_LIMIT = 80;   // size of "recently added"
@@ -3385,7 +3385,7 @@ function renderSettings() {
   $('set-autoprev-value').textContent = settings.autoPreview ? 'Ligado' : 'Desligado';
   $('set-remsound-value').textContent = REM_SOUNDS[settings.remSound].label;
   $('set-backup-value').textContent = !fsOk() ? 'Indisponível'
-    : 'Automática ligada';
+    : backup.failed ? 'Falhou, vai tentar de novo' : 'Automática ligada';
   $('set-restore-value').textContent = backup.confirm > Date.now() ? 'OK de novo confirma' : '';
   $('set-group-value').textContent = settings.group ? 'Ligado' : 'Desligado';
   $('set-epimg-value').textContent = settings.hideEpImages ? 'Ligado' : 'Desligado';
@@ -3552,7 +3552,7 @@ const SET_INFO = {
   },
   'set-backup': {
     sec: 'Cópia de segurança',
-    text: ['Favoritos, progresso, assistidos, canais recentes, lembretes e ajustes são copiados sozinhos para a memória da TV e voltam numa reinstalação.',
+    text: ['Favoritos, progresso, assistidos, canais recentes, lembretes e ajustes são copiados sozinhos para a memória da TV, até 3 minutos depois de uma mudança e ao sair do app. Voltam sozinhos numa reinstalação.',
       'Esta opção grava a mesma cópia num pendrive, para levar a outra TV. O endereço da lista, o login do provedor e o código de acesso não entram na cópia.'],
     demo: () => '<ol class="sc-steps"><li>Conecte um pendrive na TV</li><li>Use esta opção para gravar a cópia</li><li>Na outra TV, use Restaurar cópia</li></ol>' +
       (backup.at ? '<p class="sc-note">Última cópia automática: ' + formatClock(new Date(backup.at)) + '</p>' : '')
@@ -4379,6 +4379,10 @@ function nextEpisodeOf(ep) {
  * install with no data picks that file up by itself. The same file can be
  * written to, and read from, a USB stick to take everything to another TV.
  * The list address and the access code are never part of it.
+ * Nothing may lose what the user built up:
+ * - two copies in turns, each read back after it is written; one that failed is written again, the other is intact;
+ * - a copy with nothing of the user's in it never takes the place of one that has something;
+ * - a fresh install that could not read the copies writes nothing until it can (backupRescue).
  */
 function fsOk() {
   try { return !!(window.tizen && tizen.filesystem && tizen.filesystem.openFile); } catch (e) { return false; }
@@ -4412,7 +4416,43 @@ function usbBackupPath() {
     } catch (e) { resolve(''); }
   });
 }
-function backupText() {
+const BACKUP_OWN = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.seen', 'mugarIptv.watched', 'mugarIptv.recent', 'mugarIptv.reminders'];
+// Whether a set of saved values (key: text) has anything the user built up; settings alone do not count.
+function backupHolds(values) {
+  const some = v => !!v && typeof v === 'object' && Object.keys(v).some(k => !v[k] || typeof v[k] !== 'object' || Object.keys(v[k]).length > 0);
+  return Object.keys(values).some(key => {
+    if (!BACKUP_OWN.includes(key.split('@')[0]) || typeof values[key] !== 'string') return false;
+    if (values[key].length > 60) return true;
+    try { return some(JSON.parse(values[key])); } catch (e) { return false; }
+  });
+}
+// The copies on the TV, the best one first: { slot, text, n, at, holds }, or { slot, bad } when it could not be read.
+function backupCopies() {
+  return Promise.all(BACKUP_HOMES.map((path, slot) => fsRead(path).then(text => {
+    if (!text) return null;
+    let doc = null;
+    try { doc = JSON.parse(text); } catch (e) { /* cut short */ }
+    if (!doc || doc.app !== 'mugar-iptv' || !doc.data || typeof doc.data !== 'object') return null;
+    return { slot, text, n: +doc.n || 0, at: +doc.at || 0, holds: backupHolds(doc.data) };
+  }, () => ({ slot, bad: true })))).then(list => list.filter(Boolean).sort((a, b) =>
+    (a.bad ? 1 : 0) - (b.bad ? 1 : 0) || (b.holds ? 1 : 0) - (a.holds ? 1 : 0) || b.n - a.n || b.at - a.at));
+}
+// Once per start, before the first write: which copy to write over (never the best one) and whether there is something to protect.
+function backupLook() {
+  if (!backup.look) {
+    backup.look = backupCopies().then(list => {
+      const best = list.filter(c => !c.bad)[0];
+      if (!best) return;
+      backup.turn = 1 - best.slot; backup.full = best.holds;
+      backup.n = list.reduce((n, c) => Math.max(n, c.n || 0), 0);
+    });
+  }
+  return backup.look;
+}
+function backupText(values) {
+  return JSON.stringify({ app: 'mugar-iptv', v: 1, n: backup.n + 1, at: Date.now(), data: values || backupValues() });
+}
+function backupValues() {
   // every list's data goes in, under its own key (base@identity)
   const out = {};
   try {
@@ -4423,17 +4463,29 @@ function backupText() {
       if (raw !== null) out[key] = raw;
     }
   } catch (e) { /* storage unavailable */ }
-  return JSON.stringify({ app: 'mugar-iptv', v: 1, at: Date.now(), data: out });
+  return out;
 }
 function backupTouch() {
   backup.dirty = true;
   if (!backup.timer && fsOk()) backup.timer = setTimeout(backupWrite, BACKUP_EVERY);
 }
+// Resolves true when a copy was written and read back whole.
 function backupWrite() {
   clearTimeout(backup.timer); backup.timer = null;
-  if (!backup.dirty || !fsOk()) return Promise.resolve(false);
+  if (!backup.dirty || !fsOk() || backup.hold) return Promise.resolve(false);
+  if (backup.busy) return backup.busy.then(() => backupWrite());   // what changed meanwhile goes in the next one
   backup.dirty = false;
-  return fsWrite(BACKUP_HOME, backupText()).then(() => { backup.at = Date.now(); return true; }, () => false);
+  backup.busy = backupLook().then(() => {
+    const values = backupValues(), holds = backupHolds(values);
+    if (!holds && backup.full) return false;
+    const text = backupText(values), path = BACKUP_HOMES[backup.turn];
+    return fsWrite(path, text).then(() => fsRead(path)).then(back => {
+      if (back !== text) throw new Error('the copy did not come out whole');
+      backup.at = Date.now(); backup.n++; backup.turn = 1 - backup.turn; backup.full = backup.full || holds; backup.failed = false;
+      return true;
+    });
+  }).catch(() => { backup.failed = true; backupTouch(); return false; }).then(ok => { backup.busy = null; return ok; });
+  return backup.busy;
 }
 // Only known keys, only values that are valid JSON of the expected shape; anything else is ignored.
 function backupApply(text) {
@@ -4479,13 +4531,35 @@ function freshInstall() {
     return firstList && localStorage.getItem(LS_FAVS) === null && localStorage.getItem(LS_RESUME) === null && !sessionStorage.getItem(SS_RESTORED);
   } catch (e) { return false; }
 }
+// Applies the best copy that is valid. Resolves 'done', 'none' (there is no copy) or 'unread' (there may be one).
+function backupBring() {
+  return backupCopies().then(list => {
+    if (list.some(c => !c.bad && backupApply(c.text))) return 'done';
+    return list.some(c => c.bad) ? 'unread' : 'none';
+  });
+}
 function autoRestore() {
   return new Promise(resolve => {
     let open = true;
-    const end = result => { if (open) { open = false; resolve(result); } };
-    setTimeout(() => end(false), 2500);
-    fsRead(BACKUP_HOME).then(text => { end(open && !!text && backupApply(text)); }, () => end(false));
+    const end = result => { if (open) { open = false; clearTimeout(late); resolve(result); } };
+    const late = setTimeout(() => end('unread'), 4000);
+    backupCopies().then(list => {   // too late: the app is already running, backupRescue reads them again
+      if (!open) return;
+      end(list.some(c => !c.bad && backupApply(c.text)) ? 'done' : list.some(c => c.bad) ? 'unread' : 'none');
+    }, () => end('unread'));
   });
+}
+// The copies could not be read when a fresh install started: they stay untouched and are tried again a few times.
+function backupRescue(left) {
+  backup.hold = true;
+  timers.rescue = setTimeout(() => {
+    if (player.item) { backupRescue(left); return; }   // bringing them back restarts the app: not over something playing
+    backupBring().then(result => {
+      if (result === 'done') { backupReload(); return; }
+      if (result === 'none') { backup.hold = false; backupTouch(); return; }
+      if (left > 1) backupRescue(left - 1); else { backup.failed = true; audit('interno', 'cópia de segurança da TV não pôde ser lida'); }
+    });
+  }, RESCUE_EVERY);
 }
 function backupToUsb() {
   if (!fsOk()) { toast('Cópia em pendrive indisponível neste aparelho.', 5000); return; }
@@ -4508,10 +4582,10 @@ function backupRestore() {
   backup.confirm = 0;
   usbBackupPath()
     .then(path => (path ? fsRead(path).catch(() => null) : null))
-    .then(text => text || fsRead(BACKUP_HOME).catch(() => null))
-    .then(text => {
-      if (!text) { toast('Nenhuma cópia encontrada no pendrive nem na TV.', 5000); renderSettings(); }
-      else if (!backupApply(text)) { toast('Esta cópia não é válida.', 5000); renderSettings(); }
+    .then(text => (text ? [{ text }] : backupCopies().then(list => list.filter(c => !c.bad))))
+    .then(list => {
+      if (!list.length) { toast('Nenhuma cópia encontrada no pendrive nem na TV.', 5000); renderSettings(); }
+      else if (!list.some(c => backupApply(c.text))) { toast('Esta cópia não é válida.', 5000); renderSettings(); }
       else backupReload();
     });
 }
@@ -7232,37 +7306,16 @@ function tick() {
 
 /* ---------- startup ---------- */
 
-let restoreChecked = false, freshChecked = false;
-function freshStart() {
-  return new Promise(resolve => {
-    let open = true;
-    const end = result => { if (open) { open = false; resolve(result); } };
-    setTimeout(() => end(false), 3000);
-    fsRead(FRESH_MARK).then(mark => {
-      if (!open || String(mark || '').trim() === FRESH_ID) { end(false); return null; }
-      return fsWrite(BACKUP_HOME, '').then(() => fsWrite(FRESH_MARK, FRESH_ID)).then(() => {
-        try {
-          const keys = [];
-          for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf('mugarIptv') === 0) keys.push(k); }
-          keys.forEach(k => localStorage.removeItem(k));
-          sessionStorage.clear();
-        } catch (e) { /* storage refused: nothing more to erase */ }
-        end(true);
-      });
-    }).catch(() => end(false));
-  });
-}
+let restoreChecked = false;
 function init() {
-  if (!freshChecked && fsOk()) {
-    freshChecked = true;
-    freshStart().then(done => { if (done) window.location.reload(); else init(); });
-    return;
-  }
-  freshChecked = true;
   // a new install with nothing saved: bring back the copy kept in the TV's storage, if there is one
   if (!restoreChecked && freshInstall() && fsOk()) {
     restoreChecked = true;
-    autoRestore().then(done => { if (done) backupReload(); else init(); });
+    autoRestore().then(result => {
+      if (result === 'done') { backupReload(); return; }
+      if (result === 'unread') backupRescue(6);
+      init();
+    });
     return;
   }
   restoreChecked = true;
@@ -7270,6 +7323,7 @@ function init() {
   try { restored = !!sessionStorage.getItem(SS_RESTORED); sessionStorage.removeItem(SS_RESTORED); } catch (e) {}
   if (restored) setTimeout(() => toast('Favoritos e progresso restaurados.', 5000), 2500);
   backupTouch();
+  if (fsOk()) setTimeout(backupLook, 8000);   // known beforehand: the write on the way out has no time to look
   registerRemoteKeys();
   bindUi();
   $('version').textContent = 'Mugar IPTV v' + VERSION;

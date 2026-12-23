@@ -259,6 +259,14 @@ playback:
   it.** `saveJson` marks the copy dirty; `backupWrite` (non-blocking
   `tizen.filesystem`), `backupApply` (validates), `autoRestore` on a
   fresh install, `backupToUsb` / `backupRestore` from settings.
+  **Nothing may be lost in an update (owner's rule, 23 Dec 2026:** the
+  tool uninstalls the app before installing it; pairing again is fine,
+  losing favourites is not). Two copies in turns (`BACKUP_HOMES`), at
+  most every 3 minutes (`BACKUP_EVERY`: he asked for less than the 10 of
+  before, but not at every change) and on leaving; each is read back; an empty
+  app never writes over a copy that has something (`backupHolds`); a fresh
+  install that cannot read them writes nothing (`backup.hold`,
+  `backupRescue`). New user data goes in `LIST_KEYS` and `BACKUP_OWN`.
 - **Settings:** rows keep their ids; `SET_INFO` holds the text, drawn
   example (`demo`) and actions of each one, `showSetCard` draws the card
   on focus, `setCardAct` runs card actions (zone `set-card`). A new
@@ -508,9 +516,8 @@ playback:
   - Opened from a web server (the tests) the app talks only to `window.MUGAR_TEST_REMOTE` (a local address),
     never to `REMOTE_URL`. A test opens a list with `?url=`: the test server hands it to the page as
     `window.MUGAR_TEST_LIST` (`testList()`), never read from the page address by the app (CodeQL alert #12).
-  - One clean start per TV (`FRESH_ID`, mark file `documents/mugar-iptv-fresh.txt`): the first run of 3.7.1
-    erases local data, the TV's backup copy and the pairing identity, once. Do not change `FRESH_ID` unless
-    the owner asks for another clean start. The fake storage in `avmock.js` starts with the mark.
+  - The clean start of 3.7.1 (it erased everything once per TV) was removed in 3.9.4: nothing in the app may
+    erase what the user saved.
   - TVs reach the portal only by pairing (`tv/note` removed in 3.7.1; schema step 3 dropped notes and TVs
     paired the old way).
   - Server rules (`remote/src/worker.js`): changes that touch several rows are one `db.batch` with conditions

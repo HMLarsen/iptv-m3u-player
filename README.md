@@ -215,13 +215,17 @@ What the user builds up in the app lives in localStorage, which goes away
 when the app is uninstalled. To survive that, the app keeps a copy in
 `documents/mugar-iptv-backup.json` (the TV's own storage):
 
-- written at most once every 10 minutes after something changed, and when
-  the app goes to the background; never while nothing changed;
-- read by itself on a start with no saved data (a fresh install), after
-  which the app starts again with everything in place;
-- erased once, with everything else saved, the first time a TV runs 3.7.1
-  (a clean start; a mark file in the TV's storage keeps it from happening
-  again, so a later reinstall restores the copy as usual);
+- two files written in turns (the second is `mugar-iptv-backup-2.json`),
+  at most once every 3 minutes after something changed, and when the app
+  goes to the background; never while nothing changed. Each is read back
+  after it is written, so one cut short never costs the other;
+- read by themselves on a start with no saved data (a fresh install),
+  after which the app starts again with everything in place. If they
+  cannot be read at that moment, nothing is written over them and the app
+  tries again;
+- an app with nothing saved never replaces a copy that has something.
+  The pairing with the portal is not in the copy: a reinstalled TV shows
+  its code again, and the portal replaces the old one;
 - **Settings → Salvar cópia no pendrive** writes the same file to the
   first USB stick; **Restaurar cópia** reads it from the stick (or, with
   no stick, from the TV's copy) after a second OK to confirm.

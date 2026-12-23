@@ -48,7 +48,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `scroll-marks` | arrows on channels, film grid, categories and settings (start, middle, end, short list) at two sizes; category rows never cut and filling the column; last item needs two separate presses to go back to the top; notices without full stop; holding OK on a season, tick on the chip of a fully watched season; no gradient strip at button edges; removed imgur logo hidden in fullscreen; Up / Down at the edge of the fullscreen bar close it; provider data lists the episode fields without addresses; home banner picture; season line, season cover, new-episode tags; series sampler; a stopping point per episode; Back from an episode to the season chips; new-episode tags in the fullscreen panel; episode under the cursor (synopsis, picture, spoiler setting); limits of what the app remembers |
 | `routes` | Back retraces title pages opened from similar titles, also after playing and from the search |
 | `vod-fullscreen` | film and episode in fullscreen at the three sizes: name and clock, menu fits, episode list, About panel |
-| `extras` | recent channels, watched films, new marks, up-next card, backup and restore |
+| `extras` | recent channels, watched films, new marks, up-next card, backup and restore (two copies in turns, a write cut short, unreadable copies, an empty app, a reinstall with no list) |
 | `settings-card` | settings sections, explained card at the three sizes, reminder actions |
 | `history` | closed stream reconnects in the same quality; other failures change quality; history table |
 | `settings` | measured resolution, error history, access code change, screen saver |

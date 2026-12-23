@@ -32,6 +32,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
   `app/js/config.js`, `app/Debug/`, `app/.tizen-rds/` or a `.wgt`.
 - Every feature keeps working. A rewrite needs a measured reason and must
   leave the tests passing.
+- **An update never loses what the user saved** (owner's rule, 23 December 2026). `tests/ui/extras.js` covers the copy
+  and the reinstall; any new thing the user can save must be in the copy and in that test.
 - **A list on screen never blinks** (owner's rule, 23 December 2026: "this cannot happen again"). When an
   item enters or leaves a list, only that item is created or removed; the rest of the list, the categories and
   the banner keep the same elements and pictures. See step 9.
@@ -138,6 +140,13 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Nothing lost in an update, 23 December 2026 (3.9.4).** The tool uninstalls the app before installing it, so
+what the user saved lives on in the copy alone. That copy took up to 10 minutes, was a single file, and an app that had failed
+to read it would write over it. Now: 3 minutes, two files in turns read back after writing, never an empty copy over a
+good one, never a write over copies that could not be read; the clean start of 3.7.1 is gone. The largest copy
+(676 KB) causes no long task with the CPU slowed 6x. **To confirm on a TV:** favourite, wait 3 minutes or leave the app,
+install again, and see it come back.
 
 **Placeholders and episode pictures, 23 December 2026 (3.9.3).** From the owner's photos: on a cover with no
 picture the name touched the mark; both now have a fixed place with a clear space between them. An episode picture

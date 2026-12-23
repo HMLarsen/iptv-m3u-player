@@ -8,19 +8,19 @@
   window.__av = { log, errors, get state() { return state; }, get url() { return url; }, failNext: 0, setPos(p) { pos = p; }, end() { listener.onstreamcompleted && listener.onstreamcompleted(); }, drop(t) { listener.onerror && listener.onerror(t || 'PLAYER_ERROR_CONNECTION_FAILED'); }, stall() { listener.onbufferingstart && listener.onbufferingstart(); }, opens() { return log.filter(l => l.name === 'open').length; }, live() { return log.filter(l => l.name === 'open').length - log.filter(l => l.name === 'close' && l.state !== 'NONE').length; } };
   window.__launch = [];
   // In-memory stand-in for tizen.filesystem (kept in localStorage so it survives a reload). A USB stick is "plugged" with __fs.usb(true).
-  const fsGet = () => { try { return JSON.parse(localStorage.getItem('__fs') || '{"documents/mugar-iptv-fresh.txt":"3.7.1"}'); } catch (e) { return {}; } };
+  const fsGet = () => { try { return JSON.parse(localStorage.getItem('__fs') || '{}'); } catch (e) { return {}; } };
   const fsSet = d => localStorage.setItem('__fs', JSON.stringify(d));
   const usbOn = () => localStorage.getItem('__usb') === '1';
   const fsCheck = path => { if (path.indexOf('removable_') === 0 && !usbOn()) { const e = new Error('no such storage'); e.name = 'NotFoundError'; throw e; } };
-  window.__fs = { files: fsGet, put(path, text) { const d = fsGet(); d[path] = text; fsSet(d); }, usb(on) { localStorage.setItem('__usb', on ? '1' : '0'); }, writes: 0 };
+  window.__fs = { files: fsGet, put(path, text) { const d = fsGet(); d[path] = text; fsSet(d); }, usb(on) { localStorage.setItem('__usb', on ? '1' : '0'); }, writes: 0, cut: 0 };   // cut: how many writes to come are cut short; '__noread' in localStorage: reading fails
   const filesystem = {
     pathExists(path) { fsCheck(path); return Object.prototype.hasOwnProperty.call(fsGet(), path); },
     openFile(path, mode) {
       fsCheck(path);
       if (mode === 'r' && !filesystem.pathExists(path)) { const e = new Error('not found'); e.name = 'NotFoundError'; throw e; }
       return {
-        writeStringNonBlocking(text, ok) { window.__fs.put(path, text); window.__fs.writes++; setTimeout(() => ok && ok(text.length), 5); },
-        readStringNonBlocking(ok) { const text = fsGet()[path]; setTimeout(() => ok(text), 5); },
+        writeStringNonBlocking(text, ok) { const cut = window.__fs.cut > 0; if (cut) window.__fs.cut--; window.__fs.put(path, cut ? text.slice(0, text.length >> 1) : text); window.__fs.writes++; setTimeout(() => ok && ok(text.length), 5); },
+        readStringNonBlocking(ok, fail) { if (localStorage.getItem('__noread')) { setTimeout(() => fail(new Error('unreadable')), 5); return; } const text = fsGet()[path]; setTimeout(() => ok(text), 5); },
         close() {}
       };
     },
