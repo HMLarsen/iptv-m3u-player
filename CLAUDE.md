@@ -43,7 +43,14 @@ Overview and install steps are in `README.md`.
     (Electron 6, fetched by the test into `tests/old/.engine`) and in
     today's Chromium, at the three interface sizes, and compares every
     screen; side-by-side pictures of the ones that differ go to
-    `tests/old/out/`. Look at them.
+    `tests/old/out/`. Look at them. `OLD_TV=1 npm run test:ui` runs the
+    UI scripts there too: pictures miss what only behaves differently.
+  - A `<button>` laid out as a flex column needs `align-items: stretch`:
+    with `flex-start` Chromium 76 lets a long line grow past the button.
+  - The generated margins that stand in for `gap` do not reach a loose text
+    beside an icon, a `::before`, or a box made flex by another rule: those
+    go in the hand-written part of `old.css`. `tests/old/gaps.js` measures
+    every one during the sweep and fails it.
   - Look up the Samsung web engine table before using a web feature.
 - **Three interface sizes, always (owner's rule).** Normal, reduced and
   enlarged (`settings.uiScale` 0, 1, 2) must all look right on both TVs.
@@ -228,8 +235,11 @@ playback:
   same element, with its picture and the focus. `renderCats`,
   `renderRails`, `renderVodGrid` and `renderLiveList` draw from nothing:
   only for another category, section, search or filter, or when a patch
-  returns false. Closing a title page with nothing changed writes nothing.
+  returns false. Search results (`patchSearchRow`) and episodes marked by
+  hand (`renderEpisodes(true)`) follow the same rule. Closing a title page with nothing changed writes nothing.
   The hourly channel list is patched the same way (`applyPendingLive`).
+  This must never come back: `tests/ui/vod-rows.js` fails on it, it is
+  step 9 of `REVIEW.md`, and any new list or new mark gets a case there.
 - **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
   zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.

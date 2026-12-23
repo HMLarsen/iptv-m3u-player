@@ -40,7 +40,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       return { loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent ? 'text' : h('detail-plot'), plotBg: /gradient/.test(bg('detail-plot')),
         facts: document.querySelectorAll('#detail-facts .fact.sk').length === 8 && document.querySelectorAll('#detail-facts .fact:not(.sk)').length === 0 && document.querySelectorAll('#detail-chips .sk').length === 3 && document.querySelectorAll('#detail-chips span:not(.sk)').length === 0 && document.getElementById('detail-similar-wrap').classList.contains('sk') && getComputedStyle(document.querySelector('#detail-similar-wrap h3')).color === 'rgba(0, 0, 0, 0)', eps: document.getElementById('detail-series').classList.contains('hidden') ? 'film' : /gradient/.test(bg('detail-episodes')),
         sim: document.querySelectorAll('#detail-similar .poster.sk').length, simShown: !document.getElementById('detail-similar-wrap').classList.contains('hidden'),
-        focus: document.activeElement.id, moving: document.getAnimations().filter(a => a.effect && a.effect.target && document.getElementById('detail').contains(a.effect.target)).length }; });
+        focus: document.activeElement.id, moving: (document.getAnimations ? document.getAnimations() : []).filter(a => a.effect && a.effect.target && document.getElementById('detail').contains(a.effect.target)).length }; });
     console.log(tab, 'loading :', JSON.stringify(early));
     if (!early.loading || !early.facts || early.sim !== 10 || !early.simShown || early.focus !== 'detail-play') bad(tab + ': placeholders while loading');
     if (early.plot !== 'text' && (early.plot < 100 || !early.plotBg)) bad(tab + ': synopsis placeholder');

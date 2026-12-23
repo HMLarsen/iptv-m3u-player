@@ -345,6 +345,17 @@ Tizen Studio is discontinued; the current path is VS Code.
 Developer mode turns itself off after a while; the installed app keeps
 working. Turn it back on to install a new version.
 
+**Another TV.** The same steps, with two things to watch:
+
+- The computer must be on that TV's own network (a laptop, if it is in
+  another house), and *Host PC IP* is the computer's address there.
+- The certificate only installs on the TVs whose DUID it carries. Connect
+  the new TV in the Device Manager first, then create a new Samsung
+  certificate profile **with your existing author certificate** and the new
+  TV's DUID ticked (tick both TVs if both show up), make it the active
+  profile and run Build Project again. A different author certificate would
+  refuse to update an app already installed with the first one.
+
 ## Development
 
 ```bash
@@ -365,7 +376,8 @@ both: a 2024 Samsung (Tizen 8.0, Chromium 108) and a 2021 Samsung (Tizen
 added there only: `app/js/compat.js` finds the missing features and loads
 `app/css/old.css` (`npm run build:old` makes its first part from
 `style.css`). `npm run test:old` photographs every screen in both engines,
-at the three interface sizes, and compares them.
+at the three interface sizes, and compares them; `OLD_TV=1 npm run test:ui`
+runs the UI tests in the older one.
 
 **Full review.** `REVIEW.md` is the checklist for a complete pass over the
 app and the remote server and portal (performance, memory, security,

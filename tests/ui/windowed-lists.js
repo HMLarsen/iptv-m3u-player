@@ -27,7 +27,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const cut = await p.evaluate(() => ['vod-grid'].map(id => { const box = document.getElementById(id), r = box.getBoundingClientRect(); const vis = [...box.children].map(k => k.getBoundingClientRect()).filter(k => k.bottom > r.top + 1 && k.top < r.bottom - 1); return id + ': rows=' + box.__win.rows + ' visible=' + vis.length + ' cut=' + vis.filter(k => k.top < r.top - 1 || k.bottom > r.bottom + 1).length; }).join(' '));
   console.log('whole rows   ', cut); if (!/cut=0/.test(cut)) console.log('LASTERROR an item is cut by the scroll');
   // the page itself must never scroll, however deep the grid goes
-  await p.evaluate(() => { const it = ui.vod.list[9000]; const el = ensureVodRendered(it); el.focus(); el.scrollIntoView({ block: 'center' }); }); await key('ArrowDown', 40);
+  await p.evaluate(() => { const it = ui.vod.list[9000]; const el = ensureVodRendered(it); el.focus(); el.scrollIntoView({ block: 'center' }); }); await key('ArrowDown', 40); await sleep(100);
   const page = await p.evaluate(() => JSON.stringify({ topbar: Math.round(document.getElementById('topbar').getBoundingClientRect().top), gridH: document.getElementById('vod-grid').clientHeight, appScroll: document.getElementById('app').scrollTop, dom: document.getElementById('vod-grid').children.length }));
   console.log('page fixed   ', page);
   if (!/"topbar":0,/.test(page) || !/"appScroll":0/.test(page)) console.log('LASTERROR the page scrolled with the grid');

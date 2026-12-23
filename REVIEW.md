@@ -32,6 +32,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
   `app/js/config.js`, `app/Debug/`, `app/.tizen-rds/` or a `.wgt`.
 - Every feature keeps working. A rewrite needs a measured reason and must
   leave the tests passing.
+- **A list on screen never blinks** (owner's rule, 23 December 2026: "this cannot happen again"). When an
+  item enters or leaves a list, only that item is created or removed; the rest of the list, the categories and
+  the banner keep the same elements and pictures. See step 9.
 - The interface stays polished: light transitions only, fixed-row lists,
   line icons, Brazilian Portuguese text.
 - The owner builds and installs on the TV. Nothing is "working on the TV"
@@ -50,7 +53,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    (`app/js/compat.js`, `app/css/old.css`, `npm run build:old`); lint parses
    the app as ES2019 and blocks the usual newer built-ins. Run
    `npm run test:old` (every screen in both engines, at the three interface
-   sizes) and look at every side-by-side picture it writes. Check `config.xml`
+   sizes) and look at every side-by-side picture it writes, and
+   `OLD_TV=1 npm run test:ui` (the UI scripts in Chromium 76). Check `config.xml`
    (privileges, content security policy) and `tizen_web_project.yaml`.
 3. **Measure before changing.** Profile start-up (cold and from cache), the
    first visit to each tab, list scrolling, search and the hourly refresh
@@ -103,7 +107,17 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    rest for the owner to decide: design choices are his. The sweep uses
    the mock catalogue and a fake player in desktop Chromium, so it finds
    layout, wording and flow problems, not video or Tizen-only ones.
-9. **Remote server and portal.** Read `remote/README.md` and check each point of "Protection against
+9. **No list blinks.** `tests/ui/vod-rows.js` must be green: it marks every element, changes something and fails if
+   anything but the item that entered or left was created, removed or loaded again (favourite, watched, "Continuar
+   assistindo", title page closed, channels, hourly list; films and series, "Início" and category, three sizes).
+   Then look for what the test does not know yet:
+   - `grep` every call of `renderCats`, `renderVod`, `renderVodGrid`, `renderRails`, `renderLiveList` and every
+     `setHtml` on a list. Each one must be for new content (another category, section, search, filter, or a patch
+     that returned false). A change of part of a list goes through `patchList`, `winPatch`, `patchRails`,
+     `patchStrip` or `patchCats`.
+   - any new list, or new thing the user can mark, gets a case in that test in the same change.
+   - on the TV: favourite and unfavourite in "Início", in a category and in "Favoritos"; open and close a title page.
+10. **Remote server and portal.** Read `remote/README.md` and check each point of "Protection against
    outsiders" and "Data safety" against the code (`remote/src/worker.js`, `remote/public/portal.js`):
    - every owner endpoint needs a session; device endpoints need the TV's token; nothing readable without
      the password; ids never in URLs; bodies limited; every id and blob checked by shape;
@@ -115,14 +129,45 @@ connection at a time" in `CLAUDE.md` applies. In particular:
      screenshots in `remote/test/out/` (320 px to 430 px): fields at 16 px or more, nothing sideways,
      buttons easy to tap, states with feedback (loading, empty, failed, live).
    - Cloudflare's free plan limits (Workers, Durable Objects, D1) still fit what the TVs use.
-10. **Everything green:** `npm run check`, `npm run test:ui`, `npm run test:remote`, `npm run perf`.
-11. **Write up.** Update `README.md`, `CLAUDE.md`, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`
+11. **Everything green:** `npm run check`, `npm run test:ui`, `OLD_TV=1 npm run test:ui`, `npm run test:remote`,
+   `npm run test:old`, `npm run perf`.
+12. **Write up.** Update `README.md`, `CLAUDE.md`, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`
    and the section below. Bump `VERSION` (`app/js/app.js`), `version` (`app/config.xml`) and `package.json`.
    If `remote/` changed, remind the owner to run `npx wrangler deploy`.
    Tell the owner what changed, what was measured, what could not be
    verified, and what to check on the TV.
 
 ## Last review
+
+**Full review, 23 December 2026 (3.9.2),** before the app goes to the 2021 TV. The owner confirmed 3.9.1 on the
+2024 TV.
+
+- **New: the UI scripts also run in Chromium 76** (`OLD_TV=1 npm run test:ui`). Until now that engine was only
+  photographed. The first run found two defects no picture showed, both fixed: a synopsis kept the cut of the
+  title before it (`webkitLineClamp = 'none'` is ignored there), and a long channel name grew past its box in the
+  full-screen channel list (a flex column in a `<button>` with `align-items: flex-start`). `compat.js` also keeps
+  the page from ever being scrolled where `overflow: clip` is unknown.
+- **New: spaces are measured** (`tests/old/gaps.js`, after every screen of the sweep). Looking at the pictures showed
+  text stuck to its icon or picture on the 2021 TV, a few pixels the 6% comparison lets through. Eight places fixed
+  in `old.css` (search button, episode picture and its notes, numbered steps, channel group, the settings' small
+  pictures). The sweep fails on a missing space now.
+- The sweep shows the pairing screens (QR code, paired TV); before, it photographed an error in their place, whose
+  text also blamed the TV when the app had no portal address.
+- "No list blinks" became a fixed constraint and step 9 (owner's request). Looking for more of the same: search
+  results were written again at every letter, and marking one episode wrote the whole season and moved the list.
+  Both now touch only what differs.
+- More room between the line of chips and the synopsis (owner's request).
+- Test tools: `run.js` cut its output and could hide which check failed; the remote test left its server running
+  when it crashed, and the next run talked to that one. Both fixed.
+- Platform: Samsung's table confirmed (2024 = Chromium 108, 2021 = Chromium 76). Dependencies: Wrangler 4.177.0,
+  globals 17.15.1, esbuild 0.28.2 (new, used by the old-engine tests); hls.js 1.7.5 and the Actions are current.
+  0 vulnerabilities, lint 0, CodeQL on everything: the 2 known results.
+- Server and portal: read again against "Protection against outsiders", no change, 87 checks green.
+- `npm run perf`: open Films 151 ms, a category with every film 117 ms, 40 rows down 3.6 s, heap 20.1 MB at the end
+  (3.9.1 on the same machine: 142, 108, 2.9 s, 20.0; it was busier this time). Search timed side by side, 4 letters in
+  the general search: 422 to 573 ms before, 358 to 389 ms now.
+- Checks: 25 UI scripts in today's engine and 24 in Chromium 76, 228 screens compared at the three sizes, 87 server
+  checks. Not verified here: the reminder sound next to a playing channel on the TVs.
 
 **No blinking lists, whole synopsis, 23 December 2026 (3.9.1).** Reported on the 2024 TV: the screen blinked
 when a title was favourited in "Início" and the synopsis ended in "…" with room left under it. Cause of the

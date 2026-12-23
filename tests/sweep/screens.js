@@ -2,9 +2,9 @@
 // so they can be looked at one by one for layout defects, cut text, leaked data and rough edges.
 // Usage: npm run sweep [0|1|2]   (interface size: 0 standard, 1 reduced, 2 enlarged). Shots go to tests/sweep/out/.
 // OLD_TV=1 runs it in the 2021 TV's engine (Chromium 76, see tests/old/engine.js); SWEEP_OUT picks the folder.
-// It asserts nothing; the review is done by eye. See REVIEW.md, step "Screen sweep".
+// It fails on a page error or on items closer together than their container asks (../old/gaps.js); the rest is done by eye. See REVIEW.md, step "Screen sweep".
 const { spawn } = require('child_process');
-const engine = require('../old/engine');
+const engine = require('../old/engine'), gaps = require('../old/gaps');
 const fs = require('fs'), path = require('path');
 const UI = path.join(__dirname, '..', 'ui');
 const OUT = process.env.SWEEP_OUT || path.join(__dirname, 'out');
@@ -23,8 +23,9 @@ fs.mkdirSync(OUT, { recursive: true });
   await p.addInitScript(fs.readFileSync(path.join(UI, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
   await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(3500);
-  let n = 0; const names = [];
-  const shot = async name => { await sleep(450); const file = 's' + scale + '-' + String(++n).padStart(2, '0') + '-' + name + '.jpg'; names.push(file); await p.screenshot({ path: path.join(OUT, file), type: 'jpeg', quality: 80 }); };
+  let n = 0; const names = [], tight = new Map();
+  const shot = async name => { await sleep(450); const file = 's' + scale + '-' + String(++n).padStart(2, '0') + '-' + name + '.jpg'; names.push(file); await p.screenshot({ path: path.join(OUT, file), type: 'jpeg', quality: 80 });
+    for (const line of await p.evaluate(gaps)) if (!tight.has(line)) tight.set(line, name); };
   const key = async (k, times = 1) => { for (let i = 0; i < times; i++) { await p.keyboard.press(k); await sleep(90); } };
   const ev = (f, a) => p.evaluate(f, a);
   await ev(sc => { settings.uiScale = sc; applyUiScale(); }, scale);
@@ -86,10 +87,16 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => focusEl(document.getElementById('set-pin'))); await key('Enter'); await shot('dialog-access-code'); await key('Escape');
   await ev(() => document.getElementById('set-audit').click()); await shot('dialog-error-history'); await key('Escape');
   await ev(() => openDiag()); await shot('dialog-provider-data'); await key('Escape');
-  await ev(() => document.getElementById('btn-setup').click()); await shot('dialog-change-list');
+  // pairing: the code on screen (one fixed identity, so the picture is the same every time), then a paired TV
+  await ev(() => { window.MUGAR_TEST_REMOTE = 'http://127.0.0.1:9999'; document.getElementById('btn-setup').click(); });
+  for (let i = 0; i < 40 && !(await ev(() => !!(remote.id && remote.code))); i++) await sleep(150);
+  await sleep(400);
+  await ev(() => { Object.assign(remote, { id: 'AAAAAAAAAAAAAAAAAAAAAA', tokenHash: 'BBBBBBBBBBBBBBBBBBBBBB', pub: 'C'.repeat(87), code: '12AB-34CD', paired: false, note: '' }); document.getElementById('pair-qr').__for = ''; remotePaint(); }); await shot('dialog-pair-code');
+  await ev(() => { Object.assign(remote, { paired: true, listName: 'Principal', note: '' }); remotePaint(); }); await shot('dialog-paired');
 
   console.log(names.length + ' screens at size ' + scale + ' in ' + OUT + ' (' + b.name + ')');
   console.log('page errors: ' + (errs.join(' | ') || 'none') + ' · last app error: ' + ((await ev(() => ui.lastError || '')) || 'none'));
+  tight.forEach((where, line) => console.log('GAP ' + where + ': ' + line));   // items closer than their container asks
   await b.close(); server.kill();
-  process.exit(errs.length ? 1 : 0);
+  process.exit(errs.length || tight.size ? 1 : 0);
 })();

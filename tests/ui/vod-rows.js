@@ -168,6 +168,16 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   d = await watchDom(async () => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key')), true); });
   const g1 = await p.evaluate(() => { const w = document.getElementById('vod-grid').__win; return { focus: document.activeElement.getAttribute('data-key'), top: w.top, dom: [...document.querySelectorAll('#vod-grid .poster')].map(e => e.getAttribute('data-key')).join() === ui.vod.list.slice(w.start, w.end).map(i => i.key).join() }; });
   check('no blink: on a long favourites page only the removed cover goes, the next one is selected in its place', big > 60 && d.gone.length === 1 && d.gone[0] === g0.focus && d.born.length <= 1 && d.imgsKept && g1.focus === g0.list[g0.list.indexOf(g0.focus) + 1] && g1.top === g0.top && g1.dom && await sees(), { d, g0: g0.focus, g1 });
+  // the same for films and series, in "Início" and in a category, at the three sizes
+  for (const sc of [0, 1, 2]) for (const kind of ['movies', 'series']) for (const home of [true, false]) {
+    await p.evaluate(([sc, kind, home]) => { settings.uiScale = sc; applyUiScale(); const lib = kind === 'movies' ? 'movie' : 'series'; favs[lib] = {}; resume.movie = {}; resume.series = {}; getIndex(data[kind].items).visible.slice(0, 3).forEach(i => { favs[lib][i.key] = 1; }); ui.vodState[kind].cat = home ? CAT_HOME : CAT_ALL; switchTab(kind, true); }, [sc, kind, home]); await sleep(500);
+    await key('ArrowDown'); await key('ArrowRight', 4); await sleep(500);
+    const add = await watchDom(async () => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key')), true); }), off = await watchDom(async () => { toggleFav(vodByKey(document.activeElement.getAttribute('data-key')), true); });
+    const n = home ? 1 : 0, gap = await p.evaluate(() => (document.getElementById('hero-plot').getBoundingClientRect().top - document.getElementById('hero-meta').getBoundingClientRect().bottom) / uiScale());
+    check('no blink: ' + kind + (home ? ' home' : ' category') + ', favourite on and off (size ' + sc + ')', add.gone.length === 0 && add.born.length === n && off.gone.length === n && off.born.length === 0 && add.imgsKept && off.imgsKept && add.heroImg + off.heroImg === 0 && add.focus === off.focus && await sees(), { add, off });
+    check('synopsis: clear of the line of chips (' + kind + (home ? ' home' : ' category') + ', size ' + sc + ')', gap >= 20 && gap <= 32, gap);
+  }
+  await p.evaluate(() => { settings.uiScale = 0; applyUiScale(); favs.series = {}; switchTab('movies', true); }); await sleep(400);
   // fuzz: any run of additions and removals ends exactly as a page drawn from nothing
   const fuzz = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), v = getIndex(data.movies.items).visible; let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; }; const bad = [];
     const snap = () => vodHomeActive() ? [...document.querySelectorAll('#rails .rail')].slice(0, 3).map(r => r.querySelector('h3').textContent + '|' + [...r.querySelectorAll('.poster')].slice(0, 14).map(e => (e.getAttribute('data-key') || e.textContent) + (e.querySelector('.star') ? '*' : '') + (e.querySelector('.resume') ? '~' : '')).join()).join('\n')
@@ -195,6 +205,28 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     const items = (data.live.raw || data.live.items).filter(i => i.key !== out).map(i => Object.assign({}, i, i.key === ren ? { logo: '/img/other.svg' } : {})); queueLiveSwap(items); });
   const sw = await p.evaluate(() => ({ s: window.__swap, dom: [...document.querySelectorAll('#live-chans .chan')].map(e => e.getAttribute('data-key')).join() === ui.live.list.slice(document.getElementById('live-chans').__win.start, document.getElementById('live-chans').__win.end).map(i => i.key).join(), fresh: ui.focusedLive === liveByKey(document.activeElement.getAttribute('data-key')) }));
   check('no blink: the hourly channel list touches only the channels that differ', d.gone.includes(sw.s.out) && d.gone.length <= 2 && d.born.length <= 2 && d.imgsKept && sw.dom && sw.fresh, { d, sw });
+
+  // search: letter by letter, the cards that are still results stay; every query ends like one searched from nothing
+  const typed = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = { bad: [], kept: 0, imgs: true };
+    const snap = () => [...document.querySelectorAll('#sres .srow')].map(s => s.querySelector('h3').textContent + '|' + ['data-zone', 'data-up', 'data-down', 'data-left', 'data-cols', 'data-dir'].map(a => s.lastElementChild.getAttribute(a)).join() + '|' + [...s.lastElementChild.children].map(e => e.getAttribute('data-key') + ':' + e.textContent).join()).join('\n');
+    for (const scope of ['all', 'live', 'movies']) { openSearch(scope); await wait(200);
+      for (const k of ['a', 'm', 'o', 'r', 'del', 'del', 'clear', 't', 'n', 't', 'clear', 'z', 'z', 'z', 'clear', 's', 'e', 's']) {
+        const cards = [...document.querySelectorAll('#sres .poster')]; cards.forEach(c => { c.__was = c.getAttribute('data-key'); c.__img = c.querySelector('img'); });
+        searchKey(k); clearTimeout(timers.search); renderSearch();
+        const now = [...document.querySelectorAll('#sres .poster')]; out.kept += now.filter(c => c.__was).length; if (now.some(c => c.__was && (c.__was !== c.getAttribute('data-key') || (c.querySelector('img') && c.querySelector('img') !== c.__img)))) out.imgs = false;
+        const a = snap(), again = new Set(cards.map(c => c.__was)); if (now.some(c => !c.__was && again.has(c.getAttribute('data-key')) && !c.querySelector('.prog') && scope !== 'live' && c.getAttribute('data-kind') !== 'live')) out.bad.push('written again: ' + scope + ' ' + k);
+        setHtml(document.getElementById('sres'), ''); renderSearch(); const b = snap(); if (a !== b) { out.bad.push(scope + ' ' + ui.search.query + '\n' + a.slice(0, 400) + '\n--\n' + b.slice(0, 400)); break; } }
+      closeSearch(); }
+    return out; });
+  check('no blink: search results that stay keep their cards while typing', typed.bad.length === 0 && typed.kept > 30 && typed.imgs, typed);
+  // an episode marked by holding OK: one row written, the list does not move
+  const eps = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); settings.uiScale = 0; applyUiScale(); switchTab('series', true); await wait(300); openDetail(getIndex(data.series.items).visible.filter(i => !i.variants)[3]); for (let i = 0; i < 60 && !(ui.detail.seasons && document.querySelector('#detail-episodes .ep')); i++) await wait(150);
+    const d = ui.detail, one = d.seasons[d.season]; d.seasons[d.season] = one.concat(one, one).map((e, i) => Object.assign({}, e, { id: 'x' + i, num: i + 1 })); renderEpisodes(); await wait(50);
+    const box = document.getElementById('detail-episodes'); [0, 14, 8].forEach(i => box.children[i].focus()); await wait(100);
+    const rows = [...box.children], top = box.scrollTop, first = box.__first; longPress(document.activeElement); await wait(100);
+    const out = { n: rows.length, changed: rows.map((e, i) => box.children[i] === e ? -1 : i).filter(i => i >= 0), top, same: box.scrollTop === top && box.__first === first, focus: document.activeElement.getAttribute('data-ep'), seen: box.children[8].classList.contains('seen') };
+    longPress(document.activeElement); out.back = !box.children[8].classList.contains('seen') && document.activeElement === box.children[8]; closeDetail(); return out; });
+  check('no blink: an episode marked by hand rewrites its own row only, the list stays in place', eps.n >= 20 && eps.changed.join() === '8' && eps.top > 0 && eps.same && eps.focus === '8' && eps.seen && eps.back, eps);
 
   /* ---------- covers without a name, synopsis to the end ---------- */
   for (const sc of [0, 1, 2]) {

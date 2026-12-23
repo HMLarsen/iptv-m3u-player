@@ -20,6 +20,7 @@ npx playwright install chromium  # once
 npm run test:ui                  # everything
 node tests/ui/run.js search reminders   # only some scripts
 VERBOSE=1 npm run test:ui        # print what each script observed
+OLD_TV=1 npm run test:ui         # the same scripts in the 2021 TV's engine (needs xvfb-run on Linux)
 ```
 
 A script fails when the page throws, when the fake AVPlay is called in the
@@ -40,7 +41,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `single-connection` | fast channel changes open one connection; catalogue revalidation |
 | `search` | unified search (channels, movies, series) and search by programme |
 | `reminders` | creating, firing, accepting and dismissing reminders; the card's two buttons (Left/Right choose, "Cancelar" only dismisses, a new card starts on "Assistir"); each answer removes only its card; the chip (2 min, 1 min, started, red); a long title wrapping inside the 900 px limit; 12 cards on a transparent column that shows whole cards only and follows the selection; the sound (one short-lived audio context per arrival, none with "Desligado") |
-| `vod-rows` | films and series at the three sizes: banner always on top, one whole row under it (two at the reduced size) in "Início" and in a category, banner follows the selection, arrows on the heading line; lists follow the user: favourite from the search / title page / hold OK, favourite removed, watched with the "Vistos" filter, "Continuar assistindo", channel favourited in full screen; nothing blinks: elements are marked before each change and only the covers, rows, categories and channels that enter or leave may be created or removed (also a random run of 180 changes compared with a page drawn from nothing, and the hourly channel list); covers without a name, the name on a cover with no picture, the synopsis reaching its end at the three sizes |
+| `vod-rows` | films and series at the three sizes: banner always on top, one whole row under it (two at the reduced size) in "Início" and in a category, banner follows the selection, arrows on the heading line; lists follow the user: favourite from the search / title page / hold OK, favourite removed, watched with the "Vistos" filter, "Continuar assistindo", channel favourited in full screen; nothing blinks: elements are marked before each change and only the covers, rows, categories and channels that enter or leave may be created or removed (also a random run of 180 changes compared with a page drawn from nothing, and the hourly channel list); covers without a name, the name on a cover with no picture, the synopsis reaching its end at the three sizes; the same rule for search results while typing and for an episode marked by hand |
 | `titles-and-filters` | grid filters, title page (button order, facts card, episode panel beside the title), similar titles, watched episodes |
 | `skeleton` | cover placeholders, title page placeholders (shaped chips, facts and pills; heading and covers of the similar row) with a slow and a failing provider; episode placeholder fills its panel, nothing animated |
 | `remote-keys` | privilege present, keys asked one by one, play/pause, forward/back, next/previous, channel up/down; removing a favourite asks first ("Não" on the left, removal selected) |
@@ -68,3 +69,10 @@ on first use into `tests/old/.engine`, not a project dependency), and in today's
 pair pixel by pixel and fails on a screen that differs by 6% or more; the side-by-side pictures (old on the
 left) are in `tests/old/out/`. Text is drawn slightly differently by the two engines, so a few percent is
 normal; a layout defect moves whole blocks. On Linux it needs `xvfb-run`.
+
+During each sweep `gaps.js` also measures the space between the items of every flex container and fails on one that
+is missing: a few pixels that the comparison lets through.
+
+Pictures show how a screen looks, not how it behaves. `OLD_TV=1 npm run test:ui` runs the UI scripts above in the
+same Chromium 76: `tests/old/as-playwright.js` stands in for Playwright (only `remote-tv` is left out, it needs a
+phone browser next to the TV). Both are part of the full review.

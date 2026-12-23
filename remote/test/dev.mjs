@@ -24,9 +24,12 @@ export async function startServer(port, setupCode, dir) {
     .replace(/^directory = .*$/m, 'directory = ' + JSON.stringify(path.join(root, 'public')))
     .replace(/^database_id = .*$/m, 'database_id = "00000000-0000-0000-0000-000000000000"');
   fs.writeFileSync(config, real);
+  if (await fetch('http://127.0.0.1:' + port + '/api/state').then(() => true, () => false)) throw new Error('port ' + port + ' is in use: a server from an earlier run is still up');
   const args = ['dev', '--config', config, '--port', String(port), '--ip', '127.0.0.1', '--persist-to', path.join(dir, 'state'),
     '--var', 'SETUP_CODE:' + setupCode, '--log-level', 'error', '--show-interactive-dev-session=false'];
   const child = spawn(wranglerBin(), args, { cwd: dir, env: Object.assign({}, process.env, { WRANGLER_SEND_METRICS: 'false', CI: '1' }), stdio: ['ignore', 'pipe', 'pipe'] });
+  // a test that crashes must not leave its server on the port: the next run would talk to that one
+  process.once('exit', () => child.kill('SIGTERM'));
   let log = '';
   child.stdout.on('data', d => { log += d; }); child.stderr.on('data', d => { log += d; });
   const base = 'http://127.0.0.1:' + port;
@@ -41,7 +44,7 @@ export async function startServer(port, setupCode, dir) {
     // the local D1 file, read directly to check what is really stored
     dbFile: () => {
       const found = [];
-      const walk = d => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.sqlite$/.test(f) && /d1/i.test(p)) found.push(p); } };
+      const walk = d => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.sqlite$/.test(f) && f !== 'metadata.sqlite' && /D1Database/.test(p)) found.push(p); } };
       walk(path.join(dir, 'state'));
       return found[0];
     },

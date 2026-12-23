@@ -5,19 +5,19 @@
 // Text is drawn a little differently by the two engines, so small numbers are normal; a layout defect
 // (a missing gap, a collapsed box, a page of half height) moves whole blocks and shows up as a large one.
 // First, pairing.js checks the pairing keys and the QR code in the old engine.
-const { execFileSync } = require('child_process');
+const { spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const OUT = path.join(__dirname, 'out'), OLD = path.join(OUT, 'old'), NEW = path.join(OUT, 'new');
 const limit = +process.argv[2] || 6;
 const SIZES = (process.env.SIZES || '0,1,2').split(',');   // interface sizes: standard, reduced, enlarged (all three, always)
-const sweep = (env, dir) => SIZES.forEach(size => execFileSync(process.execPath, [path.join(__dirname, '..', 'sweep', 'screens.js'), size], { env: Object.assign({}, process.env, env, { SWEEP_OUT: dir }), stdio: 'inherit' }));
+const sweep = (env, dir) => SIZES.map(size => spawnSync(process.execPath, [path.join(__dirname, '..', 'sweep', 'screens.js'), size], { env: Object.assign({}, process.env, env, { SWEEP_OUT: dir }), stdio: 'inherit' }).status === 0).every(Boolean);
 
 (async () => {
   if (!process.env.COMPARE_ONLY) fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OLD, { recursive: true }); fs.mkdirSync(NEW, { recursive: true });
-  let pairingOk = true;
-  if (!process.env.COMPARE_ONLY) { pairingOk = await require('./pairing').run(); sweep({ OLD_TV: '1' }, OLD); sweep({ OLD_TV: '' }, NEW); }
+  let pairingOk = true, sweepOk = true;   // a page error, or items without the space between them (gaps.js)
+  if (!process.env.COMPARE_ONLY) { pairingOk = await require('./pairing').run(); sweepOk = sweep({ OLD_TV: '1' }, OLD); sweepOk = sweep({ OLD_TV: '' }, NEW) && sweepOk; }
   const names = fs.readdirSync(OLD).filter(f => f.endsWith('.jpg')).sort();
   const missing = fs.readdirSync(NEW).filter(f => f.endsWith('.jpg') && !names.includes(f));
   const b = await chromium.launch(); const p = await b.newPage();
@@ -51,5 +51,6 @@ const sweep = (env, dir) => SIZES.forEach(size => execFileSync(process.execPath,
   if (missing.length) console.log('only in the new engine: ' + missing.join(', '));
   const bad = rows.filter(r => r.diff >= limit).length + missing.length + (pairingOk ? 0 : 1);
   console.log(bad ? bad + ' screen(s) differ by ' + limit + '% or more (side by side in tests/old/out)' : 'all ' + rows.length + ' screens match within ' + limit + '%');
-  process.exit(bad ? 1 : 0);
+  if (!sweepOk) console.log('the sweep itself found something: see the GAP and page error lines above');
+  process.exit(bad || !sweepOk ? 1 : 0);
 })();

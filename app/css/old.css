@@ -145,3 +145,14 @@
 .no-ar .d-pic.fill i::after { width: 34.5%; }        /* 4:3 oval: 4/3 of 25.9% */
 /* a gap of 0 only takes back the gap of .list (#live-chans needs nothing: its rows set their own margins) */
 .no-fgap #player-panel.signal #panel-body > :not(:last-child) { margin-bottom: 0; }
+/* the mini channel list is a .panel-item in a column: only the margin below each line, none beside it */
+.no-fgap .chan-pick > :not(:last-child) { margin-right: 0; }
+/* gaps the generated margins cannot reach: beside a loose text or a ::before, and boxes that become flex in
+   another rule. tests/old/gaps.js measures them all. */
+.no-fgap #top-search > .ico { margin-right: 10px; }
+.no-fgap .d-row > u { margin-left: 5px; }
+.no-fgap .d-row > u:not(:last-child) { margin-right: 0; }
+.no-fgap .sc-steps li::before { margin-right: 14px; }
+.no-fgap #detail-ep > .de-pic { margin-right: 20px; }
+.no-fgap .de-secret > .ico, .no-fgap .de-none > .ico { margin-bottom: 8px; }
+.no-fgap #info-group { margin-right: 18px; }   /* its own margin rule names the id and wins over the generated one */

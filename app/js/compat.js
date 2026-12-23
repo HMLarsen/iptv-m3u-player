@@ -23,6 +23,14 @@
     root.className += (root.className ? ' ' : '') + missing.join(' ') + ' old-engine';
     document.write('<link rel="stylesheet" href="css/old.css">');   // parsed here, so it is in place before the first paint
   }
+  // Without `overflow: clip` these boxes are only `hidden`, which focus() and scrollIntoView() can still scroll
+  // if anything in them is a pixel too tall: they go straight back.
+  if (missing.indexOf('no-clip') >= 0) {
+    document.addEventListener('scroll', function (event) {
+      var box = event.target, id = box && box.id;
+      if ((id === 'app' || id === 'live-info' || id === 'info-epg') && (box.scrollTop || box.scrollLeft)) { box.scrollTop = 0; box.scrollLeft = 0; }
+    }, true);
+  }
   // The settings card's little screens are 16:9 boxes with centred content, which no CSS of Chromium 76 can
   // draw: their height is set from their width when the card changes (only there, only on such engines).
   if (missing.indexOf('no-ar') >= 0 && window.MutationObserver) {

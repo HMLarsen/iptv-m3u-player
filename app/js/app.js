@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.9.1';
+const VERSION = '3.9.2';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3225,7 +3225,7 @@ function setHero(item) {
 const HERO_LONG_LINE = 27;   // line height of the smaller text (CSS)
 function fitPlot() {
   const plot = $('hero-plot'), box = plot.parentNode;
-  plot.classList.remove('long'); plot.style.webkitLineClamp = 'none';
+  plot.classList.remove('long'); plot.style.webkitLineClamp = '';   // '' and not 'none', which Chromium 76 ignores: the last title's cut would stay
   const room = box.clientHeight;
   if (!room || plot.offsetHeight <= room) return;
   plot.classList.add('long'); plot.style.webkitLineClamp = String(Math.max(1, Math.floor(room / HERO_LONG_LINE)));
@@ -4093,13 +4093,15 @@ function hideEpisodeInfo() {
   clearTimeout(timers.epImage); clearTimeout(timers.epNext);
   $('detail').classList.remove('ep-info');
 }
-function renderEpisodes() {
-  const d = ui.detail;
+// changed: the same season with other marks (an episode watched by hand); only the rows that differ are written,
+// and the list stays where it is scrolled.
+function renderEpisodes(changed) {
+  const d = ui.detail, box = $('detail-episodes');
   seasonChips();
   const r = resume.series[d.item.key];
   const list = (d.seasons && d.seasons[d.season]) || [];
   seasonLine(list);
-  setHtml($('detail-episodes'), list.map((e, index) => {
+  const rows = list.map((e, index) => {
     const current = r && String(r.season) === String(d.season) && String(r.ep) === String(e.id);
     const done = isSeen(d.item.key, e.id);
     const part = done ? null : epPart(d.item.key, e.id);
@@ -4110,8 +4112,21 @@ function renderEpisodes() {
       '<span class="t">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span>' +
       (epNew(d.item.key, e) ? '<span class="ep-new">novo</span>' : '') +
       '<span class="d">' + (part ? 'faltam ' + left + ' min' : escapeHtml(fmtDuration(e.duration))) + '</span></button>';
-  }).join(''));
-  $('detail-episodes').__last = null;
+  });
+  const before = box.__html || [];
+  box.__html = rows;
+  if (changed && before.length === rows.length && box.children.length === rows.length) {
+    rows.forEach((html, i) => {
+      if (html === before[i]) return;
+      const el = box.children[i], had = el === document.activeElement;
+      addHtml(el, 'beforebegin', html); el.remove();
+      if (box.__last === el) box.__last = box.children[i];
+      if (had) box.children[i].focus();
+    });
+    return;
+  }
+  setHtml(box, rows.join(''));
+  box.__last = null;
   fitEpisodes();
 }
 /*
@@ -4191,7 +4206,7 @@ function clearEpisodes() {
   const box = $('detail-episodes');
   hideEpisodeInfo();
   $('detail-season-info').textContent = ''; $('detail-season-info').classList.remove('fresh');
-  setHtml(box, ''); clearRowMarks(box, ['ep-up', 'ep-down']);
+  box.__html = null; setHtml(box, ''); clearRowMarks(box, ['ep-up', 'ep-down']);
   box.style.flex = ''; box.style.height = ''; box.__rows = 0; box.__first = 0; box.scrollTop = 0;
 }
 function fitEpisodes(keep) { fitRows($('detail-episodes'), EP_PITCH, ['ep-up', 'ep-down'], keep); }
@@ -6043,7 +6058,7 @@ function longPress(el) {
     if (eps.length) {
       const all = eps.every(e => isSeen(key, e.id));
       eps.forEach(e => setSeen(key, e.id, !all));
-      if (String(ui.detail.season) === String(season)) renderEpisodes(); else seasonChips();
+      if (String(ui.detail.season) === String(season)) renderEpisodes(true); else seasonChips();
       updateDetailButtons();
       const again = $('detail-seasons').querySelector('[data-season="' + cssEscape(season) + '"]'); if (again) again.focus();
       toast('Temporada ' + season + (all ? ' marcada como não assistida' : ' marcada como assistida'));
@@ -6054,9 +6069,7 @@ function longPress(el) {
     if (ep) {
       const nowSeen = !isSeen(ui.detail.item.key, ep.id);
       setSeen(ui.detail.item.key, ep.id, nowSeen);
-      const at = +el.getAttribute('data-ep');
-      renderEpisodes(); updateDetailButtons();
-      const again = $('detail-episodes').querySelector('[data-ep="' + at + '"]'); if (again) again.focus();
+      renderEpisodes(true); updateDetailButtons();
       toast(nowSeen ? 'Marcado como assistido.' : 'Marcado como não assistido.');
     }
   }
@@ -6185,6 +6198,22 @@ function searchCardHtml(kind) {
   return kind === 'live' ? chanCardHtml
     : item => posterHtml(item).replace('<button class="poster"', '<button data-kind="' + kind + '" class="poster"');
 }
+function searchRowHtml(row, grid, cards) {
+  return '<section class="srow"><h3>' + escapeHtml(row.label) + '<span>' + fmt(row.list.length) + '</span></h3>' +
+    '<div class="' + (grid ? 'sgrid" data-cols="' + SR_COLS[row.kind] + '"' : 'strip" data-dir="row"') + ' data-zone="sr-' + row.id + '" data-left="skeys">' +
+    cards.map(searchCardHtml(row.kind)).join('') + '</div></section>';
+}
+function patchSearchRow(strip, row, cards) {
+  strip.__last = null; strip.scrollLeft = 0;
+  if (row.kind === 'live') {   // the programme written on a channel's card can be another one by now
+    const prog = new Map(cards.map(entry => [entry.item.key, entry.prog || '']));
+    Array.prototype.slice.call(strip.children).forEach(el => {
+      const line = el.querySelector('.prog');
+      if (prog.get(el.getAttribute('data-key')) !== (line ? line.textContent : '')) el.remove();
+    });
+  }
+  patchList(strip, cards, searchCardHtml(row.kind), 'data-key', row.kind === 'live' ? entry => entry.item.key : null);
+}
 function renderSearch() {
   const st = ui.search;
   if (!st) return;
@@ -6218,16 +6247,28 @@ function renderSearch() {
   const box = $('sres');
   const grid = st.scope !== 'all';
   box.scrollTop = 0;
-  setHtml(box, st.rows.map((row, n) => {
+  // letter by letter most results are the same titles: a section, and in it each card, that stays is not written again
+  const old = new Map();
+  for (let i = 0; i < box.children.length; i++) old.set(zoneName(box.children[i].lastElementChild), box.children[i]);
+  st.rows.forEach(row => { old.delete('sr-' + row.id); });
+  old.forEach(el => el.remove());
+  let at = box.firstElementChild;
+  st.rows.forEach((row, n) => {
     if (grid) row.shown = Math.min(SR_COLS[row.kind] * 4, row.list.length);
-    return '<section class="srow"><h3>' + escapeHtml(row.label) + '<span>' + fmt(row.list.length) + '</span></h3>' +
-      '<div class="' + (grid ? 'sgrid" data-cols="' + SR_COLS[row.kind] + '"' : 'strip" data-dir="row"') + ' data-zone="sr-' + row.id + '" data-left="skeys"' +
-      (n > 0 ? ' data-up="sr-' + st.rows[n - 1].id + '"' : '') +
-      (n < st.rows.length - 1 ? ' data-down="sr-' + st.rows[n + 1].id + '"' : '') + '>' +
-      row.list.slice(0, row.shown).map(searchCardHtml(row.kind)).join('') + '</div></section>';
-  }).join(''));
-  const strips = box.querySelectorAll('.strip, .sgrid');
-  for (let i = 0; i < strips.length; i++) loadCovers(strips[i], 0, grid ? st.rows[i].shown : STRIP_AHEAD);   // a grid shows its whole first batch
+    const cards = row.list.slice(0, row.shown), zone = 'sr-' + row.id, keep = at && zoneName(at.lastElementChild) === zone ? at : null;
+    if (keep) at = at.nextElementSibling;
+    else if (at) addHtml(at, 'beforebegin', searchRowHtml(row, grid, cards));
+    else addHtml(box, 'beforeend', searchRowHtml(row, grid, cards));
+    const strip = box.children[n].lastElementChild;
+    if (keep) {
+      const head = keep.firstElementChild;
+      head.firstChild.nodeValue = row.label; head.lastElementChild.textContent = fmt(row.list.length);
+      patchSearchRow(strip, row, cards);
+    }
+    const link = (name, other) => { if (other) strip.setAttribute(name, 'sr-' + other.id); else strip.removeAttribute(name); };
+    link('data-up', st.rows[n - 1]); link('data-down', st.rows[n + 1]);
+    loadCovers(strip, 0, grid ? row.shown : STRIP_AHEAD);   // a grid shows its whole first batch
+  });
   const first = st.rows.length ? 'sr-' + st.rows[0].id : '';
   $('skeys').setAttribute('data-right', first); $('sact').setAttribute('data-right', first);
   const total = st.rows.reduce((sum, r) => sum + r.list.length, 0);
@@ -6603,7 +6644,8 @@ function remotePaint() {
   $('pair-steps').classList.toggle('hidden', !showCode);
   $('pair-short').textContent = remote.code ? 'Código desta TV: ' + remote.code : '';
   $('pair-title').textContent = !ok ? 'Esta TV não consegue parear' : showCode ? 'Conecte esta TV' : has ? 'Controle pelo celular' : 'TV pareada';
-  $('pair-state').textContent = !ok ? 'Falta nesta TV um recurso de cifra que o pareamento exige.'
+  $('pair-state').textContent = !remoteBase() ? 'Este app foi montado sem o endereço do portal.'
+    : !ok ? 'Falta nesta TV um recurso de cifra que o pareamento exige.'
     : !remote.id ? 'Preparando…'
     : remote.note ? remote.note
     : showCode ? 'Aguardando o pareamento…'

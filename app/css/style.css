@@ -262,8 +262,8 @@ button {
   position: relative; flex: 0 0 436px; margin: 6px 8px 10px; border-radius: var(--r); overflow: hidden;
   background: linear-gradient(120deg, #27154a, #1a0d30); contain: layout paint style;
 }
-body.ui-small #hero { flex-basis: 392px; }
-body.ui-big #hero { flex-basis: 390px; }
+body.ui-small #hero { flex-basis: 400px; }
+body.ui-big #hero { flex-basis: 402px; }
 #hero.empty { display: none; }
 #hero-img {
   position: absolute; right: 0; top: 0; width: 66%; height: 100%; object-fit: cover; object-position: center 22%;
@@ -280,9 +280,9 @@ body.ui-big .hero-text { width: 70%; padding: 18px 34px 14px; }
 body.ui-big #hero-title { font-size: 38px; }
 #hero-meta { font-size: 21px; color: var(--accent); margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the synopsis: all the room left under the title; fitPlot() counts its lines */
-.hero-plot-box { flex: 1 1 0; min-height: 0; margin-top: 14px; overflow: hidden; }
+.hero-plot-box { flex: 1 1 0; min-height: 0; margin-top: 26px; overflow: hidden; }
 #hero-plot { font-size: 23px; line-height: 32px; color: #d9d0f5; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-body.ui-big .hero-plot-box { margin-top: 10px; }
+body.ui-big .hero-plot-box { margin-top: 22px; }
 #hero-plot.long { font-size: 20px; line-height: 27px; }
 body.ui-small #hero-plot.long { font-size: 21px; }
 /* the rows of "Início": each exactly one row high (--rail-h, set with the box's height by renderRails) */
@@ -622,7 +622,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 
 /* ---------- windowed lists and the fullscreen channel strip ---------- */
 .win-on::before { content: ""; display: block; flex: 0 0 auto; grid-column: 1 / -1; height: var(--win-h, 0); }
-.chan-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.chan-pick { display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; }
 .chan-pick .n { font-size: 24px; font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chan-pick .p { font-size: 19px; color: var(--muted); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chan-pick.active .n { color: var(--accent); }
