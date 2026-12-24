@@ -125,15 +125,17 @@
     <label for="list-name">Nome <i>(obrigatório)</i></label>
     <input id="list-name" type="text" maxlength="40" placeholder="Lista principal" autocomplete="off" enterkeyhint="next" aria-describedby="list-name-err" required>
     <p id="list-name-err" class="err hidden" role="alert"></p>
-    <div id="list-now" class="inset hidden"><span class="lbl">Endereço guardado</span><span id="list-masked" class="mono"></span></div>
-    <label for="list-url">Endereço da lista <i>(obrigatório)</i></label>
+    <div id="list-now" class="inset hidden"><div><span class="lbl">Endereço guardado</span><span id="list-masked" class="mono"></span></div><button id="list-change" class="soft mini" type="button"></button></div>
+    <p id="list-form-hint" class="help hidden">Para mudar só o nome, é só salvar. O endereço continua o mesmo.</p>
+    <div id="list-url-box">
+    <label for="list-url"><span id="list-url-label"></span> <i>(obrigatório)</i></label>
     <div class="paste">
       <textarea id="list-url" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="url" placeholder="Cole aqui o endereço que você recebeu" aria-describedby="list-url-help list-url-err" required></textarea>
       <button id="list-paste" type="button"></button>
     </div>
     <p id="list-url-err" class="err hidden" role="alert"></p>
     <p id="list-url-help" class="help">O endereço fica salvo só na sua conta.</p>
-    <p id="list-form-hint" class="help hidden">O endereço guardado nunca é mostrado. Para salvar, cole o endereço de novo.</p>
+    </div>
     <p class="err all hidden" role="alert"></p>
     <div class="row"><button id="list-cancel" class="soft" type="button" data-close>Cancelar</button><button id="list-save" class="main" type="submit">Salvar</button></div>
   </form>

@@ -179,7 +179,16 @@ try {
   // editing: the address is never shown and must be typed again; the TV gets the new one in the same request
   await page.click('#lists .card [data-act=edit]');
   check('the edit window never shows the saved address, only its server', (await page.inputValue('#list-url')) === '' && (await page.inputValue('#list-name')) === 'Principal' && (await page.textContent('#list-masked')) === 'http://provedor.exemplo:8080/••••••' && !/fulano|s3gredo/.test(await page.content()));
-  check('editing with an empty address is refused', await page.isDisabled('#list-save'));
+  // the name alone: the address stays, and the TV gets the same address with the new name
+  check('editing asks for the name only, and has nothing to save yet', await page.isHidden('#list-url') && await page.isDisabled('#list-save'));
+  await page.fill('#list-name', 'Só o nome'); await page.click('#list-save'); await noticeSays(/Nome da lista salvo/);
+  const named = await tv1.check(), gotName = await tv1.open(named.body.payload, pairPub);
+  check('a list renamed alone keeps its address, also on the TV', gotName.url === LIST && gotName.name === 'Só o nome' && named.body.at > r.body.at, JSON.stringify(gotName));
+  r = named;
+  await page.click('#lists .card [data-act=edit]'); await page.fill('#list-name', 'Outro'); await page.click('#list-change'); await page.fill('#list-url', LIST2); await page.click('#list-change');
+  check('"Manter" puts the address field away and forgets what was typed', await page.isHidden('#list-url') && (await page.inputValue('#list-url')) === '' && await page.isEnabled('#list-save'));
+  await page.click('#list-change');
+  check('with the address field open, an empty address is refused', await page.isDisabled('#list-save') && await page.evaluate(() => document.activeElement.id === 'list-url'));
   await page.fill('#list-name', ''); await page.fill('#list-url', LIST2);
   check('and with an empty name', await page.isDisabled('#list-save') && /nome/.test(await page.textContent('#list-name-err')));
   await page.fill('#list-name', 'Principal 2'); tv1.rings.length = 0; await page.click('#list-save');

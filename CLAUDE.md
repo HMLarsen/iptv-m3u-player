@@ -540,7 +540,8 @@ playback:
     days, waiting, errors), red only for what deletes and an ended list. A reminder that a newer app exists is
     not shown: the server does not know the newest version. Questions go through `ask()`, menus through
     `openMenu()` (placed by script, never cut by an edge), cards through `place()` (only what changed is drawn
-    again, with the focus kept). The saved address is never shown: `masked()` gives the server only.
+    again, with the focus kept). The saved address is never shown: `masked()` gives the server only; a list is
+    renamed without it (`showUrl`, `formReady`).
   - Tests: `npm run test:remote` (server + portal), `npm run shots:portal` (pictures at four widths; look at
     them after any change to the page) and `tests/ui/remote-tv.js` (TV + portal + server), both
     in Cloudflare's runtime through `wrangler dev` (`remote/test/dev.mjs`).

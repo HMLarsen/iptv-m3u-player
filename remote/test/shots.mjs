@@ -87,7 +87,7 @@ try {
   await more(page.locator('#lists .card'), 'Apagar'); await shot('p17-apagar-lista'); await close();
   await page.click('#list-add'); await shot('p18-nova-lista'); await page.fill('#list-name', 'Reserva'); await page.evaluate(u => navigator.clipboard.writeText(u), LIST2); await page.click('#list-paste'); await page.waitForSelector('#list-paste.done'); await shot('p19-nova-lista-colada');
   await page.fill('#list-url', 'não é endereço'); await page.click('#list-save'); await shot('p20-nova-lista-erro'); await close();
-  await page.locator('#lists [data-act=edit]').click(); await shot('p21-editar-lista'); await close();
+  await page.locator('#lists [data-act=edit]').click(); await shot('p21-editar-lista'); await page.click('#list-change'); await shot('p31-editar-endereco'); await close();
   await page.click('#menu-btn'); await page.click('#password'); await shot('p22-trocar-senha'); await close();
 
   // more of everything, and everything that can be wrong at once

@@ -172,7 +172,7 @@ dialog > form, dialog:not(:has(> form)) { padding: 20px; }
 .m-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; } .m-head h3 { flex: 1; min-width: 0; font-size: 20px; } .m-head .x { width: 48px; height: 48px; margin: -4px -8px -4px 0; }
 .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; } .row button { min-height: 48px; min-width: 116px; }
 .code-box { margin-top: 4px; text-align: center; padding: 16px; } .code-box b { display: block; margin: 4px 0 0; font-size: 34px; line-height: 1.25; letter-spacing: 2px; color: var(--main); }
-#list-now { margin-top: 16px; } #list-masked { font-size: 15px; }
+#list-now { display: flex; align-items: center; gap: 12px; margin-top: 16px; } #list-now div { flex: 1; min-width: 0; } #list-masked { font-size: 15px; } dialog button.mini { min-height: 48px; }
 .steps { display: grid; gap: 16px; margin-top: 6px; padding: 0; list-style: none; counter-reset: s; } .steps li { position: relative; padding-left: 46px; color: var(--muted); font-size: 15px; counter-increment: s; } .steps b { display: block; color: var(--text); font-size: 16px; }
 .steps li::before { content: counter(s); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgba(157, 133, 255, .16); color: #c9bcff; font-weight: 700; }
 .opts { display: grid; gap: 8px; margin-top: 14px; } .opts button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--inset); text-align: left; }

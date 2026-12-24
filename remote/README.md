@@ -26,7 +26,9 @@ only delays an update until the next check, never loses it, and every reconnecti
 In order: a summary (TVs and how many are on, the next end date, channels, films and series), the TVs, the
 lists. TVs always come before lists. What deletes is never a button on a card: it is in the card's "⋯" menu and
 asks first. Questions and forms are windows (a sheet from the bottom on a phone) that close with Cancel, X,
-Escape or a tap outside. The summary adds up one report per list, not per TV.
+Escape or a tap outside. Editing a list starts with its name alone; the address field opens with "Trocar", and
+the saved address is never shown, only its server. A TV that receives the same address with another name takes
+the name and goes on playing. The summary adds up one report per list, not per TV.
 
 The portal shows per TV, live: online or when it was last seen, the list chosen, and what the TV did with it
 (on its way, applied with how many channels, films and series, waiting for the video to stop, or why it could

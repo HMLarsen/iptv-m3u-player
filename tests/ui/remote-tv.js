@@ -178,7 +178,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const lIdx = await portal.evaluate(() => Array.from(document.querySelectorAll('#lists .card')).findIndex(c => /Principal/.test(c.querySelector('h3').textContent)));
   const chips = await portal.evaluate(i => Array.from(document.querySelectorAll('#lists .card')[i].querySelectorAll('.chip')).map(c => c.textContent), lIdx);
   if (!chips.includes('TV da sala') || !chips.includes('TV da mãe')) fail('list chips: ' + chips.join(', '));
-  await portal.click('#lists .card:nth-child(' + (lIdx + 1) + ') [data-act=edit]');
+  // only its name changed: the TV takes the name, does not start again, and says the list is applied
+  // (by name: a list just saved moves to the end of the page)
+  const edit = name => portal.locator('#lists .card').filter({ has: portal.getByRole('heading', { name, exact: true }) }).locator('[data-act=edit]').click();
+  await tv.evaluate(() => { window.__same = 1; });
+  for (const [was, name] of [['Principal', 'Principal nova'], ['Principal nova', 'Principal']]) {
+    await edit(was); await portal.fill('#list-name', name); await portal.click('#list-save');
+    await portal.waitForFunction(n => [...document.querySelectorAll('#lists h3')].some(h => h.textContent === n), name);
+    if (!(await until(() => tv.evaluate(n => remote.listName === n, name), 8000))) fail('the TV did not take the new name: ' + name);
+    if (!(await until(async () => /Aplicada e sincronizada/.test(await tvCard('TV da sala')), 10000))) fail('renamed list not reported as applied: ' + await tvCard('TV da sala'));
+  }
+  if (!(await tv.evaluate(() => window.__same === 1))) fail('renaming a list started the app again');
+  await edit('Principal'); await portal.click('#list-change');
   await portal.fill('#list-url', list('127.0.0.1')); await portal.click('#list-save');
   await portal.waitForFunction(() => /enviada para/.test(document.getElementById('notice').textContent));
   const both = (await runningOn(tv, '127.0.0.1')) && (await runningOn(tv2, '127.0.0.1'));

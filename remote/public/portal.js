@@ -496,15 +496,27 @@
     $('list-form-title').textContent = list ? 'Editar lista' : 'Nova lista';
     $('list-name').value = list ? list.name : '';
     $('list-url').value = '';   // the saved address is never put back on screen
-    $('list-now').classList.toggle('hidden', !list); $('list-masked').textContent = list ? masked(list.url) : '';
-    $('list-form-hint').classList.toggle('hidden', !list);
-    ['list-name', 'list-url'].forEach(id => fieldError(id, ''));
-    pasteLabel(false); formReady();
+    $('list-now').classList.toggle('hidden', !list || !list.url); $('list-masked').textContent = list ? masked(list.url) : '';
+    $('list-url-label').textContent = list ? 'Endereço novo' : 'Endereço da lista';
+    fieldError('list-name', '');
+    showUrl(!list || !list.url);   // a list that could not be read has no address to keep
     openBox($('list-box'), $('list-name'), () => { $('list-url').value = ''; $('list-name').value = ''; $('list-masked').textContent = ''; state.editing = ''; });
   }
   function fieldError(id, text) { const line = $(id + '-err'); line.textContent = text; line.classList.toggle('hidden', !text); $(id).setAttribute('aria-invalid', text ? 'true' : 'false'); }
-  // both are required, also when editing: to keep the saved address, cancel instead
-  function formReady() { $('list-save').disabled = !$('list-name').value.trim() || !$('list-url').value.trim(); }
+  // Editing starts with the name alone; the address field is there only after "Trocar", and "Manter" puts it away again.
+  const urlShown = () => !$('list-url-box').classList.contains('hidden');
+  function showUrl(on) {
+    $('list-url-box').classList.toggle('hidden', !on);
+    $('list-form-hint').classList.toggle('hidden', on);
+    $('list-change').textContent = on ? 'Manter' : 'Trocar'; $('list-change').setAttribute('aria-label', on ? 'Manter o endereço guardado' : 'Trocar o endereço');
+    if (!on) $('list-url').value = '';
+    fieldError('list-url', ''); pasteLabel(false); formReady();
+  }
+  // a name always; an address when its field is there; and, with the saved address kept, a name that changed
+  function formReady() {
+    const old = state.lists.find(l => l.id === state.editing), name = $('list-name').value.trim();
+    $('list-save').disabled = !name || (urlShown() ? !$('list-url').value.trim() : !!old && name === old.name);
+  }
   function urlProblem(typed) {
     let ok;
     try { ok = /^https?:$/.test(new URL(typed).protocol); } catch (e) { ok = false; }
@@ -512,18 +524,19 @@
   }
   async function saveList() {
     const old = state.lists.find(l => l.id === state.editing);
-    const name = $('list-name').value.trim().slice(0, 40), typed = $('list-url').value.trim(), wrong = urlProblem(typed);
+    const name = $('list-name').value.trim().slice(0, 40), keep = !urlShown() && !!old, typed = keep ? old.url : $('list-url').value.trim(), wrong = keep ? '' : urlProblem(typed);
     if (!name || !typed) return;   // the button is off
     fieldError('list-url', wrong);
     if (wrong) { $('list-url').focus(); return; }
     const list = { id: old ? old.id : hex(random(16)), name, url: typed };
-    // the list and its copy for every TV on it go in one request: the server stores all or nothing
+    // the list and its copy for every TV on it go in one request: the server stores all or nothing. With the same
+    // address a TV only takes the new name: it does not start again and the video goes on.
     const users = state.tvs.filter(tv => tv.listId === list.id && tv.paired && tv.key);
     const send = [];
     for (const tv of users) send.push({ tv: tv.id, payload: await payloadFor(tv, list) });
     await api('list/save', { id: list.id, enc: await seal(state.key, { name: list.name, url: list.url }), send });
     await load(); closeBox($('list-box'));
-    notice(users.length ? 'Lista salva e enviada para ' + users.map(tv => tv.name).join(', ') : 'Lista salva');
+    notice(keep ? 'Nome da lista salvo' : users.length ? 'Lista salva e enviada para ' + users.map(tv => tv.name).join(', ') : 'Lista salva');
   }
   let pasteTimer = 0;
   function pasteLabel(done) {
@@ -671,6 +684,7 @@
   $('list-url').addEventListener('input', () => { fieldError('list-url', ''); pasteLabel(false); formReady(); });
   $('list-url').addEventListener('change', () => { const typed = $('list-url').value.trim(); fieldError('list-url', typed ? urlProblem(typed) : 'Cole o endereço da lista'); });
   $('list-paste').addEventListener('click', paste);
+  $('list-change').addEventListener('click', () => { showUrl(!urlShown()); $(urlShown() ? 'list-url' : 'list-name').focus(); });
   $('pair-form').addEventListener('submit', event => { event.preventDefault(); guard($('pair-go'), pairTv, $('pair')).then(pairReady); });
   $('pair-no').addEventListener('click', dropPairing);
   $('pair-open').addEventListener('click', openPair);
