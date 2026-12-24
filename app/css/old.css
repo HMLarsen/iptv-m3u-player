@@ -94,6 +94,7 @@
 .no-fgap #hero-meta > :not(:last-child) { margin-right: 10px; }
 .no-fgap .pair-card > :not(:last-child) { margin-right: 56px; }
 .no-fgap #sh-meta > :not(:last-child) { margin-right: 26px; }
+.no-fgap #sh-vers > :not(:last-child) { margin-right: 10px; }
 .no-fgap #sh-act > :not(:last-child) { margin-right: 16px; }
 .no-fgap #sh-tabs > :not(:last-child) { margin-right: 14px; }
 .no-fgap #sh-prog > :not(:last-child) { margin-right: 18px; }

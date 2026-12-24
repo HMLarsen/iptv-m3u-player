@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.10.0';
+const VERSION = '3.10.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3902,7 +3902,7 @@ function setVodVariant(index) {
     if (audio !== settings.vodAudio) { settings.vodAudio = audio; saveSettings(); }
     loadDetailInfo(true);
   }
-  if (item.kind === 'series') { closeSide(true); updateDetailButtons(); return; }
+  if (item.kind === 'series') { closeSide(true); renderShowVersions(); updateDetailButtons(); return; }
   renderVersionChips();
   updateDetailButtons();
   const again = $('detail-versions').querySelector('[data-variant="' + index + '"]');
@@ -4285,13 +4285,24 @@ function showCount(d) {
   return n ? plural(n, 'temporada', 'temporadas') + ' · ' + plural(d.seasonKeys.reduce((sum, k) => sum + d.seasons[k].length, 0), 'episódio', 'episódios') : '';
 }
 function renderShowMeta() {
-  const d = ui.detail, item = d.item, info = d.info || {}, bits = [], tags = [];
+  const d = ui.detail, item = d.item, info = d.info || {}, bits = [];
   const year = showYear(item, info), rating = ratingOf({ rating: info.rating || item.rating }), count = showCount(d);
   if (year) bits.push('<span>' + year + '</span>');
   if (rating) bits.push('<span class="star">★ ' + rating.toFixed(1).replace('.', ',') + '</span>');
   if (count) bits.push('<span>' + count + '</span>');
-  (item.variants ? item.variants.map(v => v.item.v) : [item.v]).forEach(v => { versionTags(v).forEach(t => { if (!tags.includes(t)) tags.push(t); }); });
-  setHtml($('sh-meta'), bits.join('') + tags.map(t => '<b>' + t + '</b>').join(''));
+  setHtml($('sh-meta'), bits.join('') + '<span id="sh-vers"></span>');
+  renderShowVersions();
+}
+// Every version of the series, the one in use filled; with a single version, just what it is (DUB, FHD...).
+const VERSIONS_SHOWN = 5;
+function renderShowVersions() {
+  const item = ui.detail.item, box = $('sh-vers');
+  if (!box) return;   // still waiting for the provider
+  if (!item.variants) { setHtml(box, versionTags(item.v).map(t => '<b>' + t + '</b>').join('')); return; }
+  const short = label => label.replace('Legendado', 'LEG').replace('Dublado', 'DUB').replace('Dual áudio', 'DUAL').replace(/ · /g, ' ');
+  // more than fit: the first ones and always the one in use
+  const all = item.variants.map((v, n) => n), show = all.length > VERSIONS_SHOWN ? all.filter(n => n < VERSIONS_SHOWN - 1 || n === (item.sel < VERSIONS_SHOWN ? VERSIONS_SHOWN - 1 : item.sel)) : all;
+  setHtml(box, show.map(n => '<b' + (n === item.sel ? ' class="on"' : '') + '>' + escapeHtml(short(item.variants[n].label)) + '</b>').join('') + (all.length > show.length ? '<i>+' + (all.length - show.length) + '</i>' : ''));
 }
 function showGenres(d, max) {
   return String((d.info || {}).genre || d.item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean).slice(0, max);
@@ -4331,7 +4342,6 @@ function updateShowButtons() {
   $('sh-fav').textContent = isFav(item) ? '★ Favoritada' : '☆ Favoritar';
   $('sh-fav').classList.toggle('on', isFav(item));
   $('sh-ver').classList.toggle('hidden', !item.variants);
-  if (item.variants) $('sh-ver').textContent = 'Versão: ' + item.variants[item.sel].label;
   $('sh-trailer').classList.toggle('hidden', !(d.trailer || currentVariant(item).trailer));
 }
 const minutesLeft = ms => { const n = Math.max(1, Math.ceil(ms / 60000)); return n === 1 ? 'falta 1 min' : 'faltam ' + n + ' min'; };
@@ -4437,7 +4447,7 @@ function epParts(d, e, index, season, short) {
   };
 }
 function epRowHtml(p, attrs) {
-  return '<button class="ep' + p.cls + '" data-focusable ' + attrs + '><span class="num">' + p.num + '</span><span class="pic' + (p.noimg ? ' noimg' : '') + '">' + p.pic + '</span><span class="tx">' + p.tx + '</span><span class="end">' + p.end + '</span></button>';
+  return '<button class="ep' + p.cls + '" data-focusable ' + attrs + '><span class="num' + (p.num.length > 2 ? ' long' : '') + '">' + p.num + '</span><span class="pic' + (p.noimg ? ' noimg' : '') + '">' + p.pic + '</span><span class="tx">' + p.tx + '</span><span class="end">' + p.end + '</span></button>';
 }
 function epRowPatch(el, p) {
   const was = el.__p;

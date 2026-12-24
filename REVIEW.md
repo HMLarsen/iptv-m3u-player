@@ -141,6 +141,10 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Versions on the series page, 24 December 2026 (3.10.1).** Seen on the owner's TV: the tags of all versions stood together
+beside the episode count, so "LEG" showed with "Padrão" chosen. Now every version is there with the one in use filled, and the
+button says only "Versões". Episode numbers from 100 up are smaller: they almost touched the picture.
+
 **Series: new page, episode rows and end cards, 24 December 2026 (3.10.0).** From the owner's specification and six mockups
 (made with another AI, checked against his earlier rules). What it replaced: the panel of episodes beside the title, the
 episode in the place of the synopsis, the season pills over the video, the small "up next" card. The main button now goes on

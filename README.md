@@ -67,7 +67,7 @@ arrows, OK and Back; there are no colour-button functions.
   appears only when the provider sends it. A title with a single version
   still says what it is ("Legendado · FHD"). Buttons, in order: watch,
   trailer, watched, favourite.
-- **Series page:** wide picture, title, year, rating, seasons and versions,
+- **Series page:** wide picture, title, year, rating, seasons and versions (the one in use filled),
   synopsis, and a main button that names the episode it opens
   ("Continuar T1 E3 · faltam 12 min"): the one stopped halfway, else the
   one after the last watched. Three tabs, opened with OK, and nothing on

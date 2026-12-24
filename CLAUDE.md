@@ -593,7 +593,8 @@ playback:
     series has no wide picture. Specials (season 0) come last and are not counted. OK on a pill opens the season
     with the cursor on its first episode not watched. From 5 seasons on (`SEASON_PILLS`), "Todas as temporadas" and OK
     on the open season show the side sheet (`openSide('seasons')`). `pillSnap` shows whole pills only. Versions use
-    the same sheet.
+    the same sheet: the button says only "Versões"; the line under the title lists all of them with the one in use
+    filled (`renderShowVersions`; owner's request: tags of all versions together read as the one in use).
   - **Episode rows (`drawEps`, `showEp`, `EP_ROWS`):** absolutely placed; one row (`d.at`) is tall. Only the rows on
     screen and one beyond each edge exist, whatever the length of the season; moving changes two rows, scrolling
     moves the inner box. 3 rows, 4 at the reduced size, 3 at the enlarged. `epParts` gives the pieces of a row and
