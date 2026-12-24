@@ -658,5 +658,8 @@ playback:
 - Planned: TMDB data (the user creates the key and puts it in
   `config.js` himself; never ask to see it); sleep timer with a
   selectable duration.
-- Not yet confirmed on a real TV: the backup file (`documents` surviving
-  a reinstall, USB label detection), everything since 3.0.
+- Confirmed by the owner on the 2021 TV (23 Dec 2026, 3.9.6): favourites
+  come back by themselves after a reinstall (`documents` survives it) and
+  the live preview shows its picture.
+- Not yet confirmed on a real TV: the backup to a USB stick (label
+  detection), and "last seen" in the portal when a TV leaves with Home.

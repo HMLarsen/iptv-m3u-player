@@ -155,14 +155,14 @@ channel played in fullscreen. Other apps report the same on 2020 and 2021 sets: 
 in a window smaller than the screen. On engines marked `old-engine` the preview now uses the "fill" method and the whole
 screen keeps the chosen format (`FILL_SMALL`, `applyAspect`); the 2024 TV is unchanged. The fake player cannot show this:
 **any change to the video's place or format must be looked at on both TVs**, preview and fullscreen. Cost: a 4:3 channel is
-stretched in the preview of that TV only. **To confirm on the Q80A.**
+stretched in the preview of that TV only. **Confirmed on the Q80A by the owner the same day.**
 
 **Nothing lost in an update, 23 December 2026 (3.9.4).** The tool uninstalls the app before installing it, so
 what the user saved lives on in the copy alone. That copy took up to 10 minutes, was a single file, and an app that had failed
 to read it would write over it. Now: 3 minutes, two files in turns read back after writing, never an empty copy over a
 good one, never a write over copies that could not be read; the clean start of 3.7.1 is gone. The largest copy
-(676 KB) causes no long task with the CPU slowed 6x. **To confirm on a TV:** favourite, wait 3 minutes or leave the app,
-install again, and see it come back.
+(676 KB) causes no long task with the CPU slowed 6x. **Confirmed on the Q80A by the owner the same day:** installed
+again, the favourites came back by themselves.
 
 **Placeholders and episode pictures, 23 December 2026 (3.9.3).** From the owner's photos: on a cover with no
 picture the name touched the mark; both now have a fixed place with a clear space between them. An episode picture
