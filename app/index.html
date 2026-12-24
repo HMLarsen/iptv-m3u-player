@@ -221,17 +221,16 @@
     <div id="detail-backdrop"></div>
     <!-- a film or a series: hero, tabs and one pane at a time; the page itself never scrolls -->
     <section id="show">
-      <div id="sh-poster-box"><img id="sh-poster" alt=""></div>
+      <div id="sh-poster-box"><b id="sh-ini" class="ini"></b><img id="sh-poster" alt=""></div>
       <div class="sh-top"><span id="sh-from"></span><span id="sh-date"></span><span id="sh-clock"></span></div>
       <p id="sh-kicker"></p>
-      <h1 id="sh-title"></h1>
+      <div class="sh-name"><h1 id="sh-title"></h1><button id="sh-fav" aria-label="Favorito" data-focusable data-zone-item="sh-fav" data-down="sh-act"></button></div>
       <div id="sh-meta"></div>
       <p id="sh-plot"></p>
-      <div id="sh-act" data-zone="sh-act" data-dir="row" data-down="sh-tabs">
+      <div id="sh-act" data-zone="sh-act" data-dir="row" data-up="sh-fav" data-down="sh-tabs">
         <button id="sh-play" class="primary" data-focusable></button>
         <button id="sh-restart" class="hidden" data-focusable>Do início</button>
         <button id="sh-watched" class="hidden" data-focusable></button>
-        <button id="sh-fav" data-focusable></button>
         <button id="sh-ver" class="hidden" data-focusable>Versões</button>
         <button id="sh-trailer" class="hidden" data-focusable>Trailer</button>
       </div>

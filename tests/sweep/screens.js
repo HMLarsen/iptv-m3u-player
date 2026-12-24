@@ -55,7 +55,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => switchTab('movies', true)); await sleep(900); await shot('films-home');
   await ev(() => { ui.vodState.movies.cat = CAT_ALL; renderCats('movies'); renderVod(false); focusVodContent(); }); await key('ArrowDown'); await shot('films-grid');
   await ev(() => { const f = vodFilter('movies'); f.sort = 1; f.year = 2; f.unseen = 1; renderVod(false); focusZone('vod-filter'); }); await shot('films-filters-on');
-  await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page');
+  await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page'); await key('ArrowUp'); await shot('film-star'); await key('ArrowDown');
   await key('ArrowDown', 2); await shot('film-page-similar');
   await ev(() => document.getElementById('sh-play').click()); await sleep(1200); await ev(() => { __av.setPos(1500000); showOverlay('bar'); }); await shot('film-overlay');
   await key('ArrowRight', 4); await shot('film-seeking'); await key('Enter'); await sleep(300); await ev(() => showOverlay('menu')); await shot('film-menu');
@@ -77,7 +77,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await series('Série U'); await key('ArrowDown', 22); await shot('series-forty-episodes'); await key('Escape'); await key('ArrowRight'); await key('Enter'); await shot('series-details-long');
   await series('Série V'); await key('ArrowDown', 3); await shot('series-only-names');
   await ev(() => { settings.hideEpImages = true; }); await series('Série D'); await key('ArrowDown', 3); await shot('series-spoilers-hidden'); await ev(() => { settings.hideEpImages = false; });
-  await series('Dark'); await key('ArrowRight', 2); await key('Enter'); await shot('series-versions'); await key('Escape'); await series('Série W'); await key('ArrowDown', 2); await shot('series-no-answer');
+  await series('Dark'); await key('ArrowRight'); await key('Enter'); await shot('series-versions'); await key('Escape'); await series('Série W'); await key('ArrowDown', 2); await shot('series-no-answer');
   await ev(() => { closeDetail(); const real = apiGet; window.__real = real; apiGet = () => new Promise(() => {}); openDetail(data.series.items[5]); }); await shot('series-waiting'); await ev(() => { apiGet = window.__real; });
   // ---- episodes over the video, and the cards over the last seconds
   await series('Série C'); await ev(() => { playEpisode('1', 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900);

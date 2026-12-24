@@ -39,7 +39,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const early = await p.evaluate(() => { const el = id => document.getElementById(id), h = id => Math.round(el(id).getBoundingClientRect().height), block = id => !el(id).textContent && h(id) >= 28 && /gradient/.test(getComputedStyle(el(id)).backgroundImage);
       return { loading: el('detail').classList.contains('loading'), waiting: ['sh-kicker', 'sh-meta', 'sh-plot', 'sh-facts'].filter(block), actTop: el('sh-act').offsetTop, facts: h('sh-facts'),
         sim: document.querySelectorAll('#sh-more .simcard.sk').length, title: el('sh-title').textContent.length > 0,
-        focus: document.activeElement.id, moving: (document.getAnimations ? document.getAnimations() : []).filter(a => a.effect && a.effect.target && el('show').contains(a.effect.target) && a.effect.target.id !== 'sh-poster-box').length }; });
+        focus: document.activeElement.id, moving: (document.getAnimations ? document.getAnimations() : []).filter(a => a.effect && a.effect.target && el('show').contains(a.effect.target) && a.effect.target.id !== 'sh-poster').length }; });
     console.log(tab, 'loading :', JSON.stringify(early));
     if (!early.loading || early.waiting.length !== 4 || early.facts < 200 || early.sim !== 2 || !early.title || early.focus !== 'sh-play') bad(tab + ': placeholders while loading');
     if (early.moving) bad(tab + ': placeholders must not be animated');

@@ -82,9 +82,11 @@
 .no-fgap .il-next > :not(:last-child) { margin-right: 16px; }
 .no-fgap #hero-meta > :not(:last-child) { margin-right: 10px; }
 .no-fgap .pair-card > :not(:last-child) { margin-right: 56px; }
+.no-fgap .sh-name > :not(:last-child) { margin-right: 24px; }
 .no-fgap #sh-meta > :not(:last-child) { margin-right: 26px; }
 .no-fgap #sh-vers > :not(:last-child) { margin-right: 10px; }
 .no-fgap #sh-act > :not(:last-child) { margin-right: 16px; }
+.no-fgap .film #sh-act > :not(:last-child) { margin-right: 14px; }
 .no-fgap #sh-tabs > :not(:last-child) { margin-right: 14px; }
 .no-fgap #sh-prog > :not(:last-child) { margin-right: 18px; }
 .no-fgap .tab-info #sh-info-pane > :not(:last-child) { margin-right: 70px; }
@@ -101,7 +103,6 @@
 .no-inset .poster .cover img { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset #hero::after { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset .layer { top: 0; right: 0; bottom: 0; left: 0; }
-.no-inset #detail-backdrop { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset #detail::after { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset #loading { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset #loading.small { top: auto; right: auto; bottom: auto; left: auto; }

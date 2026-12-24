@@ -526,6 +526,9 @@ playback:
   pills, cards and `epPics`. Anything new the page starts must be stopped there too.
 - **A boolean passed to `classList.toggle` must be a real boolean**
   (`!!value`): `undefined` makes it flip instead of turning off.
+- **Genres (`genreNames`):** nothing is translated (owner's decision). When the provider sends English names, the
+  Portuguese names of the title's own categories stand in for them, only those that are a genre (never Legendados,
+  Lançamentos or a studio); with none, the English ones stay.
 - **Home banner line (`#hero-meta`):** year, length and rating as small
   chips (`.hm-chip`, rating with a comma), then up to three genres and
   the category as plain text, without repeats. While it waits:
@@ -567,11 +570,16 @@ playback:
 - **Title page (`#show`, section "page of a film or a series" of `app.js`; 3.10.0 for series, from the owner's
   specification and mockups; 3.11.0 for films, at his request, 24 Dec 2026).** One page for both: `#show.film` marks a
   film, `isSeries()` tells them apart. There is no other film page: never bring one back.
+  - **Hero (owner's layout, 24 Dec 2026, 3.12.0):** the poster stands on the left, from the top of the page to the end
+    of the buttons (`--pw`, `--ph`, `--pg`: width, height and gap, set per kind, size and `.slim`); all the text is one
+    column beside it. The favourite is only a star beside the title (`#sh-fav`): Up from the buttons, never in their row.
+    The wide picture is large and far to the right, partly off the screen, so its middle stands clear of the text; the
+    dark layer behind the text is what keeps it readable over a bright picture: look at it with one before changing it.
+    A title with no poster shows its initials there.
   - **A film** (`renderFilm`) has two tabs, "Detalhes" (open at first) and "Relacionados". With no episodes to list,
-    the whole hero stays above the details: synopsis of 4 lines (6 at the reduced size; `.long` = smaller text before
-    cutting) and up to six buttons in one row: watch / go on, from the start, watched, favourite, versions, trailer.
-    The poster ends above the buttons: the row can be as wide as the page. `.slim` = the hero without synopsis,
-    buttons and poster (Relacionados; Detalhes of a series). The card drops its last groups if they do not fit.
+    the whole hero stays above the details, with a larger poster and synopsis (`.long` = smaller text before cutting)
+    and up to five buttons: watch / go on, from the start, watched, versions, trailer. `.slim` = small poster, no
+    synopsis and no buttons (Relacionados; Detalhes of a series). The card drops its last groups if they do not fit.
   - **The page never scrolls.** Hero, three tabs (`showTab`: `eps`, `info`, `rel`), one pane. Every block of the
     hero has a fixed height: a season with other texts moves nothing. **Tabs open with OK**, like the top bar.
   - **Main button (`nextToWatch`, owner's rule):** it goes on after the **furthest** episode watched,
@@ -579,8 +587,7 @@ playback:
     beyond that one or was played after the last mark. Specials do not count as the furthest. The button always names the episode it opens.
   - **Seasons:** the hero follows the season when the provider sends its text or cover (`renderShowSeasonText`,
     line "Temporada 2 · 2022"); the picture on screen stays until the next one is ready (`setShowPoster`), and the
-    neighbours' covers are fetched ahead. The cover on the right shows when the season has its own, or when the
-    series has no wide picture. Specials (season 0) come last and are not counted. OK on a pill opens the season
+    neighbours' covers are fetched ahead. The poster is the season's cover when it has one, else the series'. Specials (season 0) come last and are not counted. OK on a pill opens the season
     with the cursor on its first episode not watched. From 5 seasons on (`SEASON_PILLS`), "Todas as temporadas" and OK
     on the open season show the side sheet (`openSide('seasons')`). While the row of pills goes on
     to a side, that end fades out over a pill cut in half and the chosen one stands whole, clear of the fade

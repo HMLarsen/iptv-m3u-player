@@ -39,7 +39,24 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     return { btns, facts, versions: hero.querySelectorAll('b').length, on: hero.querySelectorAll('.on').length, fits: facts_.getBoundingClientRect().bottom <= facts_.parentNode.getBoundingClientRect().bottom + 1 };
   });
   console.log('title page   :', JSON.stringify(page));
-  if (page.btns.indexOf('sh-watched') === -1 || page.btns.indexOf('sh-fav') !== page.btns.indexOf('sh-watched') + 1 || page.btns[0] !== 'sh-play' || !page.btns.includes('sh-ver')) console.log('LASTERROR title page: favourite must come right after watched');
+  if (page.btns[0] !== 'sh-play' || !page.btns.includes('sh-watched') || !page.btns.includes('sh-ver') || page.btns.includes('sh-fav')) console.log('LASTERROR title page: buttons in the row (the favourite is the star beside the title)');
+  // the star: beside the title, Up from the buttons, Down back to them; the poster on the left of every text, at the three sizes
+  for (const sc of [0, 1, 2]) for (const kind of ['movies', 'series']) {
+    const g = await p.evaluate(async a => { const wait = ms => new Promise(r => setTimeout(r, ms)), box = id => document.getElementById(id).getBoundingClientRect();
+      settings.uiScale = a[0]; applyUiScale(); closeDetail(); openDetail(getIndex(data[a[1]].items).visible.filter(i => i.variants)[0]); await wait(700);
+      const poster = box('sh-poster-box'), star = box('sh-fav'), title = box('sh-title'), act = box('sh-act'), bar = box('sh-tabs');
+      document.getElementById('sh-play').focus(); move('up'); const up = document.activeElement.id; move('down'); const down = document.activeElement.id;
+      return { up, down, star: star.left >= title.right && star.left - title.right < 60 && star.top < title.bottom && star.bottom > title.top, text: document.getElementById('sh-fav').textContent.length,
+        left: ['sh-title', 'sh-meta', 'sh-plot', 'sh-act'].every(id => box(id).left > poster.right + 10), end: Math.round(Math.abs(poster.bottom - act.bottom)), over: poster.bottom < bar.top }; }, [sc, kind]);
+    console.log('hero ' + kind + ' ' + sc + ':', JSON.stringify(g));
+    if (g.up !== 'sh-fav' || !/^sh-(play|watched|ver|trailer)$/.test(g.down) || !g.star || g.text !== 1 || !g.left || g.end > 6 || !g.over) console.log('LASTERROR title page: star or poster out of place (' + kind + ', size ' + sc + ')');
+  }
+  await p.evaluate(async () => { settings.uiScale = 0; applyUiScale(); closeDetail(); switchTab('movies', true); openDetail(getIndex(data.movies.items).visible.filter(i => i.variants)[0]); await new Promise(r => setTimeout(r, 700)); });
+  // genres: a list that sends them in English shows the Portuguese names of the title's categories; nothing is translated
+  const gen = await p.evaluate(() => { const of = (genre, cats) => genreNames({ genre, cats: cats.reduce((o, c) => Object.assign(o, { [c]: true }), {}) }, null, 4).join('+');
+    return [of('Action & Adventure, Drama', ['Séries | Ação e Aventura', 'Séries | Legendadas', 'Netflix']), of('Sci-Fi & Fantasy', ['Séries | Lançamentos 2026', 'Netflix']), of('Ação, Drama', ['Filmes | Comédia']), of('Comedy', ['Filmes de Comédia'])]; });
+  console.log('genres       :', JSON.stringify(gen));
+  if (gen.join(' | ') !== 'Drama+Ação e Aventura | Sci-Fi & Fantasy | Ação+Drama | Comédia') console.log('LASTERROR genres: Portuguese names of the list first, never a translation');
   if (page.facts.includes('Versões') || page.versions < 2 || page.on !== 1) console.log('LASTERROR title page: versions belong only to the line under the title');
   if (!page.fits) console.log('LASTERROR title page: the card of details does not fit');
   // fullscreen: the clock is on the right for a film, an episode and a channel, at the three sizes

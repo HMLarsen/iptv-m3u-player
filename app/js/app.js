@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.11.0';
+const VERSION = '3.12.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -146,6 +146,23 @@ const CAT_ICONS = {};
 CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';CAT_ICONS[CAT_RECENT] = 'clock';
 // The provider starts every category with its section ("Canais |", "Filmes |", "Séries |"); on screen that prefix says nothing.
 function catPlain(name) { return String(name || '').replace(/^\s*(?:canais|filmes|s[eé]ries)\s*[|:–-]\s*/i, ''); }
+/*
+ * Genres of a title, in Portuguese when the list allows it (nothing is translated): a provider that sends them in
+ * English has the title in a category named after its genre ("Séries | Ação"). Those names stand in for the English
+ * ones; categories that are not a genre (Legendados, Lançamentos, a studio) do not count.
+ */
+const GENRE_EN = /\b(action|adventure|animation|comedy|documentary|family|fantasy|history|horror|kids|music|mystery|news|sci-?fi|science|soap|sport|sports|talk|thriller|movie|war|western)\b/i;
+const GENRE_PT = new Set(('acao animacao animacoes anime animes aventura aventuras biografia comedia comedias crime crimes desenho desenhos ' +
+  'documentario documentarios dorama doramas drama dramas familia fantasia faroeste ficcao guerra historia infantil infantis misterio ' +
+  'musical musicais nacional nacionais novela novelas policial policiais religioso religiosos romance romances suspense terror').split(' '));
+function genreNames(item, info, max) {
+  const all = String((info || {}).genre || item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean), pt = all.filter(g => !GENRE_EN.test(g));
+  if (pt.length < all.length) Object.keys(item.cats || {}).concat(item.cat || []).forEach(c => {
+    const name = catPlain(c).replace(/^(?:filmes|s[eé]ries) /i, '').replace(/^de /i, ''), plain = normalize(name);
+    if (plain.split(/[^a-z]+/).some(x => GENRE_PT.has(x)) && !/legendad|dublad|lancament/.test(plain) && !pt.some(g => normalize(g) === plain)) pt.push(name);
+  });
+  return (pt.length ? pt : all).slice(0, max);
+}
 function catText(name) { return CAT_ICONS[name] ? name.replace(/^\S+\s+/, '') : catPlain(name); }
 function catHtml(name) { return CAT_ICONS[name] ? ic(CAT_ICONS[name], true) + escapeHtml(catText(name)) : escapeHtml(catPlain(name)); }
 // In the side column the two longest names would be cut: a shorter one there, the full one as heading of the list.
@@ -3248,7 +3265,7 @@ function fillHero(item, info) {
   const duration = fmtDuration(info.duration);
   // year, length and rating as small chips (the look of the title page), then genres and category as plain text
   const chip = (text, cls) => text ? '<span class="hm-chip' + (cls || '') + '">' + escapeHtml(text) + '</span>' : '';
-  const genres = String(info.genre || item.genre || '').split(/\s*[,/|]\s*/).filter(Boolean).slice(0, 3);
+  const genres = genreNames(item, info, 3);
   const at = item.kind === 'series' ? resume.series[item.key] : null;
   const going = at && at.pos > 15000 && !isSeen(item.key, at.ep) ? 'Continuar T' + at.season + ' E' + at.num + (at.dur > at.pos ? ' · ' + minutesLeft(at.dur - at.pos) : '') : '';
   setHtml($('hero-meta'), chip(going, ' go') + chip(year) + chip(duration) + chip(rating && +rating ? '★ ' + String(Math.round(+rating * 10) / 10).replace('.', ',') : '', ' star') +
@@ -3807,7 +3824,8 @@ function fillDetail(item, res, switching) {
     const backdrop = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
     if (backdrop) { setBackdrop(backdrop); $('detail').classList.remove('no-pic'); }
     const cover = info.movie_image || info.cover_big || info.cover;
-    if (cover && !item.logo && item.kind === 'movie') setShowPoster(cover);
+    ui.detail.cover = cover || '';
+    if (cover && !item.logo) setShowPoster(cover);
   }
   if (item.kind === 'movie') renderFilm();
   else {
@@ -4096,8 +4114,9 @@ function openShow(item) {
   $('sh-plot').classList.remove('long'); $('sh-note').classList.add('hidden');
   setHtml(epBox(), ''); epBox().__of = null; clearPills(); setHtml($('sh-rel'), '');
   setHtml($('sh-more'), new Array(film ? 3 : 5).join('<span class="simcard sk"></span>')); $('sh-more-wrap').classList.remove('hidden');   // still blocks until the similar titles are worked out
+  $('sh-ini').textContent = initials(item.name);
   setShowPoster('');   // never the picture of the title that was here before
-  if (film) setShowPoster(item.logo);
+  setShowPoster(item.logo);
   $('sh-tabs').querySelector('[data-tab="rel"]').classList.remove('hidden');
   $('sh-tabs').querySelector('[data-tab="eps"]').classList.toggle('hidden', film);
   closeSide(); showTab(film ? 'info' : 'eps');
@@ -4131,8 +4150,9 @@ function showTab(name) {
 function showExits() {
   const d = ui.detail, many = d.seasonKeys && d.seasonKeys.length > 1;
   $('sh-tabs').setAttribute('data-down', d.tab === 'info' ? 'sh-more' : (d.tab === 'rel' ? 'sh-rel' : ($('sh-note').classList.contains('hidden') ? (many ? 'sh-seasons' : 'sh-eps') : 'sh-retry')));
-  // without the buttons there is nothing above the tabs
-  if (!$('show').classList.contains('slim')) $('sh-tabs').setAttribute('data-up', 'sh-act'); else $('sh-tabs').removeAttribute('data-up');
+  // without the buttons the star beside the title comes right above the tabs
+  const slim = $('show').classList.contains('slim');
+  $('sh-tabs').setAttribute('data-up', slim ? 'sh-fav' : 'sh-act'); $('sh-fav').setAttribute('data-down', slim ? 'sh-tabs' : 'sh-act');
 }
 
 /* Hero: line under the title, buttons, and what follows the season (picture, synopsis, line above the title). */
@@ -4169,9 +4189,7 @@ function renderShowVersions() {
   const all = item.variants.map((v, n) => n), show = all.length > VERSIONS_SHOWN ? all.filter(n => n < VERSIONS_SHOWN - 1 || n === (item.sel < VERSIONS_SHOWN ? VERSIONS_SHOWN - 1 : item.sel)) : all;
   setHtml(box, show.map(n => '<b' + (n === item.sel ? ' class="on"' : '') + '>' + escapeHtml(short(item.variants[n].label)) + '</b>').join('') + (all.length > show.length ? '<i>+' + (all.length - show.length) + '</i>' : ''));
 }
-function showGenres(d, max) {
-  return String((d.info || {}).genre || d.item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean).slice(0, max);
-}
+const showGenres = (d, max) => genreNames(d.item, d.info, max);
 function renderShowSeasonText() {
   const d = ui.detail, about = (d.seasonAbout || {})[String(d.season)] || {}, many = d.seasonKeys.length > 1;
   const cover = many ? about.cover : '', plot = many ? about.overview : '';
@@ -4179,7 +4197,7 @@ function renderShowSeasonText() {
   const own = !!(cover || plot) && d.tab === 'eps', year = fmtDay(about.air).slice(-4);
   $('sh-kicker').textContent = (own ? [seasonName(d.season), year] : ['Série'].concat(showGenres(d, 2))).filter(Boolean).join(' · ');
   $('sh-plot').textContent = plot || d.plot || '';
-  setShowPoster(cover || ($('detail').classList.contains('no-pic') ? d.item.logo : ''));
+  setShowPoster(cover || d.item.logo || d.cover);
   // the covers of the seasons beside this one, so changing season shows them at once
   const at = d.seasonKeys.indexOf(d.season);
   d.near = [d.seasonKeys[at - 1], d.seasonKeys[at + 1]].map(k => webUrl(((d.seasonAbout || {})[k] || {}).cover)).filter(Boolean).map(src => { const img = new Image(); img.src = thumbUrl(src); return img; });
@@ -4196,20 +4214,22 @@ function renderFilm() {
   d.ready = true;
   if (d.tab === 'info') renderShowFacts();
 }
-// The picture on the right (the poster of a film, a season's cover, or the series' when it has no wide picture). The one on screen
-// stays until the next is ready: it never blinks and never shows an empty frame.
+// The picture on the left: the poster of the title, or the cover of the season. The one on screen stays until the
+// next is ready, so it never blinks; a title without any shows its initials.
 function setShowPoster(url) {
   const box = $('sh-poster-box'), img = $('sh-poster');
   const full = webUrl(url); url = full ? thumbUrl(full) : '';
   if (box.__url === url) return;
   box.__url = url;
-  if (!url) { box.classList.remove('on'); return; }
+  const none = () => { box.classList.remove('on'); box.classList.add('noimg'); };
+  if (!url) { none(); return; }
+  if (!box.classList.contains('on')) box.classList.remove('noimg');   // a still block while it comes
   const pre = new Image();
-  pre.onload = () => { if (box.__url === url) { if (logoGone(pre) && isImgurHost(url)) box.classList.remove('on'); else { img.src = url; box.classList.add('on'); } } };
+  pre.onload = () => { if (box.__url === url) { if (logoGone(pre) && isImgurHost(url)) none(); else { img.src = url; box.classList.add('on'); } } };
   pre.onerror = () => {
     if (box.__url !== url) return;
     if (url !== full) box.__url = url = pre.src = full;   // no smaller size of it: the original
-    else box.classList.remove('on');
+    else none();
   };
   pre.src = url;
 }
@@ -4225,7 +4245,7 @@ function updateDetailButtons() {
   setHtml($('sh-play'), ic('play', true) + label + escapeHtml(where) + (more ? '<small>· ' + more + '</small>' : ''));
   $('sh-restart').classList.toggle('hidden', !(film && label === 'Continuar'));
   // the state when it is on, the action when it is off
-  $('sh-fav').textContent = isFav(item) ? (film ? '★ Favorito' : '★ Favoritada') : '☆ Favoritar';
+  $('sh-fav').textContent = isFav(item) ? '★' : '☆';
   $('sh-fav').classList.toggle('on', isFav(item));
   const mark = $('sh-watched'), done = film && isWatched(item);
   mark.classList.toggle('hidden', !film); mark.classList.toggle('done', done);
@@ -6005,7 +6025,7 @@ function menuAction(id) {
       openPanel('about', 'Sobre', '<p class="ab-title">' + escapeHtml(about.name) + '</p>' +
         (meta.length ? '<p class="ab-meta">' + meta.map(m => '<span>' + escapeHtml(m) + '</span>').join('') + '</p>' : '') +
         '<p class="panel-text ab-plot">' + escapeHtml(info.plot || info.description || about.plot || 'Sem sinopse disponível.') + '</p>' +
-        row('Gêneros', list(info.genre || about.genre, 4)) + row('Direção', list(info.director, 2)) + row('Elenco', list(info.cast || info.actors || about.cast, 4)));
+        row('Gêneros', genreNames(about, info, 4)) + row('Direção', list(info.director, 2)) + row('Elenco', list(info.cast || info.actors || about.cast, 4)));
       break;
     }
     case 'audio':
@@ -6337,7 +6357,8 @@ function activate(el, fromMouse) {
     if (vod) openDetail(vod);
     return;
   }
-  if (name.indexOf('sh-') === 0 && zone !== $('sh-act')) { activateShow(name, el); return; }
+  // the buttons and the star of the title page answer to their own click
+  if (name.indexOf('sh-') === 0 && name !== 'sh-act' && name !== 'sh-fav') { activateShow(name, el); return; }
   if (name === 'un-act') { endCardAction(el.getAttribute('data-act')); return; }
   if (name === 'un-sim') { const sim = (ui.next.list || [])[+el.getAttribute('data-i')]; if (sim) leaveEndCard(sim); return; }
   if (name === 'ppause') { togglePause(); return; }

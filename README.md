@@ -61,13 +61,15 @@ arrows, OK and Back; there are no colour-button functions.
   for series, genre.
 - Versions of the same title (dubbed, subtitled, 4K, extended) are grouped
   and chosen on the title page.
-- **Film page**, on the same layout as the series: genres, title, year,
+- **Film page**, on the same layout as the series: poster on the left, then genres,
+  title with the favourite star beside it, year,
   rating, length, age rating and versions (the one in use filled), the
-  synopsis, the poster and one row of buttons: watch ("Continuar · faltam
-  1h 30min"), from the start, watched, favourite, versions, trailer. Two
+  synopsis and one row of buttons: watch ("Continuar · faltam
+  1h 30min"), from the start, watched, versions, trailer. Two
   tabs: **Detalhes** (release, country, cast, genres, direction, category,
   file) and **Relacionados**. A field appears only when the provider sends it.
-- **Series page:** wide picture, title, year, rating, seasons and versions (the one in use filled),
+- **Series page:** poster on the left (the season's when it has one), wide picture on the right, title with
+  the favourite star, year, rating, seasons and versions (the one in use filled),
   synopsis, and a main button that names the episode it opens
   ("Continuar T1 E3 · faltam 12 min"): the one stopped halfway, else the
   one after the last watched. Three tabs, opened with OK, and nothing on

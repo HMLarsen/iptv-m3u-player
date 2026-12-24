@@ -141,6 +141,14 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Title page: poster on the left, star beside the title, 24 December 2026 (3.12.0).** The owner's layout, for films and
+series. The wide picture moved to the right and got larger; it was tried over a scene with a bright moon behind the
+synopsis, which is what set the dark layer and the width of the text: **look at the page with a bright, detailed picture,
+the mock one is a flat colour.** Found by the tests: OK on the star did nothing (its zone was not one of the buttons').
+Genres that come in English give way to the Portuguese names of the title's categories. Full UI suite green, eight
+scripts also in Chromium 76, 92 screens compared at the three sizes, CodeQL with the two known results, series page 58 ms
+with the CPU six times slower. **To confirm on both TVs:** the text over real pictures.
+
 **Films on the page of the series, 24 December 2026 (3.11.0).** Asked by the owner. Films and series now share one page
 (`#show`); the old film page, its styles and its placeholders are gone. Found while looking at the pictures and fixed: six
 buttons ran under the poster (it now ends above them) and the longest synopsis showed a cut line at the reduced size.
