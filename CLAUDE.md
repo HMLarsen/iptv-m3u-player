@@ -264,7 +264,8 @@ playback:
   24 Dec 2026):** real buttons with the focus (zones `un-act`, `un-sim`), so arrows go to the card, not to the
   video. Three kinds: `ep` (next episode or next season, with a countdown; starts by itself), `end` (last of the
   series) and `film` (watch again, details, close, three similar titles): these two never start anything. Any arrow
-  stops the countdown (`ui.nextHeld`): then the end of the video starts nothing. **`player.ended`** = the video is
+  stops the countdown (`ui.nextHeld`): then the end of the video starts nothing. In `ep` the two buttons fill the
+  card, "Episódios" left and "Assistir agora" right, with the focus on the right one. **`player.ended`** = the video is
   over, its connection closed, and the card waits over black (`restOnCard`); `player.item` is still set, so any
   code that asks "is something playing" must look at both. Back: during the credits only the card goes, after the
   end it leaves the player. While the card is up `showOverlay('brief')` does nothing.

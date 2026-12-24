@@ -1412,6 +1412,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .next .un-top { display: block; }
 .next #un-pic { width: 100%; height: 250px; margin: 0 0 18px; }
 .next #un-title { -webkit-line-clamp: 1; }
+.next #un-act button { flex: 1 1 0; min-width: 0; padding: 0 12px; justify-content: center; }   /* two equal halves of the card, the main one at the right */
 
 /* reduced: more rows, and nothing under 18 px on the screen (20.5 px here) */
 .ui-small .season small, .ui-small .ep:focus .chip, .ui-small #sh-vers b, .ui-small #sh-facts dt, .ui-small .ep.mini .m, .ui-small .ep.mini .end { font-size: 21px; }

@@ -83,7 +83,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await series('Série C'); await ev(() => { playEpisode('1', 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900);
   await ev(() => showOverlay('menu')); await shot('episode-menu'); await ev(() => menuAction('episodes')); await shot('episode-panel-episodes'); await key('ArrowUp'); await key('Enter'); await shot('episode-panel-seasons'); await key('ArrowDown'); await key('Enter'); await shot('episode-panel-other-season'); await key('Escape'); await ev(() => menuAction('about')); await shot('episode-panel-about'); await key('Escape');
   const last = async (season, index) => { await ev(a => { hideOverlay(); playEpisode(a[0], a[1], 0); }, [season, index]); await sleep(1300); await ev(() => { __av.setPos(player.dur - 15000); }); await sleep(1000); };
-  await last('1', 2); await shot('episode-next'); await key('ArrowRight'); await shot('episode-next-stopped'); await last('1', 7); await shot('episode-next-season'); await last('3', 7); await key('ArrowDown'); await shot('episode-end-of-series');
+  await last('1', 2); await shot('episode-next'); await key('ArrowLeft'); await shot('episode-next-stopped'); await last('1', 7); await shot('episode-next-season'); await last('3', 7); await key('ArrowDown'); await shot('episode-end-of-series');
   await ev(() => { exitFullscreen(); }); await sleep(400); await shot('series-page-after-watching'); await ev(() => closeDetail());
   // ---- search
   await ev(() => openSearch('all')); await shot('search-empty'); await p.keyboard.press('a'); await sleep(600); await shot('search-results'); await key('ArrowRight', 6); await key('ArrowDown', 2); await shot('search-results-lower');

@@ -18,9 +18,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   await series(); await play('1', 0); check('no card in the middle', !(await card()).on);
   await nearEnd(); const a = await card();
-  check('next episode: what comes, whose, how long, and the countdown', a.on && /^Próximo episódio em (19|20) s$/.test(a.k) && a.title === 'T1 E2 · Capítulo 2' && /^Série C — O Mistério · 42 min$/.test(a.meta) && a.bar && a.focus === 'play' && a.btns.join() === 'Assistir agora,Episódios' && /T1 E1 · Capítulo 1$/.test(a.now), a);
+  check('next episode: what comes, whose, how long, and the countdown', a.on && /^Próximo episódio em (19|20) s$/.test(a.k) && a.title === 'T1 E2 · Capítulo 2' && /^Série C — O Mistério · 42 min$/.test(a.meta) && a.bar && a.focus === 'play' && a.btns.join() === 'Episódios,Assistir agora' && /T1 E1 · Capítulo 1$/.test(a.now), a);
   check('the bar of the player is not under it', (await state()).menu === 'none'); await sleep(1500); check('it counts down', (await card()).k !== a.k);
-  await key('ArrowRight'); const held = await card(); check('an arrow stops the countdown and moves', /contagem parada/.test(held.k) && !held.bar && held.focus === 'episodes', held);
+  const halves = await p.evaluate(() => { const b = [...$('un-act').children].map(x => x.getBoundingClientRect()), pic = $('un-pic').getBoundingClientRect(); return { order: [...$('un-act').children].map(x => x.getAttribute('data-act')).join(), equal: Math.abs(b[0].width - b[1].width) < 2, full: Math.abs(b[0].left - pic.left) < 2 && Math.abs(b[1].right - pic.right) < 2 }; });
+  check('episodes at the left, watch now at the right, the two across the whole card', halves.order === 'episodes,play' && halves.equal && halves.full, halves);
+  await key('ArrowLeft'); const held = await card(); check('an arrow stops the countdown and moves', /contagem parada/.test(held.k) && !held.bar && held.focus === 'episodes', held);
   await key('Enter'); await sleep(300); const pan = await state(); check('Episódios opens the list; the card steps aside', pan.panel === 'episodes' && !(await card()).on && pan.ep === '1/0', pan);
   await key('Escape', 2); await sleep(1200); check('and comes back, still stopped', /contagem parada/.test((await card()).k));
   await p.evaluate(() => __av.end()); await sleep(400); const end = await state(); check('stopped: at the end nothing starts by itself, no connection is open', end.full && end.ended && end.ep === '1/0' && /NONE|IDLE/.test(end.av) && (await card()).on, end);

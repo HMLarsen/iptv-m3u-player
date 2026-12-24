@@ -141,6 +141,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Card of the next episode seen on the owner's TV, 24 December 2026 (3.12.1).** At his request "Episódios" stands at the
+left and "Assistir agora" at the right, the two across the whole card.
+
 **Title page: poster on the left, star beside the title, 24 December 2026 (3.12.0).** The owner's layout, for films and
 series. The wide picture moved to the right and got larger; it was tried over a scene with a bright moon behind the
 synopsis, which is what set the dark layer and the width of the text: **look at the page with a bright, detailed picture,

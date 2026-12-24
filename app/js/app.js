@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.12.0';
+const VERSION = '3.12.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -5218,7 +5218,7 @@ function showEndCard(item, offer) {
     $('un-title').textContent = label + (e.title && e.title !== label ? ' · ' + e.title : '');
     $('un-meta').textContent = [base.name, fmtDuration(e.duration)].concat(tags).filter(Boolean).join(' · ');
     $('un-plot').textContent = secret ? (e.plot ? 'Sinopse oculta até assistir' : '') : e.plot;
-    setHtml($('un-act'), btn('play', 'Assistir agora', 'play', true) + btn('episodes', 'Episódios'));
+    setHtml($('un-act'), btn('episodes', 'Episódios') + btn('play', 'Assistir agora', 'play', true));
     offer.list = [];
   } else {
     const film = offer.kind === 'film', rating = ratingOf({ rating: info.rating || base.rating }), logo = webUrl(base.logo);
@@ -5235,7 +5235,7 @@ function showEndCard(item, offer) {
   $('un-sim').__last = $('un-act').__last = null;
   showPictures($('un-sim'));
   card.classList.remove('hidden');
-  $('un-act').firstElementChild.focus();
+  $('un-act').querySelector('.primary').focus();
 }
 function hideUpNext() {
   if ($('up-next').contains(document.activeElement)) document.activeElement.blur();
