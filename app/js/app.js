@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.10.1';
+const VERSION = '3.10.3';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3612,28 +3612,30 @@ function showSetCard(id) {
     (opts.length ? '<dl class="sc-opts">' + opts.map(o => '<div' + (o[2] ? ' class="on"' : '') + '><dt>' + o[0] + '</dt><dd>' + o[1] + '</dd></div>').join('') + '</dl>' : '') +
     (info.actions ? '<div id="set-actions" class="list" data-zone="set-card" data-left="settings">' + info.actions() + '</div>' : ''));
 }
-// Never leaves a row cut in half at the top of the settings list: the cut one is scrolled out whole.
+
+/*
+ * The settings list: headings and options are rows of one height, a whole number of them on screen, and the list
+ * moves by whole rows, so none is ever cut. A heading comes into view with the first option under it.
+ */
+const SET_PITCH = 76;   // at least a 68 px row + the 8 px gap; rows grow to fill the column (--row-h)
+function fitSettings() {
+  const list = $('settings-list');
+  if (!list.offsetHeight) return;
+  list.__k = uiScale();
+  fitRows(list, SET_PITCH, ['st-up', 'st-down'], false, true);
+  settingsSnap(list, list.contains(document.activeElement) ? document.activeElement : null);
+}
 function settingsSnap(list, focused) {
-  list.style.paddingBottom = '';   // extra room given by the last snap (see below)
-  focused.scrollIntoView({ block: 'nearest' });
-  const top = list.getBoundingClientRect().top;
-  for (let node = list.firstElementChild; node; node = node.nextElementSibling) {
-    const r = node.getBoundingClientRect();
-    if (r.bottom <= top + 1) continue;
-    if (r.top < top - 1) {
-      // a row cut by the top edge: shown whole when it is the focused one, otherwise moved out of sight
-      // (8 px is less than the gap between rows, so no sliver of the neighbour shows). At the end of the
-      // list there is nothing left to scroll: it then gets just enough room after its last row.
-      const k = uiScale();
-      if (node === focused) list.scrollTop -= (top - r.top) / k + 8;
-      else {
-        const step = (r.bottom - top) / k + 8, short = list.scrollTop + step - (list.scrollHeight - list.clientHeight);
-        if (short > 0) list.style.paddingBottom = Math.ceil(parseFloat(getComputedStyle(list).paddingBottom) + short) + 'px';
-        list.scrollTop += step;
-      }
-    }
-    break;
+  if (list.__k !== uiScale()) { fitSettings(); return; }
+  const rows = Array.prototype.filter.call(list.children, n => n.offsetParent !== null), at = rows.indexOf(focused), n = list.__rows;
+  let first = list.__first || 0;
+  if (at >= 0) {
+    const from = at && rows[at - 1].classList.contains('s-sec') ? at - 1 : at;
+    if (from < first) first = from; else if (at > first + n - 1) first = at - n + 1;
   }
+  list.__first = first = Math.max(0, Math.min(first, rows.length - n));
+  list.scrollTop = first * list.__pitch;
+  setMarks(list, first > 0, first + n < rows.length);
 }
 // Redraws the card for the option it is showing, unless the cursor is inside it.
 function refreshSetCard() {
@@ -4023,14 +4025,6 @@ function clearRowMarks(box, marks) {
   box.__marks = null; box.__above = false; box.__below = false;
   $(marks[0]).classList.add('hidden'); $(marks[1]).classList.add('hidden');
 }
-// Any other scrolling list (settings): the arrows follow how far it is scrolled.
-function scrollMarks(box, marks) {
-  const height = box.offsetHeight;
-  if (box.__placed !== height) { box.__placed = height; placeMarks(box, marks, height, 22); }   // again after an interface size change
-  // "more below" = the last row is not fully in view yet (the padding under it does not count)
-  const last = box.lastElementChild;
-  setMarks(box, box.scrollTop > 4, !!last && last.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 2);
-}
 // Windowed lists (channels, film and series grid) already scroll by whole rows: the arrows follow their position.
 function winMarks(box) {
   const w = box.__win;
@@ -4153,21 +4147,20 @@ function episodeItem(series, season, index) {
 }
 
 /*
- * Episode opened by the main button of a series:
- * - the one stopped halfway, unless something was marked or watched after that;
- * - else the first one not watched after the last one watched (watched up to 10 with 1 and 2 left out: 11);
- * - else the first not watched anywhere; else, all watched, the first again.
- * "Last watched" is `l` in the series' record; data from before it existed uses the furthest one watched.
+ * Episode opened by the main button of a series (owner's rule): it goes on after the furthest episode watched,
+ * in the order of the seasons and whatever was marked last (10 watched, then 1 marked by hand: still 11).
+ * - an episode stopped halfway comes first when it is beyond that one, or was played after the last mark;
+ * - past the end, the first not watched anywhere; all watched, the first again. Specials do not count as "furthest".
  */
 function nextToWatch(d) {
   const key = d.item.key, r = resume.series[key], rec = seen[key], all = [];
   d.seasonKeys.forEach(k => { d.seasons[k].forEach((e, i) => { all.push({ season: k, index: i, num: e.num || i + 1, id: String(e.id), pos: 0 }); }); });
-  if (r && r.pos > 15000 && !isSeen(key, r.ep) && !(rec && rec.l && rec.t > (r.t || 0))) {
-    const at = all.filter(x => x.id === String(r.ep))[0];
-    if (at) return Object.assign(at, { pos: r.pos, dur: r.dur || 0, resume: true });
-  }
   let last = -1;
-  all.forEach((x, i) => { if (rec && rec.l ? x.id === String(rec.l) : isSeen(key, x.id)) last = i; });
+  all.forEach((x, i) => { if (+x.season !== 0 && isSeen(key, x.id)) last = i; });
+  if (r && r.pos > 15000 && !isSeen(key, r.ep)) {
+    const at = all.findIndex(x => x.id === String(r.ep));
+    if (at > last || (at >= 0 && (r.t || 0) > (rec ? rec.t : 0))) return Object.assign(all[at], { pos: r.pos, dur: r.dur || 0, resume: true });
+  }
   const next = all.slice(last + 1).concat(all).filter(x => !isSeen(key, x.id))[0];
   if (!next) return Object.assign(all[0], { again: true });
   const part = epPart(key, next.id);
@@ -4237,7 +4230,7 @@ function openShow(item) {
   $('detail-scroll').classList.add('hidden'); $('show').classList.remove('hidden');
   const trail = ui.detailTrail[ui.detailTrail.length - 1];
   $('sh-from').textContent = '‹ ' + (trail ? trail.item.name : (ui.search ? 'Busca' : 'Séries'));
-  $('sh-clock').textContent = formatClock(new Date());
+  $('sh-date').textContent = $('clock-date').textContent; $('sh-clock').textContent = formatClock(new Date());
   const title = $('sh-title');
   title.textContent = item.name; title.classList.remove('long');
   if (title.scrollWidth > title.clientWidth) title.classList.add('long');
@@ -4249,7 +4242,7 @@ function openShow(item) {
 function closeShow() {
   clearTimeout(timers.epPics);
   closeSide();
-  $('detail').classList.remove('show', 'loading'); $('show').classList.add('hidden'); $('detail-scroll').classList.remove('hidden');
+  $('detail').classList.remove('show', 'loading', 'calm'); $('show').classList.add('hidden'); $('detail-scroll').classList.remove('hidden');
   setHtml(epBox(), ''); setHtml(pillBox(), ''); setHtml($('sh-more'), ''); setHtml($('sh-rel'), '');
   epPics.clear();
   setShowPoster('');
@@ -4260,6 +4253,7 @@ const pillBox = () => $('sh-seasons').firstElementChild;
 function showTab(name) {
   const d = ui.detail, page = $('show'), tabs = $('sh-tabs').children;
   d.tab = name;
+  $('detail').classList.toggle('calm', name !== 'eps');   // text over the picture: it steps back
   ['eps', 'info', 'rel'].forEach(t => { page.classList.toggle('tab-' + t, t === name); });
   for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === name);
   if (name === 'info') renderShowFacts();
@@ -4360,7 +4354,7 @@ function setSeasons(item, seasons) {
   const many = keys.length > 1, wide = keys.length <= SEASON_PILLS;
   setHtml(pillBox(), keys.map(k => '<button class="season"' + (many ? ' data-focusable' : '') + ' data-season="' + escapeHtml(k) + '">' + ic('check', true) + escapeHtml(seasonName(k)) +
     (wide ? '<small>' + plural(seasons[k].length, 'ep', 'eps') + '</small>' : '') + '</button>').join(''));
-  $('sh-seasons').__from = 0;
+  pillBox().__x = 0;
   $('sh-all').classList.toggle('hidden', wide);
   $('sh-hint').classList.toggle('hidden', !wide);
   const next = nextToWatch(d);
@@ -4390,19 +4384,25 @@ function renderShowMarks() {
   pillSnap(pillBox().querySelector('.active'));
 }
 function setBar(el, part) { el.style.transform = 'scaleX(' + Math.min(1, Math.max(0, part)) + ')'; el.parentNode.classList.toggle('full', part >= 1); }
-// The row of pills shows whole pills only and moves by whole pills.
+/*
+ * The row of pills. While there are more to a side, that end fades out over a pill cut in half (`more-l`,
+ * `more-r`: a mask in CSS, `--cut` moves its end so that it always falls on the middle of a pill). The chosen
+ * pill always stands whole, clear of the fade.
+ */
 function pillSnap(pill) {
-  const zone = $('sh-seasons'), box = pillBox(), all = box.children, at = Array.prototype.indexOf.call(all, pill), room = zone.clientWidth;
+  const zone = $('sh-seasons'), box = pillBox(), all = box.children, n = all.length, at = Array.prototype.indexOf.call(all, pill), room = zone.clientWidth;
   if (at < 0 || !room) return;
   zone.scrollLeft = 0;
-  const left = [], right = [];
-  for (let i = 0; i < all.length; i++) { left.push(all[i].offsetLeft); right.push(all[i].offsetLeft + all[i].offsetWidth); }
-  let from = Math.min(zone.__from || 0, at);
-  while (from < at && right[at] - left[from] > room) from++;
-  while (from > 0 && right[all.length - 1] - left[from - 1] <= room) from--;
-  zone.__from = from;
-  box.style.transform = from ? 'translateX(' + (-left[from]) + 'px)' : '';
-  for (let i = 0; i < all.length; i++) all[i].classList.toggle('off', i < from || right[i] - left[from] > room);
+  const mid = i => all[i].offsetLeft + all[i].offsetWidth / 2, end = Math.max(0, all[n - 1].offsetLeft + all[n - 1].offsetWidth - room);
+  let x = box.__x || 0, cut = 0;
+  // the last two show the end of the row, the first two its start: no fade over a pill that is almost whole
+  if (at < n - 2) x = Math.max(x, mid(at + 1) - room); else x = end;
+  x = Math.round(Math.max(0, Math.min(x, at > 1 ? mid(at - 1) : 0, end)));
+  if (x < end) { let i = n - 1; while (i > at + 1 && mid(i) > x + room) i--; cut = Math.max(0, x + room - mid(i)); }
+  box.__x = x;
+  box.style.transform = x ? 'translateX(' + (-x) + 'px)' : '';
+  zone.style.setProperty('--cut', Math.round(cut) + 'px');
+  zone.classList.toggle('more-l', x > 0); zone.classList.toggle('more-r', x < end);
 }
 // Chooses a season; `at` = the episode the list opens on (else the first one not watched).
 function setSeason(k, at) {
@@ -4543,12 +4543,13 @@ function markSeason(k) {
 }
 
 /* The provider is answering, or did not. */
+function clearPills() { setHtml(pillBox(), ''); pillBox().style.transform = ''; $('sh-seasons').classList.remove('more-l', 'more-r'); }
 function showWaiting(switching) {
   $('sh-note').classList.add('hidden');
   $('show').classList.toggle('swap', !!switching);
   if (switching) return;   // another version of the same series: the list stays, dimmed, until its own arrives
   $('detail').classList.add('loading');
-  epBox().__of = null; setHtml(pillBox(), ''); pillBox().style.transform = '';
+  epBox().__of = null; clearPills();
   const s = epSize(), rows = [];   // the rows in the places the real ones will have
   $('sh-eps').style.height = (s.n - 1) * (s.h + EP_GAP) + s.big + 'px';
   for (let i = 0; i < s.n; i++) rows.push('<i class="ep sk" style="top:' + (i * (s.h + EP_GAP) + (i ? s.big - s.h : 0)) + 'px;height:' + (i ? s.h : s.big) + 'px"></i>');
@@ -4561,7 +4562,7 @@ function showWaiting(switching) {
 function showFailed(text) {
   const d = ui.detail;
   $('detail').classList.remove('loading'); $('show').classList.remove('swap');
-  setHtml(epBox(), ''); epBox().__of = null; setHtml(pillBox(), ''); clearRowMarks($('sh-eps'), ['se-up', 'se-down']);
+  setHtml(epBox(), ''); epBox().__of = null; clearPills(); clearRowMarks($('sh-eps'), ['se-up', 'se-down']);
   $('sh-all').classList.add('hidden'); $('sh-hint').classList.add('hidden'); $('sh-prog-text').textContent = '';
   $('sh-note-text').textContent = text; $('sh-note').classList.remove('hidden');
   d.plot = d.plot || d.item.plot || '';
@@ -4572,21 +4573,23 @@ function showFailed(text) {
 
 /* Detalhes: the whole synopsis and what the list and the provider know. A field nobody filled is not there. */
 function renderShowFacts() {
-  const d = ui.detail, item = d.item, info = d.info || {}, facts = [];
-  const fact = (label, value) => { if (value) facts.push('<div' + (label === 'Elenco' ? ' class="wide"' : '') + '><dt>' + label + '</dt><dd>' + escapeHtml(value) + '</dd></div>'); };
-  const names = (value, max) => String(value || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, max).join(', ');
-  fact('Elenco', names(info.cast || info.actors || item.cast, 8));
-  fact('Gêneros', showGenres(d, 5).join(', '));
-  fact('Direção', names(info.director, 3));
+  const d = ui.detail, item = d.item, info = d.info || {}, top = [], rows = [];
+  // three short facts side by side, then one line per group of names, each name a pill
+  const fact = (label, value) => { if (value) top.push('<div><dt>' + label + '</dt><dd>' + escapeHtml(value) + '</dd></div>'); };
+  const row = (label, list, on) => { if (list.length) rows.push('<div class="row"><dt>' + label + '</dt><dd>' + list.map((n, i) => '<span' + (i === on ? ' class="on"' : '') + '>' + escapeHtml(n) + '</span>').join('') + '</dd></div>'); };
+  const names = (value, max) => String(value || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, max);
   fact('Lançamento', fmtDay(info.releasedate || info.releaseDate || info.release_date || item.year));
   fact('Temporadas', showCount(d));
-  fact('Versões na sua lista', (item.variants ? item.variants.map(v => v.label) : [versionText(item.v)]).filter(Boolean).join(' · '));
-  const cats = item.cats ? Object.keys(item.cats) : (item.cat ? [item.cat] : []);
-  fact(cats.length > 1 ? 'Categorias da lista' : 'Categoria da lista', cats.slice(0, 3).map(catPlain).join(' · '));
   if (item.added) { const at = new Date(item.added * 1000); if (at.getFullYear() > 2000) fact('Atualizada em', at.getDate() + ' de ' + MONTHS[at.getMonth()] + ' de ' + at.getFullYear()); }
-  setHtml($('sh-facts'), facts.join(''));
+  row('Elenco', names(info.cast || info.actors || item.cast, 10));
+  row('Gêneros', showGenres(d, 6));
+  row('Direção', names(info.director, 4));
+  row('Versões', (item.variants ? item.variants.map(v => v.label) : [versionText(item.v)]).filter(Boolean), item.variants ? item.sel : -1);
+  const cats = item.cats ? Object.keys(item.cats) : (item.cat ? [item.cat] : []);
+  row(cats.length > 1 ? 'Categorias' : 'Categoria', cats.slice(0, 6).map(catPlain));
+  setHtml($('sh-facts'), (top.length ? '<div class="top">' + top.join('') + '</div>' : '') + rows.join(''));
   // the synopsis takes the room the facts leave: smaller text when long, cut on a whole line only as a last resort
-  const plot = $('sh-full'), room = plot.parentNode.clientHeight - $('sh-facts').offsetHeight - 30;
+  const plot = $('sh-full'), room = plot.parentNode.clientHeight - $('sh-facts').offsetHeight - 26;   // 26: the space between them, in CSS
   plot.textContent = d.plot || ''; plot.classList.remove('long'); plot.style.webkitLineClamp = '';
   if (plot.offsetHeight > room) { plot.classList.add('long'); plot.style.webkitLineClamp = String(Math.max(2, Math.floor(room / (parseFloat(getComputedStyle(plot).lineHeight) || 34)))); }
 }
@@ -4933,6 +4936,7 @@ function applyUiScale() {
     st.width = (w / k) + 'px'; st.height = (h / k) + 'px';
     st.transformOrigin = '0 0'; st.transform = 'scale(' + k + ')';
   }
+  if ($('settings-list').__k) fitSettings();
 }
 /*
  * Live screen: the channel sheet under the preview has a fixed height, and the
@@ -5386,7 +5390,6 @@ function isSeen(seriesKey, epId) { return !!(seen[seriesKey] && seen[seriesKey].
 // Watched episodes, per series. An episode counts as watched when it ends or passes 90%.
 function setSeen(seriesKey, epId, on) {
   const rec = seen[seriesKey] || (seen[seriesKey] = { t: 0, e: {} });
-  if (on) rec.l = epId; else if (String(rec.l) === String(epId)) delete rec.l;   // the last one watched or marked: "Assistir" goes on from it
   if (on === !!rec.e[epId]) return;
   if (on) rec.e[epId] = 1; else delete rec.e[epId];
   if (on && resume.series[seriesKey] && resume.series[seriesKey].p) delete resume.series[seriesKey].p[epId];   // watched: no stopping point left
@@ -6333,11 +6336,7 @@ function onFocusIn(event) {
   const name = zoneName(zone);
   if (name === 'settings') {
     if (el.id !== ui.setId || !$('set-card').firstChild) showSetCard(el.id);
-    // keep the section heading above the first option of a group in view
-    const head = el.previousElementSibling;
-    if (head && head.classList.contains('s-sec')) head.scrollIntoView({ block: 'nearest' });
     settingsSnap(zone, el);
-    scrollMarks(zone, ['st-up', 'st-down']);
   }
   if (name === 'sh-eps') showEp(+el.getAttribute('data-ep'), false);
   else if (name === 'sh-seasons') pillSnap(el);
@@ -7653,7 +7652,7 @@ function tick() {
   if ($('clock-date').textContent !== day) $('clock-date').textContent = day;
   if ($('clock-time').textContent !== now) $('clock-time').textContent = now;
   if (ui.overlay !== 'none') $('player-clock').textContent = now;
-  if (isShow() && $('sh-clock').textContent !== now) $('sh-clock').textContent = now;
+  if (isShow() && $('sh-clock').textContent !== now) { $('sh-clock').textContent = now; $('sh-date').textContent = day; }
   checkReminders(date.getTime());
 
   if ((!player.item || player.ended) && !ui.reminder && $('setup').classList.contains('hidden') && date.getTime() - (ui.lastKey || splashAt) > SAVER_AFTER) showSaver(date, now, day);

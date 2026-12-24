@@ -376,7 +376,7 @@ playback:
   `winMarks` (films and series share one pair, placed on the heading line
   by `placeVodMarks`; the rows of "Início" drive it through `railMarks`); whole-row lists (episodes, categories: `CAT_MARKS`,
   `fitRows` / `snapRows`) through `rowMarks`; settings through
-  `scrollMarks`. A new scrolling list must get its pair too.
+  `settingsSnap`. A new scrolling list must get its pair too.
 - **Category lists** are whole-row lists (`CAT_PITCH`): no row is ever
   cut at the edge, and `fitRows(..., fill)` grows the rows a little
   (`--row-h`) so the last one ends where the column ends, level with
@@ -436,9 +436,9 @@ playback:
 - **Channel sheet card (`#info-epg`):** fixed height, 16 px padding all
   round; its placeholder (`#info-load`, `.il-*`) repeats the card's
   blocks at the same heights and is still, like every placeholder.
-- **Settings list snap (`settingsSnap`):** a row cut by the top edge is
-  hidden unless it is the focused one; at the end of the list it gets
-  just enough bottom padding to scroll that far.
+- **Settings list (`fitSettings`, `settingsSnap`; owner's request, 24 Dec 2026):** headings and options are rows of
+  one height, a whole number of them on screen, moved by whole rows: none is ever cut. A heading comes into
+  view with the first option under it. (Until 3.10.1 the last row could show cut under the arrow.)
 - **Home banner (`setHero` / `fillHero`):** the wide picture of a film
   comes only with `get_vod_info`, asked 300 ms after the cursor stops
   (one request per film, never while passing by). Once seen it is kept
@@ -472,8 +472,6 @@ playback:
 - **Film page top has one fixed height (`#detail-syn`, `fitSynopsis`):** the cover is 320 x 480 and
   `.detail-main` is exactly as tall. Title, chips, versions and buttons take what they need; the synopsis takes
   the rest, cut to the whole lines that fit. Do not give these blocks a height of their own again.
-- **Settings list, bottom edge:** the "more below" arrow floats over the last row and a row may show cut
-  under it. The owner prefers it this way (a version that ended the rows at the arrow was undone in 3.4.41).
 - **Everything built on a list belongs to that list (3.5.0):** favourites, stopping points, watched marks, recent
   channels, reminders, chosen qualities, last channel and last visit are stored under `base@<LIST_ID>`
   (`listKey`, `LIST_KEYS`). `LIST_ID` is a hash of server + account name (never the password), fixed when the
@@ -584,15 +582,17 @@ playback:
   `loadDetailInfo`, `fillDetail` and the way back. `isShow()` tells them apart.
   - **The page never scrolls.** Hero, three tabs (`showTab`: `eps`, `info`, `rel`), one pane. Every block of the
     hero has a fixed height: a season with other texts moves nothing. **Tabs open with OK**, like the top bar.
-  - **Main button (`nextToWatch`, owner's rule):** the episode stopped halfway; else the first not watched **after
-    the last one watched** (10 watched, 1 and 2 not: 11). `seen[key].l` is the last one watched or marked; data
-    without it uses the furthest one watched. The button always names the episode it opens.
+  - **Main button (`nextToWatch`, owner's rule):** it goes on after the **furthest** episode watched,
+    whatever was marked last (10 watched, then 1 marked: 11). An episode stopped halfway comes first when it is
+    beyond that one or was played after the last mark. Specials do not count as the furthest. The button always names the episode it opens.
   - **Seasons:** the hero follows the season when the provider sends its text or cover (`renderShowSeasonText`,
     line "Temporada 2 · 2022"); the picture on screen stays until the next one is ready (`setShowPoster`), and the
     neighbours' covers are fetched ahead. The cover on the right shows when the season has its own, or when the
     series has no wide picture. Specials (season 0) come last and are not counted. OK on a pill opens the season
     with the cursor on its first episode not watched. From 5 seasons on (`SEASON_PILLS`), "Todas as temporadas" and OK
-    on the open season show the side sheet (`openSide('seasons')`). `pillSnap` shows whole pills only. Versions use
+    on the open season show the side sheet (`openSide('seasons')`). While the row of pills goes on
+    to a side, that end fades out over a pill cut in half and the chosen one stands whole, clear of the fade
+    (`pillSnap`, a CSS mask; owner's request). Versions use
     the same sheet: the button says only "Versões"; the line under the title lists all of them with the one in use
     filled (`renderShowVersions`; owner's request: tags of all versions together read as the one in use).
   - **Episode rows (`drawEps`, `showEp`, `EP_ROWS`):** absolutely placed; one row (`d.at`) is tall. Only the rows on
@@ -603,6 +603,9 @@ playback:
   - **Pictures:** asked 140 ms after the cursor rests, only for the rows drawn; 40 kept decoded (`epPics`). No
     picture: gradient and initials (`initials`), never a cross. With "Esconder spoilers" (`settings.hideEpImages`)
     neither picture nor synopsis of an episode not watched, also on the end card.
+  - **Detalhes:** the synopsis on its own and, under it, a card (`renderShowFacts`): three facts side by side, then one
+    line per group with its label in amber and names as pills, lines between them; only whole pills, on one line. The
+    wide picture steps back behind it (`.calm`). Date and time stand at the top right, as on the other screens.
   - **A field nobody sent is not there** (no "sem sinopse"). `cleanEpisodeTitle` drops "Série - S01E02 -".
   - **Hold OK** marks an episode, or a whole season on its pill or card. **Back** from an episode goes to its season,
     from there leaves. Back from the player lands on the episode that was playing (`showAfterPlayer`).

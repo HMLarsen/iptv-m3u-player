@@ -141,6 +141,16 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Settings by whole rows, main button of a series, 24 December 2026 (3.10.3).** Headings and options of the settings are now
+rows of one height and the list moves by whole rows (`tests/ui/settings-card.js` goes down and back up at the three sizes
+and fails on a cut row). The main button of a series goes on after the furthest episode watched: marking 1 after 10 sent
+it back to 2, because it followed the last one marked.
+
+**Series page after the first look on the TV, 24 December 2026 (3.10.2).** Three requests of the owner: the row of seasons
+fades out over a pill cut in half where there are more (nothing said so before); date and time at the top right instead
+of the app's name; Detalhes with the facts in a card of their own, names as pills and lines between the groups.
+**To confirm on both TVs:** the fade of the seasons (a CSS mask, seen in both engines here).
+
 **Versions on the series page, 24 December 2026 (3.10.1).** Seen on the owner's TV: the tags of all versions stood together
 beside the episode count, so "LEG" showed with "Padrão" chosen. Now every version is there with the one in use filled, and the
 button says only "Versões". Episode numbers from 100 up are smaller: they almost touched the picture.

@@ -19,7 +19,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(sc => { settings.uiScale = sc; applyUiScale(); switchTab('settings', true); }, scale); await sleep(300);
     const ids = await p.evaluate(() => [...document.querySelectorAll('#settings-list .setting')].filter(isVisible).map(e => e.id));
     const bad = [];
-    for (const id of ids) {
+    for (const id of ids.concat(ids.slice().reverse())) {   // down and back up: no row cut at either edge
       const r = await p.evaluate(i => {
         focusEl(document.getElementById(i));
         const card = document.getElementById('set-card'), cr = card.getBoundingClientRect();
@@ -27,7 +27,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         let over = 0, wide = 0;
         card.querySelectorAll('*').forEach(el => { if (el.closest('#set-actions') && el.id !== 'set-actions') return; const q = el.getBoundingClientRect(); if (!q.width) return; over = Math.max(over, q.bottom - cr.bottom); wide = Math.max(wide, q.right - cr.right); });
         const t = document.getElementById(i).querySelector('.s-title');
-        return { hint: /sc-how|Agora:/.test(card.innerHTML), title: card.querySelector('.sc-t').textContent, text: card.querySelectorAll('.sc-p').length, over: Math.round(over), wide: Math.round(wide), cardBottom: Math.round(cr.bottom), rowCut: row.top < list.top - 1 || row.bottom > list.bottom + 1, halfTop: [...document.getElementById('settings-list').children].some(n => { const q = n.getBoundingClientRect(); return q.top < list.top - 1 && q.bottom > list.top + 1; }), clipped: t.scrollWidth > t.clientWidth + 1 };
+        return { hint: /sc-how|Agora:/.test(card.innerHTML), title: card.querySelector('.sc-t').textContent, text: card.querySelectorAll('.sc-p').length, over: Math.round(over), wide: Math.round(wide), cardBottom: Math.round(cr.bottom), rowCut: row.top < list.top - 1 || row.bottom > list.bottom + 1, halfTop: [...document.getElementById('settings-list').children].some(n => { const q = n.getBoundingClientRect(); return q.height && ((q.top < list.top - 1 && q.bottom > list.top + 1) || (q.top < list.bottom - 1 && q.bottom > list.bottom + 1)); }), clipped: t.scrollWidth > t.clientWidth + 1 };
       }, id);
       if (!r.title || r.over > 0 || r.wide > 0 || r.rowCut || r.clipped || r.cardBottom > 1080 || r.hint || r.halfTop) bad.push(id + ' ' + JSON.stringify(r));
       if (shots.includes(id) || shots.includes('all')) await p.screenshot({ path: __dirname + '/out/setcard-' + scale + '-' + id + '.jpg', type: 'jpeg', quality: 72 });

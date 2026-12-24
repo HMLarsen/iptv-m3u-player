@@ -26,16 +26,16 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('new series: first episode, focus on the button', await play() === 'Assistir T1 E1' && (await at()).id === 'sh-play', await play());
   await mark('1', [3, 4, 5], true);
   check('goes on after the last one watched, not at the first left out', await play() === 'Assistir T1 E6', await play());
+  await mark('1', [1], true); check('an earlier one marked afterwards changes nothing: still after the furthest', await play() === 'Assistir T1 E6', await play());
   await mark('1', [8], true); check('last of the season: next season', await play() === 'Assistir T2 E1', await play());
   await mark('1', [1, 2, 6, 7], true); await mark('2', [1, 2, 3, 4, 5, 6, 7, 8], true); await mark('3', [1, 2, 3, 4, 5, 6, 7, 8], true);
   check('all watched: offers to watch again', await play() === 'Rever T1 E1', await play());
   await forget();
-  await p.evaluate(() => { const d = ui.detail, k = d.item.key; setSeen(k, d.seasons[1][9 - 2].id, true); delete seen[k].l; refreshShow(); });
-  check('marks from before the app noted the last one: the furthest counts', await play() === 'Assistir T2 E1', await play()); await forget();
   await p.evaluate(() => { const d = ui.detail, e = d.seasons[1][2]; resume.series[d.item.key] = { ep: e.id, season: '1', num: 3, pos: 1800000, dur: 2520000, t: Date.now(), p: { [e.id]: [1800, 2520] } }; refreshShow(); });
   check('stopped halfway: goes on there and says what is left', await play() === 'Continuar T1 E3· faltam 12 min', await play());
-  await sleep(20); await mark('1', [5], true); check('something watched after that wins over it', await play() === 'Assistir T1 E6', await play());
-  await mark('1', [5], false);
+  await sleep(20); await mark('1', [5], true); check('something further on watched after that wins over it', await play() === 'Assistir T1 E6', await play());
+  await mark('1', [5], false); await mark('1', [1], true); check('an earlier one marked does not: still the one stopped halfway', /^Continuar T1 E3/.test(await play()), await play()); await mark('1', [1], false);
+  await mark('1', [6], true); await p.evaluate(() => { resume.series[ui.detail.item.key].t = Date.now() + 1000; refreshShow(); }); check('going back to it on purpose counts: played after the last mark', /^Continuar T1 E3/.test(await play()), await play()); await mark('1', [6], false);
 
   // ---- a new visit opens on that episode; the row says how much is left
   await p.evaluate(() => { const it = ui.detail.item; closeDetail(); openDetail(it); }); await sleep(900);
@@ -55,7 +55,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('Down and Up go through every block', way.join(' ') === 'sh-tabs sh-seasons sh-eps:0 sh-eps:1 sh-eps:0 sh-seasons sh-tabs sh-act', way.join(' '));
   await key('ArrowDown'); await key('ArrowRight'); check('passing over a tab opens nothing', await p.evaluate(() => ui.detail.tab === 'eps')); await key('Enter');
   const info = await p.evaluate(() => { const v = s => document.querySelector(s).getBoundingClientRect(), facts = [...document.querySelectorAll('#sh-facts dt')].map(x => x.textContent); return { tab: ui.detail.tab, facts, plot: $('sh-full').textContent, in: v('.sh-info').bottom <= innerHeight && v('#sh-more').bottom <= innerHeight, cards: $('sh-more').children.length, act: v('#sh-act').height, eps: v('#sh-eps').height }; });
-  check('Detalhes: facts, whole synopsis, four similar titles, all on screen', info.tab === 'info' && ['Elenco', 'Gêneros', 'Lançamento', 'Temporadas', 'Categoria da lista'].every(f => info.facts.includes(f)) && /vinda da API/.test(info.plot) && info.in && info.cards === 4 && !info.act && !info.eps, info);
+  check('Detalhes: facts, whole synopsis, four similar titles, all on screen', info.tab === 'info' && ['Elenco', 'Gêneros', 'Lançamento', 'Temporadas', 'Categoria'].every(f => info.facts.includes(f)) && /vinda da API/.test(info.plot) && info.in && info.cards === 4 && !info.act && !info.eps, info);
+  check('date and time at the top right, as on the other screens', await p.evaluate(() => $('sh-date').textContent === $('clock-date').textContent && /^\d\d:\d\d$/.test($('sh-clock').textContent)));
   await key('ArrowRight'); await key('Enter'); await key('ArrowDown'); await key('ArrowRight', 2);
   const first = (await at()).text; await key('Enter'); await sleep(900);
   const second = await p.evaluate(() => ({ name: ui.detail.item.name, from: $('sh-from').textContent, trail: ui.detailTrail.length })); check('a similar title opens its own page and says where Back goes', first.indexOf(second.name) >= 0 && /Série C/.test(second.from) && second.trail === 1, second);
@@ -92,9 +93,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const near = await p.evaluate(() => [...document.querySelectorAll('#sh-eps img')].every(i => !i.hasAttribute('data-src'))); check('pictures only for the rows drawn (size ' + sc + ')', near);
 
     await open('Série T'); await forget(); await key('ArrowDown', 2);
-    const pills = () => p.evaluate(() => { const z = $('sh-seasons').getBoundingClientRect(), all = [...document.querySelectorAll('#sh-seasons .season')], vis = all.filter(e => !e.classList.contains('off')).map(e => e.getBoundingClientRect()); return { cut: vis.filter(r => r.left < z.left - 1 || r.right > z.right + 1).length, n: vis.length, focus: document.activeElement.classList.contains('off'), hint: $('sh-hint').classList.contains('hidden'), all: isVisible($('sh-all')) }; });
-    let p0 = await pills(), cutPills = 0; for (let i = 0; i < 12; i++) { await key('ArrowRight'); p0 = await pills(); if (p0.cut || p0.focus || p0.n < 3) cutPills++; }
-    check('13 seasons: whole pills only, the chosen one always in view (size ' + sc + ')', !cutPills && p0.all && p0.hint, p0);
+    const pills = () => p.evaluate(() => { const z = $('sh-seasons'), b = z.getBoundingClientRect(), k = uiScale(), all = [...z.querySelectorAll('.season')], f = document.activeElement.getBoundingClientRect(), l = z.classList.contains('more-l'), r = z.classList.contains('more-r'), first = all[0].getBoundingClientRect(), last = all[all.length - 1].getBoundingClientRect(), edge = b.right - parseFloat(z.style.getPropertyValue('--cut')) * k, half = all.some(e => { const c = e.getBoundingClientRect(); return Math.abs((c.left + c.right) / 2 - edge) < 3; });
+      return { clear: f.left >= b.left + (l ? 112 * k : 0) && f.right <= edge - (r ? 112 * k : 0) + 1, l: l === first.left < b.left - 1, r: r === last.right > b.right + 1, mask: (l || r) === (getComputedStyle(z).webkitMaskImage !== 'none'), cut: !r || half, hint: $('sh-hint').classList.contains('hidden'), all: isVisible($('sh-all')) }; });
+    let p0 = await pills(); const p00 = p0, badPills = []; for (const k of ['ArrowRight', 'ArrowLeft']) { for (let i = 0; i < 12; i++) { await key(k); p0 = await pills(); if (!p0.clear || !p0.l || !p0.r || !p0.mask || !p0.cut) badPills.push(k + i, p0); } }
+    check('13 seasons: the end with more fades over a cut pill, the chosen one always whole and clear of it (size ' + sc + ')', !badPills.length && p00.r && p0.all && p0.hint, badPills.length ? badPills : p00);
+    await key('ArrowRight', 12);
     await key('ArrowRight'); check('after the last pill comes the button with all of them (size ' + sc + ')', (await at()).zone === 'sh-all'); await key('Enter'); await sleep(100);
     const sheet = async () => p.evaluate(() => { const l = $('sh-side-list'), r = l.getBoundingClientRect(), k = uiScale(), kids = [...l.children].map(e => e.getBoundingClientRect()).filter(x => x.bottom > r.top + 7 * k && x.top < r.bottom - 7 * k); return { n: l.children.length, cut: kids.filter(x => x.top < r.top - 1 || x.bottom > r.bottom + 1).length, focus: document.activeElement.getAttribute('data-season'), last: l.lastElementChild.textContent }; });
     const sh = await sheet(); check('sheet: every season, on the one that is open, whole cards; specials last (size ' + sc + ')', sh.n === 13 && sh.focus === '1' && !sh.cut && /^Especiais/.test(sh.last), sh);

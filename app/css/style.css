@@ -330,7 +330,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 
 /* ---------- settings ---------- */
 .settings-wrap { display: flex; gap: 60px; width: 100%; padding-top: 10px; }
-#settings-list { width: 820px; flex: 0 0 820px; gap: 12px; }
 .setting { display: flex; justify-content: space-between; align-items: center; text-align: left; padding: 22px 28px; font-size: 27px; flex: 0 0 auto; }
 .setting .s-value { color: var(--accent); font-size: 25px; }
 #settings-info { flex: 1; }
@@ -538,7 +537,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #vod-grid { padding-right: 8px; }
 .strip { padding-right: var(--edge); }
 .settings-wrap { gap: 48px; padding-top: 6px; }
-#settings-list { width: 860px; flex-basis: 860px; }
 #vsearch { padding: var(--edge) var(--edge) 0; gap: 36px; }
 #sres { padding-bottom: 36px; }
 #diag { padding: var(--edge) 48px; }
@@ -835,7 +833,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 
 /* ---------- 3.3: settings in sections, with a card that explains the option under the cursor ---------- */
 .settings-wrap { gap: 40px; }
-#settings-list { width: 700px; flex: 0 0 700px; gap: 10px; padding-bottom: 14px; }
+#settings-list { width: 700px; flex: 0 0 700px; }
 .s-sec { flex: 0 0 auto; margin: 16px 0 0 10px; font-size: 17px; font-weight: 600; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
 .s-sec:first-child { margin-top: 0; }
 .setting { padding: 17px 24px; font-size: 25px; gap: 18px; }
@@ -922,7 +920,10 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .grid-head .count-line { flex: 0 0 auto; margin-left: auto; white-space: nowrap; font-size: 20px; }
 /* settings fill the screen height: the list scrolls, the card never grows past the screen */
 .settings-wrap { height: 100%; min-height: 0; }
-#settings-list { min-height: 0; }
+/* headings and options are rows of one height, a whole number on screen (fitSettings) */
+#settings-list { min-height: 0; margin-bottom: 26px; gap: 8px; padding: 6px 0; box-sizing: border-box; overflow: hidden; scroll-behavior: auto; }
+#settings-list .setting { flex: 0 0 var(--row-h, 68px); height: var(--row-h, 68px); padding-top: 0; padding-bottom: 0; }
+#settings-list .s-sec { flex: 0 0 var(--row-h, 68px); height: var(--row-h, 68px); margin: 0; padding-bottom: 6px; display: flex; align-items: flex-end; font-size: 20px; line-height: 26px; color: var(--accent); }
 
 /* ---------- 3.3.1: settings card: value badge alone, one block per choice, roomier shortcuts ---------- */
 .sc-now { margin-top: 12px; }
@@ -943,8 +944,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 
 /* ---------- 3.3.5: findings of the screen sweep ---------- */
 .setup-note { margin-top: 8px; font-size: 19px; color: var(--muted); }
-/* room below the last option, so the list can always scroll a cut row out of the top */
-#settings-list { padding-bottom: 76px; }
 /* short player panels sit just above the menu and are as tall as their content */
 #player-panel.fit { top: auto; max-height: calc(100% - 450px); }
 #player-panel.fit #panel-body { flex: 0 1 auto; }
@@ -1258,14 +1257,16 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #show.hidden { display: none; }
 /* the wide picture fades into the page on the left and below; without one, a violet glow and the poster */
 #detail.show #detail-backdrop.on { opacity: .85; }
+#detail.show.calm #detail-backdrop.on { opacity: .3; }
 #detail.show::after { background: linear-gradient(0deg, var(--bg) 40%, rgba(21, 10, 38, 0) 78%), linear-gradient(90deg, var(--bg) 20%, rgba(21, 10, 38, .5) 60%, rgba(21, 10, 38, .12)); }
 #detail.show.no-pic { background: radial-gradient(1100px 760px at 84% 4%, #43287e, rgba(67, 40, 126, 0)) var(--bg); }
 #detail.show.no-pic::after { display: none; }
 .sh-top { display: flex; align-items: center; height: 38px; flex: 0 0 38px; font-size: 26px; font-weight: 600; }
 #sh-from { flex: 1 1 auto; min-width: 0; max-width: 1100px; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sh-brand { flex: 0 0 auto; font-weight: 800; }
-.sh-brand b { color: var(--accent); }
-#sh-clock { flex: 0 0 auto; margin-left: 42px; font-variant-numeric: tabular-nums; }
+/* date and time as in the top bar of the other screens */
+#sh-date { flex: 0 0 auto; font-size: 22px; font-weight: 400; color: #d5caf5; }
+#sh-clock { flex: 0 0 auto; margin-left: 16px; font-size: 30px; font-weight: 400; font-variant-numeric: tabular-nums; }
+#sh-date, #sh-clock { text-shadow: 0 1px 6px rgba(0, 0, 0, .7); }   /* they stand on the picture */
 #sh-kicker { flex: 0 0 30px; height: 30px; margin-top: 12px; font-size: 21px; line-height: 30px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1200px; }
 #sh-title { flex: 0 0 92px; height: 92px; font-size: 78px; line-height: 92px; font-weight: 800; max-width: 1360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #sh-title.long { font-size: 52px; }
@@ -1317,13 +1318,16 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .sh-line { display: flex; align-items: center; height: 58px; margin-bottom: 16px; }
 #sh-seasons { flex: 1 1 0; min-width: 0; overflow: hidden; }
 #sh-seasons .in { display: flex; gap: 14px; }
+/* more seasons to a side: that end fades out over a pill cut in half (pillSnap) */
+#sh-seasons.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 120px - var(--cut)), transparent calc(100% - var(--cut))); mask-image: linear-gradient(90deg, #000 calc(100% - 120px - var(--cut)), transparent calc(100% - var(--cut))); }
+#sh-seasons.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 120px); mask-image: linear-gradient(90deg, transparent, #000 120px); }
+#sh-seasons.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 120px, #000 calc(100% - 120px - var(--cut)), transparent calc(100% - var(--cut))); mask-image: linear-gradient(90deg, transparent, #000 120px, #000 calc(100% - 120px - var(--cut)), transparent calc(100% - var(--cut))); }
 .season { flex: 0 0 auto; height: 58px; padding: 0 28px; font-size: 25px; font-weight: 700; border-radius: 999px; display: flex; align-items: center; white-space: nowrap; background: rgba(70, 56, 104, .92); }
 .season small { font-size: 20px; font-weight: 600; margin-left: 12px; color: #cdc1f0; }
 .season .ico { display: none; }
 .season.done .ico { display: block; width: 28px; height: 28px; margin-right: 8px; color: var(--ok); }
 .season.active { background: #6a3bd8; }
 .season:focus { border-color: var(--accent); }
-.season.off { opacity: 0; }
 .season.fresh::after, .tag-new { content: 'novo'; flex: 0 0 auto; margin-left: 12px; padding: 0 11px; font-size: 18px; line-height: 28px; font-style: normal; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: #06301a; background: var(--ok); border-radius: 999px; }
 #sh-all { margin-left: 18px; background: transparent; border-color: rgba(190, 170, 255, .55); }
 #sh-all:focus { border-color: var(--accent); background: rgba(255, 215, 94, .16); }
@@ -1391,11 +1395,22 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .sh-info { flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; }
 #sh-full { font-size: 28px; line-height: 42px; color: #e2daf8; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 #sh-full.long { font-size: 23px; line-height: 34px; }
-#sh-facts { display: flex; flex-wrap: wrap; padding-top: 4px; }
-#sh-facts div { flex: 0 0 50%; min-width: 0; padding: 18px 40px 0 0; }
-#sh-facts .wide { flex-basis: 100%; }
-#sh-facts dt { font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #a99ad6; }
-#sh-facts dd { font-size: 27px; line-height: 38px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sh-full:not(:empty) + #sh-facts { margin-top: 26px; }
+/* a card of its own, apart from the synopsis: three facts side by side, then one line per group, names as pills */
+#sh-facts { padding: 6px 28px; border-radius: var(--r); background: rgba(48, 30, 92, .8); }
+#sh-facts:empty { display: none; }
+#sh-facts dt { font-size: 20px; line-height: 28px; font-weight: 700; color: var(--accent); }
+#sh-facts .top { display: flex; padding: 14px 0; }
+#sh-facts .top div { flex: 1 1 auto; min-width: 0; }
+#sh-facts .top div + div { margin-left: 26px; padding-left: 26px; border-left: 2px solid rgba(190, 170, 255, .28); }
+#sh-facts .top dd { font-size: 25px; line-height: 36px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sh-facts .row { display: flex; align-items: center; height: 62px; }
+#sh-facts > div + div { border-top: 2px solid rgba(190, 170, 255, .18); }
+#sh-facts .row dt { flex: 0 0 150px; }
+/* one line: a pill that does not fit whole goes to the next line, which is not shown */
+#sh-facts .row dd { flex: 1 1 0; min-width: 0; height: 40px; overflow: hidden; }
+#sh-facts .row span { display: inline-block; vertical-align: top; max-width: 100%; margin: 0 10px 14px 0; padding: 0 16px; font-size: 22px; line-height: 40px; font-weight: 600; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(170, 130, 255, .26); }
+#sh-facts .row .on { color: #fff; background: #6a3bd8; }
 #sh-more-wrap { flex: 0 0 650px; }
 #sh-more-wrap.hidden { display: none; }
 #sh-more-wrap h3 { font-size: 30px; line-height: 38px; margin-bottom: 16px; }
@@ -1505,8 +1520,14 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .ui-big .tab-rel #sh-rel-pane { margin-top: 18px; }
 .ui-big #sh-full { font-size: 25px; line-height: 36px; }
 .ui-big #sh-full.long { font-size: 21px; line-height: 30px; }
-.ui-big #sh-facts div { padding-top: 12px; }
-.ui-big #sh-facts dd { font-size: 25px; line-height: 34px; }
+.ui-big #sh-full:not(:empty) + #sh-facts { margin-top: 18px; }
+.ui-big #sh-facts { padding: 2px 22px; }
+.ui-big #sh-facts .top { padding: 9px 0; }
+.ui-big #sh-facts .top dd { font-size: 22px; line-height: 32px; }
+.ui-big #sh-facts .row { height: 52px; }
+.ui-big #sh-facts .row dt { flex-basis: 126px; }
+.ui-big #sh-facts .row dd { height: 36px; }
+.ui-big #sh-facts .row span { font-size: 20px; line-height: 36px; padding: 0 14px; }
 .ui-big #sh-more-wrap { flex-basis: 560px; }
 .ui-big #sh-more .simcard { width: 270px; margin-bottom: 16px; }
 .ui-big #sh-more .pic { height: 122px; }

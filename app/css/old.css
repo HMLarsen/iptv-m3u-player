@@ -19,7 +19,6 @@
 .no-fgap .strip > :not(:last-child) { margin-right: 16px; }
 .no-fgap #detail-actions > :not(:last-child) { margin-right: 16px; }
 .no-fgap .settings-wrap > :not(:last-child) { margin-right: 60px; }
-.no-fgap #settings-list > :not(:last-child) { margin-bottom: 12px; }
 .no-fgap #hints > :not(:last-child) { margin-right: 34px; }
 .no-fgap #player-info > :not(:last-child) { margin-right: 24px; }
 .no-fgap #player-progress > :not(:last-child) { margin-right: 18px; }
@@ -58,7 +57,6 @@
 .no-fgap .info-sub > :not(:last-child) { margin-right: 18px; }
 .no-fgap #info-quals > :not(:last-child) { margin-right: 8px; }
 .no-fgap .settings-wrap > :not(:last-child) { margin-right: 40px; }
-.no-fgap #settings-list > :not(:last-child) { margin-bottom: 10px; }
 .no-fgap .setting > :not(:last-child) { margin-right: 18px; }
 .no-fgap .sc-demo.row > :not(:last-child) { margin-right: 22px; }
 .no-fgap .d-item > :not(:last-child) { margin-bottom: 8px; }
@@ -74,6 +72,7 @@
 .no-fgap .sc-act > :not(:last-child) { margin-right: 16px; }
 .no-fgap .grid-head > :not(:last-child) { margin-right: 16px; }
 .no-fgap #vod-filter > :not(:last-child) { margin-right: 10px; }
+.no-fgap #settings-list > :not(:last-child) { margin-bottom: 8px; }
 .no-fgap .sc-opts > :not(:last-child) { margin-bottom: 12px; }
 .no-fgap .sc-keys > :not(:last-child) { margin-bottom: 16px; }
 .no-fgap .sc-keys li > :not(:last-child) { margin-right: 18px; }
