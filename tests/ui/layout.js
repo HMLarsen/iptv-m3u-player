@@ -24,7 +24,7 @@ const OLD = process.argv[2] !== 'new';   // pass "new" to audit without the old 
     const name = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
     const path = el => { const a = []; let e = el; for (let i = 0; e && i < 3; i++, e = e.parentElement) a.unshift(name(e)); return a.join(' > '); };
     const clips = el => { for (let e = el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.overflowX !== 'visible' || cs.overflow !== 'visible') return e; } return null; };
-    const all = document.querySelectorAll('#app *, #detail *, #vsearch *, #player-ui *, #reminder *, #full-status *');
+    const all = document.querySelectorAll('#app *, #detail *, #vsearch *, #player-ui *, #reminder *, #full-status *, #up-next *');
     const seen = {};
     for (const el of all) {
       if (!el.firstChild || !vis(el)) continue;

@@ -246,7 +246,7 @@ playback:
   `renderRails`, `renderVodGrid` and `renderLiveList` draw from nothing:
   only for another category, section, search or filter, or when a patch
   returns false. Search results (`patchSearchRow`) and episodes marked by
-  hand (`renderEpisodes(true)`) follow the same rule. Closing a title page with nothing changed writes nothing.
+  hand (`epRowPatch`) follow the same rule. Closing a title page with nothing changed writes nothing.
   The hourly channel list is patched the same way (`applyPendingLive`).
   This must never come back: `tests/ui/vod-rows.js` fails on it, it is
   step 9 of `REVIEW.md`, and any new list or new mark gets a case there.
@@ -260,9 +260,14 @@ playback:
   `RECENT_AFTER` of playback, never adult), `newSince` + `isNew` /
   `newCount` / `markVisit` (one timestamp per section; fixed for the
   session so the marks outlast the visit).
-- **Up next:** `upNextOf` (episode → next episode, film → a similar
-  title), `updateUpNext` from `onTime`; OK `acceptUpNext`, Back
-  `dismissUpNext`. Only an episode starts by itself.
+- **Card over the last seconds (`upNextOf`, `updateUpNext`, `showEndCard`, 3.10.0; layout approved by the owner,
+  24 Dec 2026):** real buttons with the focus (zones `un-act`, `un-sim`), so arrows go to the card, not to the
+  video. Three kinds: `ep` (next episode or next season, with a countdown; starts by itself), `end` (last of the
+  series) and `film` (watch again, details, close, three similar titles): these two never start anything. Any arrow
+  stops the countdown (`ui.nextHeld`): then the end of the video starts nothing. **`player.ended`** = the video is
+  over, its connection closed, and the card waits over black (`restOnCard`); `player.item` is still set, so any
+  code that asks "is something playing" must look at both. Back: during the credits only the card goes, after the
+  end it leaves the player. While the card is up `showOverlay('brief')` does nothing.
 - **Backup:** `BACKUP_KEYS` is the whole list of what may leave the app.
   **Never add the list address, the pasted list or the access code to
   it.** `saveJson` marks the copy dirty; `backupWrite` (non-blocking
@@ -323,9 +328,9 @@ playback:
   lines above the list built by `panelHead` (title of what is playing,
   or season pills in zone `phead`; the Signal panel has no head). Text in About,
   Signal and Episodes shares one left edge.
-  Panels: `episodes` (`openEpisodesPanel(season)`, `data-pep`, season
-  pills `data-pseason` swap only the list; plays through
-  `playEpisode`, so still one stream) and `about` (class `about` on the
+  Panels: `episodes` (`openEpisodesPanel(season)`, `data-pep`; the button
+  above it opens `seasons`, `data-pseason`; an episode plays through
+  `playEpisode`, from where it stopped, so still one stream) and `about` (class `about` on the
   panel: wider, content never scrolls, synopsis clamped to 4 lines).
 - **Placeholders (skeletons):** CSS only, never animated, no extra
   elements: gradient backgrounds on `.cover` (an open clapperboard: a
@@ -343,17 +348,6 @@ playback:
   `#reminder` and `#toast`, stacked. The reminder is always there; the
   notice is there in fullscreen only: `body:not(.fullscreen) #toast`
   puts it at the bottom centre on the browsing screens (owner's choice).
-- **Episode lists** (title page, and the panel over the video): rows of
-  one fixed height (`EP_PITCH` 52 + 8, `PEP_PITCH` 48 + 8, mirrored in
-  CSS). `fitRows` measures the box once per render and fixes its height
-  to a whole number of rows; `snapRows` (from `onFocusIn`) scrolls one
-  whole row at a time. Never a half row at the top or bottom.
-  `openPanel` clears the fixed height for the other panels. Two floating
-  arrows (`.more-rows`, ids passed to `fitRows`), centred on the edge of
-  the first / last row with a shadow, show while there are rows above /
-  below; `rowMarks` toggles them only when that changes.
-  `renderDetailInfo` calls `fitEpisodes(true)` because the facts card
-  changes the height available to the list.
 - **Fullscreen row order:** next episode, audio choice (when there is
   more than one track), episodes / quality, guide or about, subtitles;
   then, for films and series only, the text (year and `audioFact`); then
@@ -445,8 +439,6 @@ playback:
 - **Settings list snap (`settingsSnap`):** a row cut by the top edge is
   hidden unless it is the focused one; at the end of the list it gets
   just enough bottom padding to scroll that far.
-- **`clearEpisodes`** empties the episode list and removes the height
-  `fitRows` fixed, so the next placeholder fills the panel.
 - **Home banner (`setHero` / `fillHero`):** the wide picture of a film
   comes only with `get_vod_info`, asked 300 ms after the cursor stops
   (one request per film, never while passing by). Once seen it is kept
@@ -460,18 +452,11 @@ playback:
 - **Preview box:** no "OK para tela cheia" text anywhere; the badge says
   only the channel. On the channel sheet a thin line separates the
   "Legendado" switch from the qualities.
-- **Watched episodes step back** (`.ep.seen`, `.panel-item.seen`): faint
-  row, soft text, violet tick, on the title page and in the fullscreen
-  panel; with the cursor on them they read like any row. Colours only.
 - **New episodes (`epNew`, `EP_NEW` = 7 days):** an episode the provider
-  added in the last week and not watched yet gets a "novo" tag; its
-  season chip too (`.fresh`). Watching it removes both. A series' `added`
+  added in the last week and not watched yet gets a green "novo" tag; its
+  season too (`.fresh`). Watching it removes both. A series' `added`
   is the provider's `last_modified`, so the series rail "Atualizadas
   recentemente" and the "Novo" tag on covers already follow new episodes.
-- **Season line (`seasonLine`, `#detail-season-info`):** one fixed-height
-  line under the chips: first air date (`seasons[].air_date`) on the
-  left; on the right how many are new, then the episode count. With more than one season the page poster
-  becomes the season's own cover when the provider has one.
 - **Series sampler (`surveySeries`, Ajustes → "Analisar dados das
   séries"):** asks `get_series_info` for 30 series, one at a time, and
   reports in "Dados do provedor" how often optional fields come filled
@@ -482,16 +467,11 @@ playback:
   unfinished episode keeps its own point (`{ id: [pos s, dur s] }`, at
   most `EP_PARTS` = 30 per series, cleared when the episode is watched),
   beside the series' last-watched pointer that "Continuar" uses. Its row
-  shows a thin bar (`.ep-bar`) and "faltam N min"; opening it resumes
+  shows a thin bar on the picture and "faltam N min"; opening it resumes
   there. There is no "parou aqui" label any more.
-- **Back on an episode** (title page) goes to the active season chip;
-  Back on the chips leaves the page.
-- **Title page top has one fixed height (`#detail-syn`, `fitSynopsis`):** the cover is 320 x 480 and
-  `.detail-main` is exactly as tall. Title, chips, versions and buttons take what they need; `#detail-syn`
-  (synopsis or the episode under the cursor) takes the rest, never scrolls, and `fitSynopsis()` sets the line
-  clamp to the whole lines that fit. The episode picture is as tall as that room, so its foot is level with
-  the cover's. Nothing below may move when the cursor goes between buttons, seasons and episodes
-  (`tests/ui/scroll-marks.js` compares positions). Do not give these blocks a height of their own again.
+- **Film page top has one fixed height (`#detail-syn`, `fitSynopsis`):** the cover is 320 x 480 and
+  `.detail-main` is exactly as tall. Title, chips, versions and buttons take what they need; the synopsis takes
+  the rest, cut to the whole lines that fit. Do not give these blocks a height of their own again.
 - **Settings list, bottom edge:** the "more below" arrow floats over the last row and a row may show cut
   under it. The owner prefers it this way (a version that ended the rows at the arrow was undone in 3.4.41).
 - **Everything built on a list belongs to that list (3.5.0):** favourites, stopping points, watched marks, recent
@@ -553,33 +533,10 @@ playback:
   only takes whole numbers and is trick play by seeking. A web `<video>` with `playbackRate` was tried on the TV
   with a temporary test (3.4.42, removed in 3.4.43): sound only at 1x (silent at 0.5x, 1.5x and 3x), and the real
   speed was wrong (1.5x asked ran at 0.77x, 3x at 1.53x, even 1x at 0.87x).
-- **Closing the title page (`closeDetail`)** stops its timers (`epImage`, `epNext`, `seasonCover`), empties
-  `epPics` and clears the image handlers. Anything new the page starts must be stopped there too.
-- **Episode picture states (`#detail-ep` classes):** the box is always 16:9 (size set in `fitSynopsis`) and
-  the picture fills it (`object-fit: cover`, TMDB size `w500` via `epImageUrl`): one of another shape, such as
-  a poster, is cut instead of leaving empty sides (owner's request, 23 Dec 2026). `loading` = still
-  placeholder while a picture seen for the first time comes (250 ms wait, the cursor may be passing by);
-  `noimg` = no picture or it failed: the box stays, with an X and "sem imagem", so the text never shifts;
-  `secret` = hidden by the setting. Pictures already shown are kept decoded in `epPics` (at most `EP_PICS`)
-  and come back at once, with no wait; the rows right above and below are fetched ahead once the cursor
-  rests (never a picture the spoiler setting hides).
-- **Season change with another cover (`season-load` on `#detail`):** the old cover leaves at once and cover
-  and synopsis are still placeholders until the new cover has loaded (or failed, or 4 s).
-- **Episode under the cursor (`showEpisodeInfo`, `#detail-ep`):** on the
-  series page, an episode that has a synopsis or a picture takes the
-  place of the series' synopsis (heading, air date and rating, picture,
-  synopsis); leaving the list brings the series' synopsis back. About 4
-  series in 10 send this (sampler, 18 Dec 2026); the others look as
-  before. One picture at a time, asked 250 ms after the cursor rests.
-  Setting "Esconder imagem de episódio não visto" (`settings.hideEpImages`,
-  off by default): the picture of an unwatched episode is never
-  requested and a crossed-out eye says so. Subtitles from the provider
-  were checked and are never sent (0 of 798): nothing is built on them.
+- **Closing the title page (`closeDetail` → `closeShow`)** stops its timers (`similar`, `epPics`) and empties rows,
+  pills, cards and `epPics`. Anything new the page starts must be stopped there too.
 - **A boolean passed to `classList.toggle` must be a real boolean**
   (`!!value`): `undefined` makes it flip instead of turning off.
-- **Season description (`seasonPlot`):** with more than one season, the
-  page synopsis becomes the chosen season's `overview` when the provider
-  sends one (about 1 in 5), else the series' synopsis (`ui.detail.plot`).
 - **Home banner line (`#hero-meta`):** year, length and rating as small
   chips (`.hm-chip`, rating with a comma), then up to three genres and
   the category as plain text, without repeats. While it waits:
@@ -591,11 +548,6 @@ playback:
   during playback, so its size (worst case under 1 MB) must not grow.
 - **One check mark:** every tick in the app is `ic('check')` (the drawn
   icon). Never the "✓" character: it looks different on the TV's font.
-- **Hold OK on a season chip** marks the whole season watched (again:
-  not watched), same as holding OK on an episode.
-  A season with every episode watched shows a tick on its chip (class
-  `done`, set by `seasonChips` on the title page and in the fullscreen
-  episode panel).
 - **Notices (`toast`)** never end with a full stop: `toast()` strips one;
   "…" stays for something in progress.
 - **Addresses from the provider** (cover, logo) go into `img.src` only
@@ -609,26 +561,52 @@ playback:
   typed): dismiss it on GitHub, do not "fix" it.
   The full review runs CodeQL itself (steps in `REVIEW.md`); the two
   `xss-through-dom` results on image addresses are known false positives.
-- **Single version:** `renderVersionChips` shows `versionText(item.v)`
-  as a label (`.qchip.only`, not focusable) when a title has one version.
+- **Single version:** on a film `renderVersionChips` shows `versionText(item.v)`
+  as a label (`.qchip.only`, not focusable) when a title has one version; a series says it in the
+  tags of its hero (`versionTags`: DUB, LEG, FHD...).
 - **OK over a film or episode** with the bar hidden pauses and shows the
   bar; Down shows the bar without pausing. A channel just shows the bar.
 - **Versions of a title:** `setVodVariant` calls `loadDetailInfo(true)`.
   It is the same work, so nothing on the page is cleared: `fillDetail`
   merges the new answer over what is shown, takes only the file fields
   strictly from the new version, and leaves pictures and "Parecidos"
-  alone. Only a series reloads its episode panel (`.loading-eps`).
+  alone. A series keeps its rows, dimmed (`#show.swap`), until the
+  episodes of the other version arrive.
 - **Routes:** `ui.detailTrail` holds the title pages opened one from
   another. Use `openDetailFrom(item)` for that (never `openDetail(item,
   true)` directly); `goBack` calls `backDetail` first; `closeDetail`
   and a fresh `openDetail(item)` clear the trail.
-- **Title page:** `#detail-title` is absolutely positioned across
-  `.detail-cols` (full width beside the poster); the main column and the
-  episode panel start under it. `.detail-cols` = left column (`.detail-top` + facts
-  card) and, for a series, `#detail-series` on the right. Its inner box
-  is absolutely positioned so the list never stretches the page. The
-  facts card ends with rows of pills: genres, direction, cast (cast
-  always last). Versions appear only in the row above the buttons.
+- **Film page:** `#detail-title` is absolutely positioned across
+  `.detail-cols` (full width beside the poster). The facts card ends with rows of pills: genres, direction,
+  cast (cast always last). Versions appear only in the row above the buttons.
+- **Series page (`#show`, section "series page" of `app.js`, 3.10.0; from the owner's specification and mockups,
+  24 Dec 2026).** Films keep their own page (`#detail-scroll`); both live in `#detail` and share `ui.detail`,
+  `loadDetailInfo`, `fillDetail` and the way back. `isShow()` tells them apart.
+  - **The page never scrolls.** Hero, three tabs (`showTab`: `eps`, `info`, `rel`), one pane. Every block of the
+    hero has a fixed height: a season with other texts moves nothing. **Tabs open with OK**, like the top bar.
+  - **Main button (`nextToWatch`, owner's rule):** the episode stopped halfway; else the first not watched **after
+    the last one watched** (10 watched, 1 and 2 not: 11). `seen[key].l` is the last one watched or marked; data
+    without it uses the furthest one watched. The button always names the episode it opens.
+  - **Seasons:** the hero follows the season when the provider sends its text or cover (`renderShowSeasonText`,
+    line "Temporada 2 · 2022"); the picture on screen stays until the next one is ready (`setShowPoster`), and the
+    neighbours' covers are fetched ahead. The cover on the right shows when the season has its own, or when the
+    series has no wide picture. Specials (season 0) come last and are not counted. OK on a pill opens the season
+    with the cursor on its first episode not watched. From 5 seasons on (`SEASON_PILLS`), "Todas as temporadas" and OK
+    on the open season show the side sheet (`openSide('seasons')`). `pillSnap` shows whole pills only. Versions use
+    the same sheet.
+  - **Episode rows (`drawEps`, `showEp`, `EP_ROWS`):** absolutely placed; one row (`d.at`) is tall. Only the rows on
+    screen and one beyond each edge exist, whatever the length of the season; moving changes two rows, scrolling
+    moves the inner box. 3 rows, 4 at the reduced size, 3 at the enlarged. `epParts` gives the pieces of a row and
+    `epRowPatch` writes only the ones that changed (a marked episode keeps its picture). Never focus a row
+    with `el.focus()`: use `showEp(index, true)`; inside `#show`, `focusEl` never lets the browser scroll.
+  - **Pictures:** asked 140 ms after the cursor rests, only for the rows drawn; 40 kept decoded (`epPics`). No
+    picture: gradient and initials (`initials`), never a cross. With "Esconder spoilers" (`settings.hideEpImages`)
+    neither picture nor synopsis of an episode not watched, also on the end card.
+  - **A field nobody sent is not there** (no "sem sinopse"). `cleanEpisodeTitle` drops "Série - S01E02 -".
+  - **Hold OK** marks an episode, or a whole season on its pill or card. **Back** from an episode goes to its season,
+    from there leaves. Back from the player lands on the episode that was playing (`showAfterPlayer`).
+  - **Over the video** the same rows in their small form (`.ep.mini`) and the same season cards.
+  - Colours: amber = cursor and action, violet = chosen, green (`--ok`) = watched / new.
 - **UI size:** `applyUiScale` (transform on `body`; no-op at default).
   `applyRect` compensates for the scale.
 - **Audit:** `audit(kind, text)` appends to the error history (memory,

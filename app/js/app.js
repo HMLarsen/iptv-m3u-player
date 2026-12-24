@@ -2356,6 +2356,13 @@ function webUrl(value) {
   const text = String(value || '').trim();
   return /^(?:https?:\/\/|\/|data:image\/)/i.test(text) ? text : '';
 }
+// The one place where a picture written with data-src is asked for: only an address webUrl accepts gets there.
+function showPicture(img) {
+  const src = webUrl(img.getAttribute('data-src'));
+  img.removeAttribute('data-src');
+  if (src) img.src = src; else dropPicture(img);
+}
+function showPictures(box) { const imgs = box.querySelectorAll('img[data-src]'); for (let i = 0; i < imgs.length; i++) showPicture(imgs[i]); }
 function loadCovers(box, from, to) {
   const kids = box.children;
   if (from < 0) from = 0;
@@ -2365,7 +2372,7 @@ function loadCovers(box, from, to) {
     if (el.__cov) continue;
     el.__cov = 1;
     const img = el.querySelector('img[data-src]');
-    if (img) { const src = webUrl(img.getAttribute('data-src')); img.removeAttribute('data-src'); if (src) img.src = src; else dropPicture(img); }
+    if (img) showPicture(img);
   }
 }
 const STRIP_AHEAD = 11;   // covers loaded in a strip: the ones on screen plus a few ahead
@@ -4415,7 +4422,7 @@ function epParts(d, e, index, season, short) {
   const key = d.item.key, done = isSeen(key, e.id), part = done ? null : epPart(key, e.id);
   const secret = settings.hideEpImages && !done, src = secret ? '' : webUrl(e.image);
   const left = part ? minutesLeft(part.dur - part.pos) : '', length = fmtDuration(e.duration), v = currentVariant(d.item).v || d.item.v;
-  const meta = [short ? '' : fmtDay(e.date), length].concat(versionTags(v)).filter(Boolean).join(' · ');
+  const meta = [short ? '' : fmtDay(e.date), length, e.rating && !short ? '★ ' + (Math.round(e.rating * 10) / 10).toFixed(1).replace('.', ',') : ''].concat(versionTags(v)).filter(Boolean).join(' · ');
   const plot = secret ? (e.plot ? 'Sinopse oculta até assistir' : '') : e.plot;
   return {
     cls: (done ? ' seen' : '') + (part ? ' part' : '') + (secret ? ' secret' : ''),
@@ -4494,7 +4501,7 @@ function showKept(row) {
   const img = row.querySelector('img[data-src]'), src = img && img.getAttribute('data-src'), kept = src && epPics.get(src);
   if (!kept) return;
   epPics.delete(src); epPics.set(src, kept);
-  img.removeAttribute('data-src'); img.src = src; img.classList.add('ok');
+  showPicture(img); img.classList.add('ok');
 }
 function epPicturesSoon(box, inView) {
   clearTimeout(timers.epPics);
@@ -4503,8 +4510,8 @@ function epPicturesSoon(box, inView) {
     for (let i = 0; i < imgs.length; i++) {
       const img = imgs[i], src = img.getAttribute('data-src');
       if (inView && !inView(img)) continue;
-      img.addEventListener('load', () => { epPics.set(src, img); if (epPics.size > EP_PICS) epPics.delete(epPics.keys().next().value); }, { once: true });
-      img.removeAttribute('data-src'); img.src = src;
+      img.addEventListener('load', () => { if (!ui.detail) return; epPics.set(src, img); if (epPics.size > EP_PICS) epPics.delete(epPics.keys().next().value); }, { once: true });
+      showPicture(img);
     }
   }, 140);
 }
@@ -4591,8 +4598,7 @@ function renderShowSimilar(item) {
   if (d.tab !== 'eps') loadShowCards(d.tab);
 }
 function loadShowCards(tab) {   // pictures only once the tab is on screen
-  const imgs = $(tab === 'info' ? 'sh-more' : 'sh-rel').querySelectorAll('img[data-src]');
-  for (let i = 0; i < imgs.length; i++) { const src = imgs[i].getAttribute('data-src'); imgs[i].removeAttribute('data-src'); imgs[i].src = src; }
+  showPictures($(tab === 'info' ? 'sh-more' : 'sh-rel'));
 }
 
 /* Side sheet: every season with how much of it was watched, or the versions of the series. */
@@ -5281,8 +5287,7 @@ function showEndCard(item, offer) {
   setHtml($('un-sim'), offer.list.map((x, i) => simCard(x).replace('data-key=', 'data-i="' + i + '" data-key=')).join(''));
   $('un-more').classList.toggle('hidden', !offer.list.length);
   $('un-sim').__last = $('un-act').__last = null;
-  const imgs = $('un-sim').querySelectorAll('img[data-src]');
-  for (let i = 0; i < imgs.length; i++) imgs[i].src = imgs[i].getAttribute('data-src');
+  showPictures($('un-sim'));
   card.classList.remove('hidden');
   $('un-act').firstElementChild.focus();
 }
@@ -6440,7 +6445,10 @@ function activate(el, fromMouse) {
     } else if (el.hasAttribute('data-pep')) {
       const playing = player.item, index = +el.getAttribute('data-pep'), season = ui.panelSeason || (playing && playing.season);
       closePanel(); hideOverlay();
-      if (playing && playing.kind === 'episode' && (index !== playing.index || season !== playing.season)) playEpisode(season, index, 0);
+      if (playing && playing.kind === 'episode' && (index !== playing.index || season !== playing.season)) {   // from where it stopped, as its row says
+        const e = ui.detail.seasons[season][index], part = isSeen(ui.detail.item.key, e.id) ? null : epPart(ui.detail.item.key, e.id);
+        playEpisode(season, index, part ? part.pos : 0);
+      }
     } else if (el.hasAttribute('data-audio')) {
       toggleLiveAudio(player.item);
       showOverlay('menu'); openQualityPanel();

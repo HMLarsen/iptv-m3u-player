@@ -13,7 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const check = async where => {
     await sleep(350);
     const r = await p.evaluate(() => ({ injected: document.querySelectorAll('.xss, img[src="x"], [onerror], [data-x]').length, ran: !!window.__xss,
-      literal: [...document.querySelectorAll('#app *, #detail *, #vsearch *, #player-ui *, #reminder *')].some(e => e.children.length === 0 && e.textContent.includes('<img src=x')) }));
+      literal: [...document.querySelectorAll('#app *, #detail *, #vsearch *, #player-ui *, #reminder *, #up-next *')].some(e => e.children.length === 0 && e.textContent.includes('<img src=x')) }));
     if (r.injected || r.ran) { bad++; console.log('LASTERROR markup from the provider was rendered at: ' + where + ' ' + JSON.stringify(r)); }
     console.log(where.padEnd(22), 'injected', r.injected, 'ran', r.ran, 'shown as text', r.literal);
   };

@@ -141,6 +141,20 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Series: new page, episode rows and end cards, 24 December 2026 (3.10.0).** From the owner's specification and six mockups
+(made with another AI, checked against his earlier rules). What it replaced: the panel of episodes beside the title, the
+episode in the place of the synopsis, the season pills over the video, the small "up next" card. The main button now goes on
+after the last episode watched, and the top bar opens a section only with OK. Measured with the CPU slowed 6x and a catalogue
+of 6,000 series: page open in 58 ms, another season in 36 ms, 39 episodes down with no long task (elements on the page
+do not grow with the season). 27 UI scripts green in both engines, 91 screens at three sizes with no page error and no
+screen over the limit between the two engines, CodeQL with the same two expected results. Where it leaves the mockups, and why: holding
+OK marks the episode at once (no menu), the app's own amber, three rows and not two and a piece at the enlarged size (whole
+rows only), the reduced size is 88 % and not 80 %, OK on a pill opens that season (the sheet has its own button), versions
+have a button in the hero (the text had lost it), no names under the covers of "Início".
+**To confirm on both TVs:** the wide picture and its fade; moving fast through a long season; the card at the end of an
+episode, a season, a series and a film, above all the video ending with the countdown stopped; "Assistir" after marking an
+episode by hand.
+
 **New portal layout, 24 December 2026 (server files only, app still 3.9.6).** From the owner's specification: side column,
 summary, cards in a grid, windows and menus (`remote/README.md`, "The page"). Only the drawing part of `portal.js`
 changed: passwords, keys, requests, the live connection and pairing are the same code. `npm run shots:portal` (new) fails on
@@ -335,8 +349,7 @@ Screen sweep: 70 screens at each size looked at, and the three new shots. Left f
 
 - On a title page with a short synopsis there is now empty room under it
   (the cover grew to 320 × 480 in 3.4.38 so that nothing moves).
-- At the enlarged size the third season chip of the title page is cut at
-  the right edge of its row (the row scrolls sideways).
+
 - A reminder notice at the bottom centre covers the programme rows for its
   few seconds (the owner's choice of place, 3.4.13).
 
@@ -349,8 +362,6 @@ Not verified, or left for next time:
 - Versions of the GitHub Actions were not looked up this time (Dependabot
   watches them). The state of the CodeQL alerts on GitHub was not seen: the
   two false positives and the by-design one are to be dismissed there.
-- Picking an episode in the fullscreen panel still starts it from the
-  beginning (it does not use the per-episode stopping point).
 - The older notes below still stand: the refresh hashing on the main
   thread, `style.css` growing by appended blocks (now about 1,340 lines),
   `required_version` 3.0 in `config.xml`, the desktop hls.js path.

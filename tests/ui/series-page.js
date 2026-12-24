@@ -43,6 +43,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('opens on the episode to go on with, with bar, date and time left', row.i === '2' && /43 min/.test(row.end) && /faltam 12 min/.test(row.end) && Math.abs(row.bar - 1800 / 2520) < 0.02 && row.meta === '3 de dez. de 2017 · 43 min', row);
   await key('ArrowDown', 3); await key('Enter'); await sleep(1300);
   check('OK on that row resumes it', await p.evaluate(() => player.full && player.item.index === 2 && Math.abs(player.pos - 1800000) < 20000));
+  await p.evaluate(() => { playEpisode('1', 0, 0); }); await sleep(1100); await p.evaluate(() => { showOverlay('menu'); openEpisodesPanel('1'); }); await key('ArrowDown', 2); await key('Enter'); await sleep(1300);
+  check('and so does choosing it in the list over the video', await p.evaluate(() => player.item.index === 2 && Math.abs(player.pos - 1800000) < 20000), await p.evaluate(() => player.item.index + ' ' + player.pos));
   await key('Escape'); await sleep(300); if (await p.evaluate(() => player.full)) await key('Escape'); await sleep(500);
   const after = await at(); check('leaving the video lands on the episode that was playing', after.zone === 'sh-eps' && after.ep === '2', after);
   await forget();

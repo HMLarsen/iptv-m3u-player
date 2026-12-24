@@ -61,20 +61,28 @@ arrows, OK and Back; there are no colour-button functions.
   for series, genre.
 - Versions of the same title (dubbed, subtitled, 4K, extended) are grouped
   and chosen on the title page.
-- **Title page** with year, runtime, rating, age rating, synopsis, a card
+- **Film page** with year, runtime, rating, age rating, synopsis, a card
   of facts (release, country, file details) closed by labelled rows of
   genres, direction and cast, and a row of **similar titles**. Each field
   appears only when the provider sends it. A title with a single version
   still says what it is ("Legendado · FHD"). Buttons, in order: watch,
   trailer, watched, favourite.
-- **Series page:** the title runs the full width beside the poster;
-  seasons and episodes sit in a panel under it, on the right, on screen
-  without scrolling. Down or Right from the buttons enters it. The list
-  shows whole rows only, scrolls one row at a time, and floating arrows
-  say when there are more episodes above or below.
+- **Series page:** wide picture, title, year, rating, seasons and versions,
+  synopsis, and a main button that names the episode it opens
+  ("Continuar T1 E3 · faltam 12 min"): the one stopped halfway, else the
+  one after the last watched. Three tabs, opened with OK, and nothing on
+  the page scrolls: **Episódios**, **Detalhes** (whole synopsis, cast,
+  release, versions, category) and **Relacionados**.
+- **Episodes** are wide rows: number, picture, name, date, length,
+  rating, version, synopsis, a green tick when watched or a bar and "faltam
+  N min". The one under the cursor is taller. Whole rows only, any
+  number of episodes. The panel over the video uses the same rows.
+- **Seasons** are pills; from 5 on, a side sheet lists them all with
+  year, episodes and how much was watched. Title, synopsis and cover
+  follow the season when the provider sends its own.
 - **Still placeholders while things load:** a cover that has not arrived
   (or failed) shows a film mark; one that has no picture also shows the
-  name; the title page shows grey bars where the synopsis, facts,
+  name; the title page shows grey blocks where the synopsis, facts,
   seasons and episodes will appear, and blank cards in "Você também pode gostar".
   None of them is animated.
 - **Notifications:** the reminder card appears at the top right, under
@@ -89,7 +97,7 @@ arrows, OK and Back; there are no colour-button functions.
 - **Removing a favourite asks first** (channel, film or series); "Não"
   is selected, so a stray OK changes nothing.
 - **Back retraces the way:** a title opened from "Você também pode gostar" (or from the
-  "next" card after a film) returns to the title it came from, with the
+  card at the end of a film) returns to the title it came from, with the
   focus on the card that was opened, then to the grid or the search.
 - **Film or episode in fullscreen:** the clock at the top right and the
   title as the big line at the bottom; the year and the audio language
@@ -100,30 +108,28 @@ arrows, OK and Back; there are no colour-button functions.
   bar; Down shows the bar without pausing. The row starts
   with "Próximo episódio" and the audio choice, and always says which
   audio is playing. The episode menu
-  has **Episódios** (the season's list with season pills, OK plays another one) and the
+  has **Episódios** (the season's list, and a button to change season; OK plays another one, from where it stopped) and the
   star favourites the series. **Sobre** shows year, runtime, rating,
   synopsis, genres, direction and cast.
-- **Watched episodes** are ticked; the main button opens the episode in
-  progress or the next unseen one. Long-press OK toggles the mark.
+- **Watched episodes** are ticked. Long-press OK toggles the mark; on a
+  season it marks every episode of it.
 - Auto-play of the next episode, trailer in
   the TV's YouTube app when the provider supplies one.
-- **Up next:** over the last 25 seconds a card counts down to the next
-  episode (OK starts it at once, Back sends the card away). At the end of
-  a film the card offers a similar title and never starts it by itself.
+- **Card over the last 25 seconds:** the next episode (or season) with
+  its picture and a countdown, "Assistir agora" and "Episódios". Any arrow
+  stops the countdown, and then nothing starts by itself; Back sends the
+  card away. The last episode of a series and a film get a card with
+  "watch again", details, close and three similar titles, with no
+  countdown; it stays after the end until answered.
 - **New episodes:** an episode added by the provider in the last 7 days
-  shows "novo" (and so does its season) until it is watched. Under the
-  season chips: episode count, first air date and how many are new.
+  shows "novo" (and so does its season) until it is watched.
 - **Series sampler** (Ajustes → Analisar dados das séries): checks 30
   series and reports which optional data the provider really sends.
 - **Every episode keeps its own stopping point:** an unfinished episode
   shows a bar and "faltam N min" and resumes from there, so two people
   at different points of a series do not lose their place.
-- **Episode details:** with the cursor on an episode, its picture,
-  synopsis, air date and rating (when the provider sends them) replace
-  the series' synopsis. Ajustes → "Esconder imagem de episódio não
-  visto" keeps pictures of unwatched episodes hidden (no spoilers).
-- **Whole season:** holding OK on a season chip marks every episode of it
-  as watched (again: not watched).
+- **Spoilers:** Ajustes → "Esconder spoilers de episódio não visto"
+  hides picture and synopsis of the episodes not watched yet.
 - **Arrows on lists:** every list that scrolls (channels, categories,
   films, series, episodes, settings) shows a small floating arrow at the
   edge where there is more to see; category lists never cut a row.
