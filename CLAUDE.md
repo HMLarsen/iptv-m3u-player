@@ -380,6 +380,9 @@ playback:
   `settingsSnap`; the channels and the programmes over the video through
   `panelRows` (since 3.12.2: until then their edges showed cut rows). A new
   scrolling list must get its pair too.
+- **A list drawn behind the video cannot be measured** (`body.fullscreen` hides `#app`): `winSetup` and `renderCats` note it
+  (`drawnUnseen`) and `leaveFullscreenUi` draws it again before it is seen (`drawUnseen`, 3.12.3; a reminder answered
+  over the video left the arrows at the edge of the column and a cut row).
 - **Category lists** are whole-row lists (`CAT_PITCH`): no row is ever
   cut at the edge, and `fitRows(..., fill)` grows the rows a little
   (`--row-h`) so the last one ends where the column ends, level with

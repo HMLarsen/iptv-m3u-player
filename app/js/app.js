@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.12.2';
+const VERSION = '3.12.3';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2034,7 +2034,7 @@ function renderCats(which) {
     fitRows(box, CAT_PITCH, CAT_MARKS[box.id], false, true);
     const chosen = box.querySelector('.active');
     if (chosen) snapRows(box, Array.prototype.indexOf.call(box.children, chosen), box.__pitch);
-  }
+  } else drawnUnseen();
   if (focusedCat !== null) {
     const again = box.querySelector('[data-cat="' + cssEscape(focusedCat) + '"]') || box.querySelector('.cat');
     if (again) again.focus();
@@ -2177,7 +2177,7 @@ const POSTER_EXTRA = 16;   // height a poster needs besides its cover: its margi
 function winSetup(box, list, html, want) {
   let cols = +box.getAttribute('data-cols') || 1;
   let room = Math.floor((box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / uiScale()) - WIN_BOTTOM;
-  if (!(room > 100)) room = 900;
+  if (!(room > 100)) { room = 900; drawnUnseen(); }
   const rows = want.rows || Math.max(1, Math.round(room / want.rowH));
   const pitch = Math.floor(room / rows);
   if (want.rows && box.clientWidth > 300) {
@@ -5579,12 +5579,23 @@ function enterFullscreen() {
   updateFullStatus();
 }
 
+// A list drawn while the video covers the whole screen (a reminder answered there goes to another channel and its
+// category) cannot be measured: its rows and its arrows would keep a wrong place. It is drawn again on the way out,
+// before anything of it is seen.
+function drawnUnseen() { if (document.body.classList.contains('fullscreen')) ui.unseen = true; }
+function drawUnseen() {
+  if (!ui.unseen) return;
+  ui.unseen = false;
+  if (ui.tab === 'live') { layoutLive(); renderCats('live'); renderLiveList(false); }
+  else if (ui.tab !== 'settings') { renderCats('vod'); renderVod(false); }
+}
 function leaveFullscreenUi() {
   player.full = false;
   $('full-status').classList.add('hidden');
   hideOverlay();
   setLoading(false);
   document.body.classList.remove('fullscreen');
+  drawUnseen();
   if (ui.detail) {
     if (isSeries()) { showAfterPlayer(); return; }
     updateDetailButtons();

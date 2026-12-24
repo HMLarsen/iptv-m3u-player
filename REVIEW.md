@@ -141,6 +141,12 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Arrows of the channel list out of place, 24 December 2026 (3.12.3).** Seen on the owner's TV: both arrows at the left edge
+of the column and the last row cut. A reminder answered over the video goes to its channel and draws the list while
+the page is hidden, where every size reads zero. `scroll-marks` now does it from a channel and from a film, at the three
+sizes, and compares every place with the list opened by hand. **When reviewing: anything that draws a list must be tried
+with a video on the whole screen too.**
+
 **Full review, 24 December 2026 (3.12.2),** after the new series and film pages went to `main`.
 
 - **Marking a whole season froze the app.** The history was written once per episode: 40 episodes with a long history took

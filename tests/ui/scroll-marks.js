@@ -33,6 +33,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log('size ' + sc + ' programmes   :', JSON.stringify([g0, g1, g2])); if (!good(g0, '-D') || !good(g1, 'U-') || !good(g2, '-D')) bad('programmes over the video: a row is cut or an arrow is missing (size ' + sc + ')');
     await p.evaluate(() => { getEpg = window.__epg; closePanel(); exitFullscreen(); stopVideo(); }); await sleep(200);
   }
+  // ---- a reminder answered over the video (a channel, a film) draws the channel list where nobody sees it: on the
+  // way out it must stand as if it had been opened by hand: same rows, arrows at the middle of the list, same preview
+  for (const sc of [0, 1, 2]) {
+    const place = () => p.evaluate(() => { const r = id => { const q = document.getElementById(id).getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(Math.round).join(); }, box = document.getElementById('live-chans');
+      return { box: r('live-chans'), pitch: box.__win.pitch, rows: box.__win.rows, up: r('ch-up'), down: r('ch-down'), cats: r('live-cats'), preview: r('preview'), focus: document.activeElement.getAttribute('data-key') === player.item.key, video: r('avplayer') }; });
+    await p.evaluate(s => { settings.uiScale = s; applyUiScale(); switchTab('live', true); const f = getIndex(data.live.items).visible.filter(isFav); gotoChannel(f[20], false); }, sc); await sleep(500);
+    await p.evaluate(() => { const box = document.getElementById('live-chans'); winScroll(box, 14); }); const byHand = await place();
+    for (const from of ['channel', 'film']) {
+      await p.evaluate(from => { const f = getIndex(data.live.items).visible.filter(isFav);
+        if (from === 'film') { switchTab('movies', true); const m = getIndex(data.movies.items).visible[3]; openDetail(m); playItem(m, { full: true }); } else playItem(f[0], { full: true, list: f }); }, from); await sleep(500);
+      await p.evaluate(() => { gotoChannel(getIndex(data.live.items).visible.filter(isFav)[20], true); }); await sleep(500); await p.evaluate(() => exitFullscreen()); await sleep(200);
+      await p.evaluate(() => { const box = document.getElementById('live-chans'); winScroll(box, 14); }); const after = await place();
+      console.log('size ' + sc + ' reminder from a ' + from + ':', JSON.stringify(after)); if (JSON.stringify(after) !== JSON.stringify(byHand)) bad('channel list out of place after a reminder over a ' + from + ' (size ' + sc + '), by hand: ' + JSON.stringify(byHand));
+    }
+  }
+  await p.evaluate(() => { stopVideo(); });
   for (const sc of [0, 2]) {
     await p.evaluate(s => { settings.uiScale = s; applyUiScale(); ui.focusedLive = null; switchTab('live', true); }, sc); await sleep(700);
     // ---- channels
