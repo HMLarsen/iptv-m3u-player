@@ -51,12 +51,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const addList = async (name, url) => { await portal.click('#list-add'); await portal.fill('#list-name', name); await portal.fill('#list-url', url); await portal.click('#list-save'); await portal.waitForFunction(n => [...document.querySelectorAll('#lists .card h3')].some(h => h.textContent.includes(n)), name); };
   const choose = async (tvName, listName) => {
     const idx = await portal.evaluate(n => Array.from(document.querySelectorAll('#tvs .card')).findIndex(c => c.querySelector('h3').textContent.includes(n)), tvName);
-    await portal.selectOption('#tvs .card:nth-child(' + (idx + 1) + ') select', { label: listName });
+    await portal.click('#tvs .card:nth-child(' + (idx + 1) + ') [data-act=pick]'); await portal.locator('#pick-list button').filter({ has: portal.getByText(listName, { exact: true }) }).click();
     await portal.waitForFunction(() => /enviada|Anotado|sem lista/.test(document.getElementById('notice').textContent));
   };
   const pairFrom = async (tv, name) => {
     const q = await qrMatches(tv);
-    await portal.goto(q.link); await portal.waitForSelector('#pair:not(.hidden)', { timeout: 30000 });
+    await portal.goto(q.link); await portal.waitForSelector('#pair[open]', { timeout: 30000 });
     await portal.waitForFunction(c => document.getElementById('pair-code').textContent === c, q.code);
     await portal.fill('#pair-name', name); await portal.click('#pair-go');
     await portal.waitForFunction(n => Array.from(document.querySelectorAll('#tvs .card h3')).some(h => h.textContent.includes(n)), name);
@@ -75,14 +75,14 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   /* 2. the owner pairs it: the TV hears it at once (the slow fallback is off) */
   await portal.goto(q1.link); await portal.waitForSelector('#view-setup:not(.hidden)');
   await portal.fill('#setup-code', 'codigo'); await portal.fill('#setup-pass', 'senha bem comprida'); await portal.fill('#setup-pass2', 'senha bem comprida'); await portal.click('#setup-go');
-  await portal.waitForSelector('#pair:not(.hidden)', { timeout: 30000 });
+  await portal.waitForSelector('#pair[open]', { timeout: 30000 });
   const portalCode = await portal.textContent('#pair-code');
   if (portalCode !== q1.code) fail('codes differ: tv ' + q1.code + ' portal ' + portalCode);
   await portal.fill('#pair-name', 'TV da sala'); await portal.click('#pair-go');
   if (!(await until(() => tv.evaluate(() => remote.paired && /escolha a lista/.test(document.getElementById('pair-state').textContent)), 6000))) fail('TV did not hear the pairing at once: ' + JSON.stringify(await tvState(tv)));
   const paired = await tv.evaluate(() => getComputedStyle(document.getElementById('pair-code')).display);
   if (paired !== 'none') fail('code still shown after pairing');
-  if (!(await until(async () => /Ligada agora/.test(await tvCard('TV da sala')), 8000))) fail('portal does not see the TV online: ' + await tvCard('TV da sala'));
+  if (!(await until(async () => /Ligada/.test(await tvCard('TV da sala')), 8000))) fail('portal does not see the TV online: ' + await tvCard('TV da sala'));
 
   /* 3. a list that does not open: refused, the TV stays as it is, the portal is told why */
   await addList('Senha errada', list('localhost', 'errada')); await choose('TV da sala', 'Senha errada');
@@ -96,19 +96,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await runningOn(tv, 'localhost');
   let s = await tvState(tv);
   if (s.url !== 'localhost' || s.setup || !s.content || !s.paired) fail('good list not adopted: ' + JSON.stringify(s));
-  if (!(await until(async () => /Aplicada · \d/.test(await tvCard('TV da sala')), 20000))) fail('portal does not show it applied: ' + await tvCard('TV da sala'));
+  if (!(await until(async () => /Aplicada e sincronizada/.test(await tvCard('TV da sala')), 20000))) fail('portal does not show it applied: ' + await tvCard('TV da sala'));
   if (!(await until(() => tv.evaluate(() => liveOpen()), 8000))) fail('no live connection after the restart');
   const listA = s.id;
   // the account's end date (the mock says 40 days from now) reaches the portal with the report
-  if (!(await until(async () => /Vence em \d\d\/\d\d\/\d{4}/.test(await tvCard('TV da sala')), 20000))) fail('end date not on the portal: ' + await tvCard('TV da sala'));
+  if (!(await until(async () => /Vence em (39|40) dias· \d\d\/\d\d\/\d{4}/.test(await portal.textContent('#lists')), 20000))) fail('end date not on the portal: ' + await portal.textContent('#lists'));
 
   /* 4b. "Recarregar o app na TV" from the phone: the app starts again, with the same list, and is back online */
   await tv.evaluate(() => { window.__before = 1; });
-  await portal.click('#tvs .card button.reload'); await portal.waitForSelector('#ask[open]'); await portal.click('#ask-ok');
+  await portal.click('#tvs .card [data-act=more]'); await portal.locator('#more button', { hasText: 'Recarregar' }).click(); await portal.waitForSelector('#ask[open]'); await portal.click('#ask-ok');
   if (!(await until(() => tv.evaluate(() => !window.__before).catch(() => false), 15000))) fail('the TV did not restart');
   await runningOn(tv, 'localhost');
   if (!(await until(() => tv.evaluate(() => liveOpen()), 10000))) fail('no live connection after the restart from the portal');
-  if (!(await until(async () => /Ligada agora/.test(await tvCard('TV da sala')), 15000))) fail('portal does not see it back');
+  if (!(await until(async () => /Ligada/.test(await tvCard('TV da sala')), 15000))) fail('portal does not see it back');
 
   /* 5. a change while a film plays in full screen waits for the film to stop */
   await tv.evaluate(() => { const film = data.movies.items[0]; playItem(film, { full: true }); });
@@ -150,7 +150,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   /* 8. removed on the portal: unpaired, keeps its list; its code (nothing secret) pairs it again */
   const idx = await portal.evaluate(() => Array.from(document.querySelectorAll('#tvs .card')).findIndex(c => /TV da sala/.test(c.textContent)));
-  await portal.click('#tvs .card:nth-child(' + (idx + 1) + ') button.danger'); await portal.waitForSelector('#ask[open]'); await portal.click('#ask-ok');
+  await portal.click('#tvs .card:nth-child(' + (idx + 1) + ') [data-act=more]'); await portal.locator('#more button', { hasText: 'Remover' }).click(); await portal.waitForSelector('#ask[open]'); await portal.click('#ask-ok');
   if (!(await until(async () => !(await tvState(tv)).paired, 10000))) fail('removed TV still paired');
   s = await tvState(tv);
   if (s.url !== 'localhost' || !s.content || s.setup) fail('removed TV lost its list or shows the code over it: ' + JSON.stringify(s));
@@ -161,7 +161,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const q2 = await qrMatches(tv);
   if (q2.wrong || !q2.shown || q2.link !== q1.link) fail('code after removal: ' + JSON.stringify(q2));
   await tv.screenshot({ path: path.join(__dirname, 'out', 'remote-tv-unpaired.jpg'), type: 'jpeg', quality: 80 });
-  await portal.goto(q2.link); await portal.waitForSelector('#pair:not(.hidden)', { timeout: 30000 });
+  await portal.goto(q2.link); await portal.waitForSelector('#pair[open]', { timeout: 30000 });
   await portal.fill('#pair-name', 'TV da sala'); await portal.click('#pair-go');
   await portal.waitForFunction(() => /TV da sala/.test(document.getElementById('tvs').textContent));
   if (!(await until(() => tv.evaluate(() => remote.paired), 8000))) fail('re-pairing with the same code did not work');
@@ -178,7 +178,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const lIdx = await portal.evaluate(() => Array.from(document.querySelectorAll('#lists .card')).findIndex(c => /Principal/.test(c.querySelector('h3').textContent)));
   const chips = await portal.evaluate(i => Array.from(document.querySelectorAll('#lists .card')[i].querySelectorAll('.chip')).map(c => c.textContent), lIdx);
   if (!chips.includes('TV da sala') || !chips.includes('TV da mãe')) fail('list chips: ' + chips.join(', '));
-  await portal.click('#lists .card:nth-child(' + (lIdx + 1) + ') button.ghost');
+  await portal.click('#lists .card:nth-child(' + (lIdx + 1) + ') [data-act=edit]');
   await portal.fill('#list-url', list('127.0.0.1')); await portal.click('#list-save');
   await portal.waitForFunction(() => /enviada para/.test(document.getElementById('notice').textContent));
   const both = (await runningOn(tv, '127.0.0.1')) && (await runningOn(tv2, '127.0.0.1'));

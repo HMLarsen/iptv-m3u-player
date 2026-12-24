@@ -7,6 +7,7 @@
     "test:ui": "node tests/ui/run.js",
     "lint": "eslint --max-warnings 0 app/js tests remote",
     "test:remote": "node remote/test/remote.test.mjs",
+    "shots:portal": "node remote/test/shots.mjs",
     "audit": "npm audit --audit-level=low",
     "check:repo": "node tests/repo-check.js",
     "check": "npm run lint && npm test && npm run check:repo && npm run check:old && npm run audit",

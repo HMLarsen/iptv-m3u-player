@@ -21,6 +21,13 @@ paired or removed; the portal when a TV reports back, comes online or goes off. 
 "ask again"; the answer always comes over HTTPS. So a missed ring (a dropped connection, a TV that was off)
 only delays an update until the next check, never loses it, and every reconnection checks once.
 
+**The page.** On a computer, a column at the left (Visão geral, TVs, Listas, and the owner's name, which opens
+"Conta e segurança" upwards) and the content beside it; on a phone, one column under a bar with the same name.
+In order: a summary (TVs and how many are on, the next end date, channels, films and series), the TVs, the
+lists. TVs always come before lists. What deletes is never a button on a card: it is in the card's "⋯" menu and
+asks first. Questions and forms are windows (a sheet from the bottom on a phone) that close with Cancel, X,
+Escape or a tap outside. The summary adds up one report per list, not per TV.
+
 The portal shows per TV, live: online or when it was last seen, the list chosen, and what the TV did with it
 (on its way, applied with how many channels, films and series, waiting for the video to stop, or why it could
 not open it), plus its app version and the short code it shows on screen. Each list shows its server (never
@@ -31,9 +38,9 @@ closed, the TV turned off), or its last ping (every 25 s) when it went silent wi
 2026 it was only written when the TV asked for its list, so a TV left with Home showed an old time.
 
 **End date of the account.** With an Xtream list the TV reads, from the provider, when the account ends and
-sends it in its report (again when the hourly re-read finds a new date, after a renewal). The TV and its list
-show "Vence em dd/mm/aaaa", yellow a week before with the days left, red "Venceu em" after, or "Sem
-vencimento". Plain M3U lists have no such date.
+sends it in its report (again when the hourly re-read finds a new date, after a renewal). The list's card
+shows "Vence em N dias · dd/mm/aaaa" with a bar (full from 90 days on), amber under 45 days, red "Venceu em"
+after, or "Sem vencimento"; the summary shows the nearest one. Plain M3U lists have no such date.
 
 **Recarregar o app na TV.** On a TV that is on, the portal can restart the Mugar app (a stuck TV, or to read
 the list again now) after a confirmation. The server sends only `{"t":"reload"}` over that TV's live
@@ -83,7 +90,7 @@ A forgotten password cannot be reset: the vault key is lost with it. Delete the 
   a guess be checked offline.
 - The set-up code works only while there is no account. **After creating the account, delete it:**
   `npx wrangler secret delete SETUP_CODE`. Then nobody can ever create one.
-- The gear at the top of the portal opens "Conta e segurança": sign out here, sign out every device (closes their live connections at
+- The owner's name (bottom left on a computer, top right on a phone) opens "Conta e segurança": sign out here, sign out every device (closes their live connections at
   once), change the password (other devices are signed out).
 - Requests: bodies over 64 KB refused before reading; every id and blob checked by shape; all SQL bound;
   ids travel in the body, never in the URL; changes that touch several rows are one D1 transaction.
@@ -141,6 +148,7 @@ day; it does not bill.
 
 ```sh
 npm run test:remote     # server + portal
+npm run shots:portal    # every screen, window and menu of the portal at 1440, 1024, 390 and 320 px
 npm run test:ui         # includes tests/ui/remote-tv.js: TV app + portal + server
 ```
 

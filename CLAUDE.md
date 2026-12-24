@@ -533,7 +533,16 @@ playback:
   - Portal rules (`remote/public/`): all secrets handled in the browser; ids never in URLs (CodeQL's
     `js/client-side-request-forgery`); fields at 16 px or more (phones zoom in below that); text only through
     `textContent`; no inline script or style (strict CSP).
-  - Tests: `npm run test:remote` (server + portal) and `tests/ui/remote-tv.js` (TV + portal + server), both
+  - Portal layout (chosen by the owner, 24 Dec 2026; described in `remote/README.md`): TVs before lists
+    everywhere; no gear and no "Conta" entry, the owner's name opens that menu; "Remover" and "Apagar" only in
+    a card's "⋯" menu; Cancel at the left and the main action at the right in every window. Colours: purple
+    surfaces, lime for main buttons and focus, green only for on / in sync, amber only for attention (under 45
+    days, waiting, errors), red only for what deletes and an ended list. A reminder that a newer app exists is
+    not shown: the server does not know the newest version. Questions go through `ask()`, menus through
+    `openMenu()` (placed by script, never cut by an edge), cards through `place()` (only what changed is drawn
+    again, with the focus kept). The saved address is never shown: `masked()` gives the server only.
+  - Tests: `npm run test:remote` (server + portal), `npm run shots:portal` (pictures at four widths; look at
+    them after any change to the page) and `tests/ui/remote-tv.js` (TV + portal + server), both
     in Cloudflare's runtime through `wrangler dev` (`remote/test/dev.mjs`).
   - After changing `remote/`, the owner redeploys with `npx wrangler deploy` (he runs it). After creating the
     account, `SETUP_CODE` should be deleted (`npx wrangler secret delete SETUP_CODE`).

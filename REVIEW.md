@@ -141,6 +141,12 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**New portal layout, 24 December 2026 (server files only, app still 3.9.6).** From the owner's specification: side column,
+summary, cards in a grid, windows and menus (`remote/README.md`, "The page"). Only the drawing part of `portal.js`
+changed: passwords, keys, requests, the live connection and pairing are the same code. `npm run shots:portal` (new) fails on
+anything cut, too small to tap or needing sideways scroll; its pictures are looked at in step "Remote server and portal".
+101 server and portal checks, `remote-tv` green. Not tried on a real iPhone (windows over the keyboard).
+
 **"Last seen" in the portal, 23 December 2026 (server, with 3.9.6).** The owner saw an old time for a TV left with Home: the
 server wrote it only when the TV asked for its list. The Hub now writes it when the connection goes (`left`), or the last
 ping for a TV that went silent (tried here with a TV that stopped pinging: off after 75 s, right time). Needs a deploy.
