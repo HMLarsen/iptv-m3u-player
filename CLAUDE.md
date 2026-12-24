@@ -159,7 +159,9 @@ playback:
   and shows exactly three "next" rows.
 - **Tabs:** `switchTab` rebuilds the screen and returns to the channel or
   title that was selected (`ui.focusedLive`, `ui.vodState[kind].last`);
-  no hidden DOM is kept for the other tabs.
+  no hidden DOM is kept for the other tabs. **Only OK opens a section
+  (owner's rule, 24 Dec 2026):** passing over the top bar opens nothing;
+  Down goes back to the open section and Up comes in on its tab.
 - **Covers:** posters are written with `data-src`; `loadCovers` /
   `loadStripCovers` set `src` for the visible items plus the next row.
 - **Grouping:** channels by `parseQuality` (`rebuildLive`); movies and
@@ -670,6 +672,7 @@ playback:
   selectable duration.
 - Confirmed by the owner on the 2021 TV (23 Dec 2026, 3.9.6): favourites
   come back by themselves after a reinstall (`documents` survives it) and
-  the live preview shows its picture.
+  the live preview shows its picture. "Last seen" in the portal is right when
+  a TV leaves with Home (24 Dec 2026).
 - Not yet confirmed on a real TV: the backup to a USB stick (label
-  detection), and "last seen" in the portal when a TV leaves with Home.
+  detection).

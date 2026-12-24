@@ -3308,7 +3308,6 @@ function vodByKey(key) { return getIndex(data[ui.vod.kind].items).byKey[key] || 
 /* ---------- tabs ---------- */
 
 function switchTab(tab, focusContent) {
-  clearTimeout(timers.tab);
   const previous = ui.tab;
   ui.tab = tab;
   const tabs = document.querySelectorAll('.tab');
@@ -5805,7 +5804,8 @@ function focusZone(name) {
   const items = zoneItems(zone);
   if (!items.length) return false;
   const has = el => !!el && Array.prototype.indexOf.call(items, el) !== -1;
-  let target = has(zone.__last) ? zone.__last
+  // the top bar is entered on the open section, whatever was passed over there before
+  let target = has(zone.__last) && name !== 'tabs' ? zone.__last
     : (zone.querySelector('.playing[data-focusable]') || zone.querySelector('.active[data-focusable]') || items[0]);
   if (!has(target)) target = items[0];
   return focusEl(target);
@@ -5813,8 +5813,6 @@ function focusZone(name) {
 function exitZone(zone, dir) {
   const name = zone.getAttribute('data-' + dir) || (ZONE_EXITS[zoneName(zone)] || {})[dir];
   if (!name) return false;
-  if (zoneName(zone) === 'tabs' && dir === 'down' && commitTabFocus()) return true;
-
   const from = zoneName(zone);
 
   if (from === 'vod-search' && dir === 'down' && !vodHomeActive() && focusZone('vod-filter')) return true;
@@ -5974,20 +5972,7 @@ function onFocusIn(event) {
     setHero(vodByKey(el.getAttribute('data-key')));
   } else if (name.indexOf('sr-') === 0) {
     onSearchRowFocus(zone, el);
-  } else if (name === 'tabs') {
-
-    const tab = el.getAttribute('data-tab');
-    clearTimeout(timers.tab);
-    if (tab && tab !== ui.tab) timers.tab = setTimeout(() => { if (document.activeElement === el) switchTab(tab, false); }, 420);
   }
-}
-
-function commitTabFocus() {
-  const el = document.activeElement;
-  const tab = el && el.getAttribute && el.getAttribute('data-tab');
-  if (!tab || tab === ui.tab) return false;
-  switchTab(tab, true);
-  return true;
 }
 
 /* ---------- short OK / long OK ---------- */
