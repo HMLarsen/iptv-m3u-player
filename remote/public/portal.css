@@ -125,7 +125,7 @@ button.mini { min-height: 40px; padding: 6px 14px; font-size: 15px; }
   .list .chips { justify-content: flex-end; }
 }
 @media (max-width: 759px) {
-  .acts { width: 100%; } .top .acts button { flex: 1; padding-inline: 10px; }
+  .acts { width: 100%; flex-wrap: wrap; } .top .acts button { flex: 1 1 auto; padding-inline: 10px; }   /* a phone with wide letters: one under the other, never past the edge */
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kpi { padding: 14px 16px; } .kpi b { font-size: 24px; } .kpi:nth-child(3) { border-left: 0; } .kpi:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
 

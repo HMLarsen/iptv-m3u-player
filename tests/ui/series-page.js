@@ -129,6 +129,19 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => { apiGet = window.__real; }); await open('Série W'); const fail = await p.evaluate(() => ({ note: $('sh-note-text').textContent, loading: $('detail').classList.contains('loading'), title: $('sh-title').textContent })); await key('ArrowDown', 2); const retry = await at();
   check('no answer: the page says so, with a way to try again', /Não consegui/.test(fail.note) && !fail.loading && retry.id === 'sh-retry', [fail, retry]);
   await p.evaluate(() => { data.infoCache[currentVariant(ui.detail.item).key] = data.infoCache[Object.keys(data.infoCache)[0]]; }); await key('Enter'); await sleep(600); check('trying again brings the episodes', await p.evaluate(() => document.querySelectorAll('#sh-eps .ep').length >= 3 && $('sh-note').classList.contains('hidden')));
+  // a whole season marked writes the history once: once per episode froze the TV for over a second with a long history
+  await open('Série U');
+  const once = await p.evaluate(() => { const set = Storage.prototype.setItem; let n = 0; Storage.prototype.setItem = function (k, v) { if (k === LS_SEEN) n++; return set.call(this, k, v); };
+    const key = ui.detail.item.key, eps = ui.detail.seasons[ui.detail.season], out = { eps: eps.length };
+    try { markSeason(ui.detail.season); out.on = n; out.seen = eps.every(e => isSeen(key, e.id)); markSeason(ui.detail.season); out.off = n - out.on; out.gone = !eps.some(e => isSeen(key, e.id)); } finally { Storage.prototype.setItem = set; }
+    return out; });
+  check('a whole season marked, and back, writes the history once each time', once.eps === 40 && once.on === 1 && once.off === 1 && once.seen && once.gone, once);
+  // the limit of stopping points per series never drops the episode that is playing
+  const kept = await p.evaluate(() => { const key = ui.detail.item.key, was = [player.item, player.pos, player.dur], p = {}; for (let i = 0; i < EP_PARTS; i++) p[500 + i] = [60, 2400];
+    resume.series[key] = { ep: 500, season: '1', num: 1, pos: 60000, dur: 2400000, t: 1, p };
+    player.item = { kind: 'episode', id: 7, key: 'e7', season: '1', num: 1, series: ui.detail.item }; player.pos = 90000; player.dur = 2400000; saveResume();
+    const parts = resume.series[key].p, out = { n: Object.keys(parts).length, playing: !!parts[7] }; delete resume.series[key]; player.item = was[0]; player.pos = was[1]; player.dur = was[2]; return out; });
+  check('the limit of stopping points keeps the episode that is playing', kept.playing && kept.n === 30, kept);
   // quick passing asks for no pictures; leaving the page lets go of everything
   await open('Série U'); await p.evaluate(() => { epPics.clear(); window.__asked = 0; const d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src'); Object.defineProperty(HTMLImageElement.prototype, 'src', { configurable: true, get: d.get, set(v) { if (this.closest && this.closest('#sh-eps')) window.__asked++; d.set.call(this, v); } }); });
   await p.evaluate(() => { showEp(0, true); clearTimeout(timers.epPics); }); await p.evaluate(async () => { for (let i = 0; i < 25; i++) { move('down'); await new Promise(r => setTimeout(r, 30)); } }); const asked = await p.evaluate(() => window.__asked); check('passing by asks for no picture', asked === 0, asked);

@@ -35,7 +35,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await key('Enter'); await sleep(1000); await shot('live-preview-playing');
   await key('ArrowRight'); await shot('live-sheet-focus'); await key('ArrowDown'); await shot('live-next-programme'); await key('Enter'); await shot('live-reminder-created');
   await ev(() => focusZone('live-cats')); await key('ArrowDown', 2); await shot('live-categories');
-  await ev(() => { onPlaybackError('teste de falha', false); }); await shot('live-channel-failed');
+  await ev(() => { for (let i = 0; i < 4 && player.item && !player.failed; i++) onPlaybackError('teste de falha', false); }); await shot('live-channel-failed');
   await ev(() => { stopVideo(); const keep = Object.assign({}, favs.live); window.__keep = keep; Object.keys(favs.live).forEach(k => delete favs.live[k]); ui.live.cat = CAT_FAV; renderCats('live'); renderLiveList(false); }); await shot('live-no-favourites');
   await ev(() => { Object.assign(favs.live, window.__keep); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); });
   // ---- live TV, fullscreen
@@ -62,6 +62,9 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => menuAction('about')); await shot('film-panel-about'); await key('Escape'); await ev(() => menuAction('subs')); await shot('film-panel-subtitles'); await key('Escape');
   await ev(() => menuAction('pause')); await shot('film-paused'); await ev(() => { menuAction('pause'); hideOverlay(); });
   await ev(() => { __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('film-end'); await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('film-page-resume');
+  // a film stopped halfway, with versions: every button of the row, and a synopsis that needs the small text
+  await ev(() => { closeDetail(); const m = getIndex(data.movies.items).visible.find(x => x.variants); resume.movie[m.key] = { pos: 1800000, dur: 7200000, t: Date.now() }; openDetail(m); }); await sleep(900);
+  await ev(() => { ui.detail.plot = 'Um grupo de cientistas parte numa viagem sem volta para salvar o que restou da humanidade. '.repeat(7); renderFilm(); }); await shot('film-page-continue'); await ev(() => { delete resume.movie[ui.detail.item.key]; });
   await ev(() => closeDetail());
   // ---- series
   await ev(() => switchTab('series', true)); await sleep(900); await shot('series-home');

@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.12.1';
+const VERSION = '3.12.2';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3346,7 +3346,6 @@ function switchTab(tab, focusContent) {
   $('screen-settings').classList.toggle('hidden', tab !== 'settings');
   $('app').classList.toggle('live', tab === 'live');
   if (tab !== 'live' && previous === 'live' && player.item && !player.full) stopVideo();
-  renderHints();
 
   if (tab === 'live') {
     layoutLive();
@@ -3385,17 +3384,6 @@ function switchTab(tab, focusContent) {
     renderSettings();
     if (focusContent) focusZone('settings');
   }
-}
-
-function renderHints() {
-  const text = {
-    live: '<span><b>OK</b> pré-visualiza</span><span><b>OK de novo</b> tela cheia</span><span><b>Segurar OK</b> favorita</span><span><b>▶</b> qualidade</span><span><b>Voltar</b> volta</span>',
-    movies: '<span><b>OK</b> abre o filme</span><span><b>Segurar OK</b> favorita</span><span><b>Voltar</b> volta</span>',
-    series: '<span><b>OK</b> abre a série</span><span><b>Segurar OK</b> favorita</span><span><b>Voltar</b> volta</span>',
-    settings: '<span><b>OK</b> altera</span><span><b>Voltar</b> volta</span>'
-  };
-  const bar = $('hints');
-  if (bar) setHtml(bar, text[ui.tab] || '');
 }
 
 /* ---------- settings ---------- */
@@ -3862,7 +3850,7 @@ function fillDetail(item, res, switching) {
  * half a row at the top or the bottom. `pitch` = row height + gap, mirrored in CSS; the 6 px padding leaves
  * room for the focus ring.
  */
-const ROW_GAP = 8, ROW_PAD = 6, PEP_PITCH = [96, 96, 84], PSEASON_PITCH = 142;   // over the video: episodes by interface size, seasons
+const ROW_GAP = 8, ROW_PAD = 6, PEP_PITCH = [96, 96, 84], PSEASON_PITCH = 142, PCHAN_PITCH = 78, PGUIDE_PITCH = 68;   // over the video: episodes by interface size, seasons, channels, programmes
 const CAT_PITCH = 62;   // category lists: at least a 54 px row + 8 px gap; rows grow to fill the column (--row-h)
 const WIN_MARKS = { 'live-chans': ['ch-up', 'ch-down'], 'vod-grid': ['vg-up', 'vg-down'] };
 const CAT_MARKS = { 'live-cats': ['lc-up', 'lc-down'], 'vod-cats': ['vc-up', 'vc-down'] };
@@ -4453,7 +4441,7 @@ function markEpisode(index) {
 // The whole season at once: watched, or back to not watched when every episode already was.
 function markSeason(k) {
   const d = ui.detail, eps = d.seasons[k] || [], all = seasonDone(d.item.key, eps);
-  eps.forEach(e => setSeen(d.item.key, e.id, !all)); refreshShow();
+  setSeen(d.item.key, eps.map(e => e.id), !all); refreshShow();
   toast(seasonName(k) + (all ? ': marcada como não assistida' : ': marcada como assistida'));
 }
 
@@ -4482,7 +4470,6 @@ function showFailed(text) {
   $('sh-note-text').textContent = text; $('sh-note').classList.remove('hidden');
   d.plot = d.plot || d.item.plot || '';
   $('sh-kicker').textContent = ['Série'].concat(showGenres(d, 2)).join(' · '); $('sh-plot').textContent = d.plot;
-  if (!d.item.backdrop) setShowPoster(d.item.logo);
   renderShowMeta(); updateDetailButtons(); showExits();
 }
 
@@ -5304,7 +5291,7 @@ function saveResume() {
     if (nearEnd || player.pos < 15000) delete parts[item.id];
     else parts[item.id] = [Math.round(player.pos / 1000), Math.round(player.dur / 1000)];
     const ids = Object.keys(parts);
-    if (ids.length > EP_PARTS) delete parts[ids[0]];   // the oldest one written
+    if (ids.length > EP_PARTS) delete parts[ids.filter(id => id !== String(item.id))[0]];   // never the one playing (numeric keys come in number order, not by age)
     resume.series[item.series.key] = {
       ep: item.id, season: item.season, num: item.num,
       pos: nearEnd ? 0 : player.pos, dur: player.dur, t: Date.now(), p: parts
@@ -5320,11 +5307,15 @@ let seen = loadJson(LS_SEEN, {});
 if (!seen || typeof seen !== 'object') seen = {};
 function isSeen(seriesKey, epId) { return !!(seen[seriesKey] && seen[seriesKey].e[epId]); }
 // Watched episodes, per series. An episode counts as watched when it ends or passes 90%.
-function setSeen(seriesKey, epId, on) {
-  const rec = seen[seriesKey] || (seen[seriesKey] = { t: 0, e: {} });
-  if (on === !!rec.e[epId]) return;
-  if (on) rec.e[epId] = 1; else delete rec.e[epId];
-  if (on && resume.series[seriesKey] && resume.series[seriesKey].p) delete resume.series[seriesKey].p[epId];   // watched: no stopping point left
+// `epIds` is one id or a list of them: the file is written once, however many change.
+function setSeen(seriesKey, epIds, on) {
+  const rec = seen[seriesKey] || (seen[seriesKey] = { t: 0, e: {} }), parts = (resume.series[seriesKey] || {}).p;
+  const changed = [].concat(epIds).filter(id => on !== !!rec.e[id]);
+  if (!changed.length) return;
+  changed.forEach(id => {
+    if (on) rec.e[id] = 1; else delete rec.e[id];
+    if (on && parts) delete parts[id];   // watched: no stopping point left
+  });
   rec.t = Date.now();
   const keys = Object.keys(seen);
   if (keys.length > KEEP.seen + 10) keys.sort((a, b) => seen[a].t - seen[b].t).slice(0, keys.length - KEEP.seen).forEach(k => { delete seen[k]; });
@@ -5871,6 +5862,7 @@ function openPanel(id, title, html, head) {
   $('player-panel').classList.toggle('signal', id === 'signal');
   $('player-panel').classList.toggle('quality', id === 'quality');
   $('player-panel').classList.toggle('episodes', id === 'episodes' || id === 'seasons');
+  $('player-panel').classList.toggle('rows', id === 'chans' || id === 'guide');
   $('player-panel').classList.remove('hidden');
   if (id === 'episodes' || id === 'seasons') return;   // they choose their own row
   const first = $('panel-body').querySelector('[data-focusable]');
@@ -6005,6 +5997,7 @@ function menuAction(id) {
             : '<button class="panel-item' + (on ? ' on' : '') + '" data-focusable data-rem="' + n + '"><span class="t">' + formatClock(p.start) +
               '</span><span class="n">' + escapeHtml(p.title) + '</span>' + REM_TAIL + '</button>';
         }).join('') : '<p class="panel-text">Sem programação disponível para este canal.</p>');
+        if (rows.length) panelRows(PGUIDE_PITCH);
         const firstBtn = $('panel-body').querySelector('[data-focusable]');
         if (firstBtn && ui.panel === 'guide') firstBtn.focus();
       });
@@ -6273,6 +6266,10 @@ function onFocusIn(event) {
   if (name === 'sh-eps') showEp(+el.getAttribute('data-ep'), false);
   else if (name === 'sh-seasons') pillSnap(el);
   else if (name === 'sh-side') snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch);
+  else if (name === 'panel' && (ui.panel === 'chans' || ui.panel === 'guide')) {
+    const at = Array.prototype.indexOf.call(zone.children, el);
+    if (zone.__rows) snapRows(zone, at === 1 && !zone.children[0].hasAttribute('data-focusable') ? 0 : at, zone.__pitch);   // what is on now has no focus: it comes into view with the row under it
+  }
   else if (name === 'panel' && (ui.panel === 'episodes' || ui.panel === 'seasons')) { snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch); epPicturesSoon(zone, panelInView); }
   else if (CAT_MARKS[name] && zone.__rows) snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch);
   if (name === 'live-chans') {
@@ -7312,7 +7309,15 @@ function openChannelPanel() {
       '<span class="n">' + escapeHtml(c.name) + '</span>' + (prog ? '<span class="p">' + escapeHtml(prog) + '</span>' : '') + '</button>';
   }).join(''));
   const cur = $('panel-body').querySelector('.active');
-  if (cur) { cur.focus(); cur.scrollIntoView({ block: 'center' }); }
+  panelRows(PCHAN_PITCH);
+  if (cur) { panelCentre(cur); cur.focus({ preventScroll: true }); }
+}
+// A list over the video shows whole rows only, with the arrows that say there is more.
+function panelRows(pitch) { fitRows($('panel-body'), pitch, ['pep-up', 'pep-down'], false, true); }
+function panelCentre(row) {
+  const box = $('panel-body'), n = box.children.length, at = Array.prototype.indexOf.call(box.children, row);
+  box.__first = Math.max(0, Math.min(at - Math.floor(box.__rows / 2), n - box.__rows));
+  snapRows(box, at, box.__pitch);
 }
 function goBack() {
   if (ui.detail) {
@@ -7613,7 +7618,6 @@ function init() {
   bindUi();
   $('version').textContent = 'Mugar IPTV v' + VERSION;
   renderAccount();
-  renderHints();
   showPreviewCover(null);
   tick();
   setInterval(tick, 20000);

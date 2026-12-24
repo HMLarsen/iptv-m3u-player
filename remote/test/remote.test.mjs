@@ -358,6 +358,11 @@ try {
       const small = Array.from(document.querySelectorAll('button')).filter(b => b.offsetParent && b.getBoundingClientRect().height < 40).map(b => b.id || b.textContent);
       return { overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, minFont: Math.min.apply(null, fields), small };
     });
+    // phones draw the page with their own letters, some much wider than the ones here: 10% wider must still fit
+    const wide = await page.evaluate(() => { const all = [...document.querySelectorAll('*')].filter(e => e.style); all.forEach(e => e.style.setProperty('letter-spacing', '.1em', 'important'));
+      const W = document.documentElement.clientWidth, out = { over: document.documentElement.scrollWidth - W, who: [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > W + .5).map(e => e.id || e.className || e.tagName).slice(0, 4) };
+      all.forEach(e => e.style.removeProperty('letter-spacing')); return out; });
+    check('width ' + width + ': wide letters fit too', wide.over <= 0, JSON.stringify(wide));
     check('width ' + width + ': no sideways scroll, fields at 16px (no zoom on typing), buttons easy to tap', lay.overflow <= 0 && lay.minFont >= 16 && !lay.small.length, JSON.stringify(lay));
   }
   await page.setViewportSize({ width: 320, height: 700 }); await shot('05-narrow');

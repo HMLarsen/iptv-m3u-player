@@ -44,7 +44,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Procedure
 
-1. **Baseline.** Run `npm run check`, `npm run test:ui`, `npm run test:remote`
+1. **Baseline.** Look at the last runs on GitHub (`gh run list`): red there is the first thing to explain. Run `npm run check`, `npm run test:ui`, `npm run test:remote`
    and `npm run perf` and keep the numbers. Read `CLAUDE.md` and the "Last review" section
    below.
 2. **Platform: two TVs.** The app must work perfectly on both (see
@@ -140,6 +140,32 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Full review, 24 December 2026 (3.12.2),** after the new series and film pages went to `main`.
+
+- **Marking a whole season froze the app.** The history was written once per episode: 40 episodes with a long history took
+  up to 1.4 s with the CPU slowed 6x. `setSeen` takes the whole list and writes once: 33 ms.
+- **Channels and programmes over the video cut rows at both edges,** at the three sizes, with no arrow to say there was
+  more. Rows of one height, whole ones only, with the arrows (`panelRows`). The sweep had shown it in every review;
+  **look at the edges of every list, not only at its rows.** `scroll-marks` covers both now.
+- The limit of stopping points per series (30) could drop the episode that was playing: number-like keys come in number
+  order, not by age. The search moved up to a section that did not reach the top and showed half a row above it.
+- Dead code out: the shortcut bar removed in 3.0, two unused styles, one unused colour.
+- **Portal: a phone with wide letters scrolled sideways** at 320 px ("Nova lista"). Found because GitHub's machine has other
+  fonts: **the CI had been red since the morning. Look at the state of CI on GitHub (`gh run list`) at the start of a
+  review and after every push.** The buttons now wrap, and the check runs with letters 10 % wider. Needs a deploy.
+- Sweep: the "channel failed" shot showed a channel playing; it shows the failure now. New: a film stopped halfway with
+  every button of its row. 93 screens per size, all looked at.
+- Platform and dependencies: Samsung's table still 2024 = M108, 2021 = M76 (newest 2026 = M130); everything at its latest
+  version, hls.js 1.7.5, 0 vulnerabilities; Cloudflare's free limits unchanged (100,000 requests a day).
+- "No list blinks": every call that draws a list was read; all are for new content or a patch that said no.
+- Checks: 28 UI scripts in today's engine and 27 in Chromium 76, 279 screens compared at the three sizes (all within 6 %),
+  server and portal green, lint 0, CodeQL on everything: the two known results.
+- `npm run perf`: open Films 154 ms, every film 89 ms, 40 rows down 3.7 s, general search 118 ms, a series page 78 ms, another
+  season 69 ms, 39 episodes down one long task, hourly refresh 407 ms in five pieces, heap 20.3 MB at the end. Same as
+  3.9.2 within the noise.
+- For the owner to decide: the search shows a part of its last section at the bottom of the screen; hiding it (whole rows
+  only) would leave that space empty.
 
 **Card of the next episode seen on the owner's TV, 24 December 2026 (3.12.1).** At his request "Episódios" stands at the
 left and "Assistir agora" at the right, the two across the whole card.

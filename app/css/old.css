@@ -75,6 +75,7 @@
 .no-fgap #player-menu.tight > :not(:last-child) { margin-right: 8px; }
 .no-fgap #notes > :not(:last-child) { margin-bottom: 12px; }
 .no-fgap #player-panel.episodes #panel-body > :not(:last-child) { margin-bottom: 8px; }
+.no-fgap #player-panel.rows #panel-body > :not(:last-child) { margin-bottom: 8px; }
 .no-fgap .confirm-btns > :not(:last-child) { margin-right: 18px; }
 .no-fgap #live-cats > :not(:last-child) { margin-bottom: 8px; }
 .no-fgap #vod-cats > :not(:last-child) { margin-bottom: 8px; }

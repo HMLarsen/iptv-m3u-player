@@ -28,7 +28,7 @@
     "wrangler": "^4.177.0"
   },
   "license": "Unlicense",
-  "version": "3.12.1",
+  "version": "3.12.2",
   "engines": {
     "node": ">=20"
   }

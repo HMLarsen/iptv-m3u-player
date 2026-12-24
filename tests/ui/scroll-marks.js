@@ -18,6 +18,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       return (U.width ? 'U' : '-') + (D.width ? 'D' : '-') + (on(U) && on(D) && (!U.width || !D.width || U.right <= D.left) ? '' : '!'); }
     return (U.width ? 'U' : '-') + (D.width ? 'D' : '-') + (near(U, B.top) && near(D, B.bottom) && inX(U) && inX(D) && onScreen(U) && onScreen(D) ? '' : '!'); }, [up, down, box]);
 
+  // ---- over the video: the list of channels and the programmes show whole rows only, with their arrows
+  for (const sc of [0, 1, 2]) {
+    const look = () => p.evaluate(() => { const b = document.getElementById('panel-body'), B = b.getBoundingClientRect(), on = id => !document.getElementById(id).classList.contains('hidden'), f = document.activeElement.getBoundingClientRect();
+      const r = [...b.children].map(e => e.getBoundingClientRect());
+      return { cut: r.filter(x => (x.top < B.top - 1 && x.bottom > B.top + 2) || (x.bottom > B.bottom + 1 && x.top < B.bottom - 2)).length, one: new Set(r.map(x => Math.round(x.height / uiScale()))).size, seen: b.contains(document.activeElement) && f.top >= B.top && f.bottom <= B.bottom, marks: (on('pep-up') ? 'U' : '-') + (on('pep-down') ? 'D' : '-') }; });
+    const good = (v, marks) => !v.cut && v.one === 1 && v.seen && v.marks === marks;
+    await p.evaluate(s => { settings.uiScale = s; applyUiScale(); switchTab('live', true); ui.live.cat = CAT_ALL; renderLiveList(false); playItem(ui.live.list[40], { full: true, list: ui.live.list }); }, sc); await sleep(700);
+    await p.evaluate(() => { hideOverlay(); openChannelPanel(); }); await sleep(120); const open = await look(); await key('ArrowDown', 9); const down = await look(); await key('ArrowUp', 14); const up = await look();
+    console.log('size ' + sc + ' channel panel:', JSON.stringify([open, down, up])); if (![open, down, up].every(v => good(v, 'UD'))) bad('channel list over the video: a row is cut or an arrow is missing (size ' + sc + ')');
+    await p.evaluate(() => { closePanel(); const t = Date.now(), mk = i => ({ title: 'Programa ' + i + (i % 3 ? '' : ' com um nome bem comprido que não cabe na linha'), start: new Date(t - 600000 + i * 3600000), stop: new Date(t + 3000000 + i * 3600000), desc: '' });
+      window.__epg = getEpg; getEpg = (item, cb) => cb({ now: mk(0), upcoming: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(mk) }); menuAction('guide'); }); await sleep(120);
+    const g0 = await look(); await key('ArrowDown', 11); const g1 = await look(); await key('ArrowUp', 11); const g2 = await look();
+    console.log('size ' + sc + ' programmes   :', JSON.stringify([g0, g1, g2])); if (!good(g0, '-D') || !good(g1, 'U-') || !good(g2, '-D')) bad('programmes over the video: a row is cut or an arrow is missing (size ' + sc + ')');
+    await p.evaluate(() => { getEpg = window.__epg; closePanel(); exitFullscreen(); stopVideo(); }); await sleep(200);
+  }
   for (const sc of [0, 2]) {
     await p.evaluate(s => { settings.uiScale = s; applyUiScale(); ui.focusedLive = null; switchTab('live', true); }, sc); await sleep(700);
     // ---- channels

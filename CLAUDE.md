@@ -254,7 +254,8 @@ playback:
   zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
 - **Titles:** `renderShowFacts` (card of details), `similarTo`, `nextToWatch`,
-  `seen` (watched episodes), grid filters in `applyVodFilter`.
+  `seen` (watched episodes; `setSeen` takes one id or a list and writes the
+  file once), grid filters in `applyVodFilter`.
 - **Watched films / recent channels / new marks:** `watched` +
   `setWatched` (90 % or by hand), `recent` + `noteRecent` (after
   `RECENT_AFTER` of playback, never adult), `newSince` + `isNew` /
@@ -376,7 +377,9 @@ playback:
   `winMarks` (films and series share one pair, placed on the heading line
   by `placeVodMarks`; the rows of "Início" drive it through `railMarks`); whole-row lists (episodes, categories: `CAT_MARKS`,
   `fitRows` / `snapRows`) through `rowMarks`; settings through
-  `settingsSnap`. A new scrolling list must get its pair too.
+  `settingsSnap`; the channels and the programmes over the video through
+  `panelRows` (since 3.12.2: until then their edges showed cut rows). A new
+  scrolling list must get its pair too.
 - **Category lists** are whole-row lists (`CAT_PITCH`): no row is ever
   cut at the edge, and `fitRows(..., fill)` grows the rows a little
   (`--row-h`) so the last one ends where the column ends, level with

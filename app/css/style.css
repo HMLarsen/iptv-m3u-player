@@ -10,7 +10,6 @@
   --muted: #bcaae8;
   --accent: #ffd75e;
   --accent-2: #f5a623;
-  --violet: #7b4bd6;
   --ok: #3ddc84;   /* watched, new: the only green */
   /* The two corner shapes of the whole app: --r for every box (rows, cards, covers, panels, dialogs, fields,
      tags) and 999px for pills (tabs, season chips, filters) and bars. Round things use 50%. Nothing else. */
@@ -315,8 +314,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 .setting .s-value { color: var(--accent); font-size: 25px; }
 #settings-info { flex: 1; }
 #settings-info h2 { font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin: 14px 0 10px; }
-.help { list-style: none; font-size: 23px; line-height: 1.75; color: #dcd4f5; }
-.help b { color: var(--accent); }
 #version { margin-top: 30px; font-size: 20px; color: var(--muted); }
 
 #hints {
@@ -649,7 +646,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 @keyframes rem-in { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
 
 /* ---------- unified search: one row per content type ---------- */
-#sres { display: block; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 0 300px; margin-right: calc(-1 * var(--edge)); }
+#sres { display: block; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 0 1000px; margin-right: calc(-1 * var(--edge)); }   /* room for the last row to come up to the top, whole */
 #sres::-webkit-scrollbar { display: none; }
 .srow { margin-bottom: 18px; }
 .srow h3 { font-size: 24px; margin: 0 0 4px 12px; }
@@ -999,7 +996,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .poster.sk .title { display: block; height: 18px; margin-top: 10px; width: 70%; border-radius: var(--r); background: rgba(255, 255, 255, .07); }
 
 /* programme guide panel while it loads */
-.sk-rows { height: 300px; border-radius: var(--r); background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .07) 0, rgba(255, 255, 255, .07) 44px, transparent 44px, transparent 54px); }
+.sk-rows { height: 332px; border-radius: var(--r); background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .07) 0, rgba(255, 255, 255, .07) 60px, transparent 60px, transparent 68px); }
 
 /* ---- one notification area for the whole app: top right, under the clock ---- */
 #notes {
@@ -1035,7 +1032,12 @@ img[data-auto]:not(.ok) { visibility: hidden; }
 body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); max-width: 1500px; text-align: center; padding: 16px 28px; }
 
 /* episodes and seasons over the video: whole rows only (PEP_PITCH, PSEASON_PITCH) */
-#player-panel.episodes #panel-body { gap: 8px; padding: 6px; box-sizing: border-box; overflow: hidden; }
+#player-panel.episodes #panel-body, #player-panel.rows #panel-body { gap: 8px; padding: 6px; box-sizing: border-box; overflow: hidden; }
+/* channels and programmes: rows of one height, so the list shows whole ones only */
+#player-panel.rows .panel-item { flex: 0 0 var(--row-h, 60px); height: var(--row-h, 60px); box-sizing: border-box; padding: 0 16px; border: 3px solid transparent; border-radius: var(--r); align-items: center; }
+#player-panel.rows .panel-item.active > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#player-panel.rows .chan-pick { align-items: stretch; justify-content: center; }
+#player-panel.rows .panel-item:focus { border-color: var(--accent); }
 
 /* floating arrows on the edge of a whole-row list: there are more rows above / below (never animated).
    Half in, half out of the list, with a shadow under them so they read as lifted. */
