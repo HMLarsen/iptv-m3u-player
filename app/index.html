@@ -162,7 +162,7 @@
             <span class="s-title">Ordem das listas</span><span class="s-value" id="set-sort-value"></span>
           </button>
           <button class="setting" id="set-epimg" data-focusable>
-            <span class="s-title">Esconder imagem de episódio não visto</span><span class="s-value" id="set-epimg-value"></span>
+            <span class="s-title">Esconder spoilers de episódio não visto</span><span class="s-value" id="set-epimg-value"></span>
           </button>
           <button class="setting" id="set-group" data-focusable>
             <span class="s-title">Agrupar qualidades</span><span class="s-value" id="set-group-value"></span>
@@ -229,7 +229,7 @@
               <div id="detail-chips"></div>
               <div id="detail-genres"></div>
               <div id="detail-versions" class="hidden" data-zone="detail-versions" data-dir="row" data-down="detail-actions"></div>
-              <div id="detail-actions" data-zone="detail-actions" data-dir="row" data-up="detail-versions" data-down="detail-episodes" data-right="detail-episodes">
+              <div id="detail-actions" data-zone="detail-actions" data-dir="row" data-up="detail-versions" data-down="detail-similar">
                 <button id="detail-play" class="primary" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l11-6.5z"/></svg>Assistir</button>
                 <button id="detail-restart" class="hidden" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/></svg>Do início</button>
                 <button id="detail-trailer" class="hidden" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l11-6.5z"/></svg>Trailer</button>
@@ -238,28 +238,64 @@
               </div>
               <div id="detail-syn">
               <p id="detail-plot"></p>
-              <div id="detail-ep">
-                <div class="de-pic"><img id="de-img" alt=""><span class="de-secret"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/><path d="M4.5 4.5l15 15"/></svg><small>escondida nos ajustes</small></span><span class="de-none"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><small>sem imagem</small></span></div>
-                <div class="de-text"><b id="de-head"></b><small id="de-sub"></small><p id="de-plot"></p></div>
-              </div>
               </div>
             </div>
           </div>
           <dl id="detail-facts"></dl>
         </div>
-        <div id="detail-series" class="hidden"><div class="in">
-          <h3 class="detail-h">Episódios <span>segurar OK marca como assistido</span></h3>
-          <div id="detail-seasons" data-zone="detail-seasons" data-dir="row" data-left="detail-actions" data-up="detail-actions" data-down="detail-episodes"></div>
-          <p id="detail-season-info"></p>
-          <div id="detail-episodes" class="list" data-zone="detail-episodes" data-left="detail-actions" data-up="detail-seasons" data-down="detail-similar"></div>
-          <i id="ep-up" class="more-rows up hidden"></i><i id="ep-down" class="more-rows down hidden"></i>
-        </div></div>
       </div>
       <section id="detail-similar-wrap" class="hidden">
         <h3 class="detail-h">Você também pode gostar</h3>
         <div id="detail-similar" class="strip" data-zone="detail-similar" data-dir="row" data-up="detail-actions"></div>
       </section>
     </div>
+    <!-- series page: hero, tabs and one pane at a time; the page itself never scrolls -->
+    <section id="show" class="hidden">
+      <div id="sh-poster-box"><img id="sh-poster" alt=""></div>
+      <div class="sh-top"><span id="sh-from"></span><span class="sh-brand">MUGAR <b>IPTV</b></span><span id="sh-clock"></span></div>
+      <p id="sh-kicker"></p>
+      <h1 id="sh-title"></h1>
+      <div id="sh-meta"></div>
+      <p id="sh-plot"></p>
+      <div id="sh-act" data-zone="sh-act" data-dir="row" data-down="sh-tabs">
+        <button id="sh-play" class="primary" data-focusable></button>
+        <button id="sh-fav" data-focusable></button>
+        <button id="sh-ver" class="hidden" data-focusable></button>
+        <button id="sh-trailer" class="hidden" data-focusable>Trailer</button>
+      </div>
+      <div class="sh-bar">
+        <div id="sh-tabs" data-zone="sh-tabs" data-dir="row" data-up="sh-act">
+          <button data-focusable data-tab="eps">Episódios</button>
+          <button data-focusable data-tab="info">Detalhes</button>
+          <button data-focusable data-tab="rel">Relacionados</button>
+        </div>
+        <div id="sh-prog"><span id="sh-prog-text"></span><i class="mbar"><u id="sh-prog-bar"></u></i></div>
+      </div>
+      <div id="sh-eps-pane" class="sh-pane">
+        <div class="sh-line">
+          <div id="sh-seasons" data-zone="sh-seasons" data-dir="row" data-up="sh-tabs" data-down="sh-eps" data-right="sh-all"><div class="in"></div></div>
+          <button id="sh-all" class="season hidden" data-focusable data-zone-item="sh-all" data-left="sh-seasons" data-up="sh-tabs" data-down="sh-eps">Todas as temporadas</button>
+          <span id="sh-hint">Segure OK num episódio para marcar como assistido</span>
+        </div>
+        <div id="sh-eps" data-zone="sh-eps"><div class="in"></div></div>
+        <i id="se-up" class="more-rows up hidden"></i><i id="se-down" class="more-rows down hidden"></i>
+        <div id="sh-note" class="hidden"><p id="sh-note-text"></p><button id="sh-retry" data-focusable data-zone-item="sh-retry" data-up="sh-tabs">Tentar de novo</button></div>
+      </div>
+      <div id="sh-info-pane" class="sh-pane">
+        <div class="sh-info"><p id="sh-full"></p><dl id="sh-facts"></dl></div>
+        <div id="sh-more-wrap"><h3>Você também pode gostar</h3><div id="sh-more" data-zone="sh-more" data-cols="2" data-up="sh-tabs"></div></div>
+      </div>
+      <div id="sh-rel-pane" class="sh-pane"><div id="sh-rel" data-zone="sh-rel" data-cols="9" data-up="sh-tabs"></div></div>
+      <div id="sh-side" class="hidden">
+        <div class="sh-sheet">
+          <h2 id="sh-side-title"></h2>
+          <p id="sh-side-sub"></p>
+          <div id="sh-side-list" class="list" data-zone="sh-side"></div>
+          <i id="ss-up" class="more-rows up hidden"></i><i id="ss-down" class="more-rows down hidden"></i>
+          <p id="sh-side-hint"></p>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- ================= Fullscreen player ================= -->
@@ -368,9 +404,22 @@
   </div>
 
   <!-- centre-of-screen status in fullscreen (channel opening / failed) -->
+  <!-- card over the last seconds of an episode or a film -->
   <div id="up-next" class="hidden">
-    <div class="un-text"><span id="un-k"></span><b id="un-title"></b></div>
-    <div class="un-keys"><span><b>OK</b><i id="un-ok"></i></span><span><b>Voltar</b><i>Dispensar</i></span></div>
+    <div id="un-now"><span id="un-now-k"></span><b id="un-now-t"></b></div>
+    <div id="un-card">
+      <div class="un-top">
+        <div id="un-pic" class="pic"></div>
+        <div class="un-text">
+          <div class="un-k"><span id="un-k"></span><i id="un-bar" class="mbar"><u></u></i></div>
+          <b id="un-title"></b>
+          <p id="un-meta"></p>
+          <p id="un-plot"></p>
+        </div>
+      </div>
+      <div id="un-act" data-zone="un-act" data-dir="row" data-down="un-sim"></div>
+      <div id="un-more"><h4>Você também pode gostar</h4><div id="un-sim" data-zone="un-sim" data-dir="row" data-up="un-act"></div></div>
+    </div>
   </div>
 
   <div id="full-status" class="hidden">

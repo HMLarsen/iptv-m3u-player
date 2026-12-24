@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.9.6';
+const VERSION = '3.10.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -148,6 +148,8 @@ CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] 
 function catPlain(name) { return String(name || '').replace(/^\s*(?:canais|filmes|s[eé]ries)\s*[|:–-]\s*/i, ''); }
 function catText(name) { return CAT_ICONS[name] ? name.replace(/^\S+\s+/, '') : catPlain(name); }
 function catHtml(name) { return CAT_ICONS[name] ? ic(CAT_ICONS[name], true) + escapeHtml(catText(name)) : escapeHtml(catPlain(name)); }
+// In the side column the two longest names would be cut: a shorter one there, the full one as heading of the list.
+function catMenu(name) { return name === CAT_CONT ? ic('play', true) + 'Continuar' : (name === CAT_NEW ? ic('recent', true) + 'Novidades' : catHtml(name)); }
 const LS_SEED = 'mugarIptv.seedFavs';     // once per TV, whatever the list: the starter favourites are found by name
 const LS_SEEN = listKey('mugarIptv.seen');
 const LS_REMIND = listKey('mugarIptv.reminders');
@@ -1977,7 +1979,7 @@ function buildCats(items, kind) {
 
 const catCount = cat => cat.count === '' ? '' : fmt(cat.count);
 function catRowHtml(cat, active) {
-  return '<button class="cat' + (cat.name === active ? ' active' : '') + '" data-focusable data-cat="' + escapeHtml(cat.name) + '"><span class="c-name">' + catHtml(cat.name) +
+  return '<button class="cat' + (cat.name === active ? ' active' : '') + '" data-focusable data-cat="' + escapeHtml(cat.name) + '"><span class="c-name">' + catMenu(cat.name) +
     '</span><span class="c-count">' + catCount(cat) + '</span></button>';
 }
 // The categories already on screen with today's numbers: the text of the counts that changed, and a category that
@@ -2733,7 +2735,7 @@ function playRemSound(id) {
 function gotoChannel(item, full) {
   if (player.item && player.item.kind !== 'live') { stopVideo(); }
   if (ui.search) { clearTimeout(timers.search); ui.search = null; $('vsearch').classList.add('hidden'); setHtml($('sres'), ''); }
-  if (ui.detail) { ui.detail = null; $('detail').classList.add('hidden'); }
+  if (ui.detail) { clearTimeout(timers.similar); closeShow(); ui.detail = null; $('detail').classList.add('hidden'); }
   if (!player.full) leaveFullscreenUi();
   if (ui.tab !== 'live') switchTab('live', false);
   ui.live.query = '';
@@ -2902,7 +2904,7 @@ function syncResumeBars(box) {
 function dropPicture(img) {
   const box = img.parentNode;
   img.remove();
-  if (box && box.classList.contains('cover')) box.classList.add('noimg');
+  if (box && (box.classList.contains('cover') || box.classList.contains('pic'))) box.classList.add('noimg');
 }
 function vodListNow() {
   const kind = ui.vod.kind, st = ui.vodState[kind];
@@ -3240,7 +3242,9 @@ function fillHero(item, info) {
   // year, length and rating as small chips (the look of the title page), then genres and category as plain text
   const chip = (text, cls) => text ? '<span class="hm-chip' + (cls || '') + '">' + escapeHtml(text) + '</span>' : '';
   const genres = String(info.genre || item.genre || '').split(/\s*[,/|]\s*/).filter(Boolean).slice(0, 3);
-  setHtml($('hero-meta'), chip(year) + chip(duration) + chip(rating && +rating ? '★ ' + String(Math.round(+rating * 10) / 10).replace('.', ',') : '', ' star') +
+  const at = item.kind === 'series' ? resume.series[item.key] : null;
+  const going = at && at.pos > 15000 && !isSeen(item.key, at.ep) ? 'Continuar T' + at.season + ' E' + at.num + (at.dur > at.pos ? ' · ' + minutesLeft(at.dur - at.pos) : '') : '';
+  setHtml($('hero-meta'), chip(going, ' go') + chip(year) + chip(duration) + chip(rating && +rating ? '★ ' + String(Math.round(+rating * 10) / 10).replace('.', ',') : '', ' star') +
     '<span class="hm-text">' + escapeHtml(genres.concat(catPlain(item.cat) || []).filter((g, i, all) => all.findIndex(x => normalize(x) === normalize(g)) === i).join('  ·  ')) + '</span>');
   $('hero-plot').textContent = info.plot || info.description || item.plot || '';
   fitPlot();
@@ -3503,10 +3507,10 @@ const SET_INFO = {
   },
   'set-epimg': {
     sec: 'Listas',
-    text: ['Na página de uma série, o episódio sob o cursor mostra sua imagem e sinopse, quando o provedor manda.',
-      'Ligado, a imagem de um episódio que você ainda não viu não aparece nem é baixada: evita spoiler.'],
-    opts: () => [['Desligado', 'Mostra a imagem de qualquer episódio.', !settings.hideEpImages],
-      ['Ligado', 'Só mostra a imagem de episódio já assistido. Nos outros aparece um olho cortado.', !!settings.hideEpImages]]
+    text: ['Cada episódio mostra sua imagem e sua sinopse, quando o provedor manda.',
+      'Ligado, as duas ficam escondidas nos episódios que você ainda não viu, e a imagem nem é baixada: evita spoiler.'],
+    opts: () => [['Desligado', 'Mostra imagem e sinopse de qualquer episódio.', !settings.hideEpImages],
+      ['Ligado', 'Só mostra imagem e sinopse de episódio já assistido. Nos outros aparece um olho cortado.', !!settings.hideEpImages]]
   },
   'set-group': {
     sec: 'Listas',
@@ -3674,20 +3678,29 @@ function renderDetailSkeleton() {
 function openDetail(item, keepFrom) {
   if (!keepFrom) ui.detailTrail = [];
   const from = keepFrom && ui.detail ? ui.detail.from : document.activeElement;
+  clearTimeout(timers.similar);
   ui.detail = { item, info: null, seasons: null, season: null, from };
+  $('detail').classList.toggle('no-pic', !item.backdrop);
+  setBackdrop(item.backdrop);
+  if (item.kind === 'series') {
+    ui.detail.plot = item.plot || '';
+    $('detail').classList.remove('hidden');
+    openShow(item);
+    updateDetailButtons();
+    $('sh-play').focus({ preventScroll: true });
+    timers.similar = setTimeout(() => { if (ui.detail && ui.detail.item === item && !ui.detail.similar) renderShowSimilar(item); }, 350);
+    loadDetailInfo();
+    return;
+  }
+  closeShow();
   $('detail-title').textContent = item.name;
   renderDetailInfo(item, {});
-  setBackdrop(item.backdrop);
   const poster = $('detail-poster');
-  clearTimeout(timers.seasonCover); $('detail').classList.remove('season-load');
   poster.style.display = item.logo ? '' : 'none';
   // the grid already downloaded this size, so the poster shows at once
-  poster.__shown = item.logo || '';
-  poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else { poster.style.display = 'none'; clearTimeout(timers.seasonCover); $('detail').classList.remove('season-load'); } };
+  poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else poster.style.display = 'none'; };
   if (item.logo) poster.src = thumbUrl(item.logo);
-  $('detail-series').classList.toggle('hidden', item.kind !== 'series');
-  setHtml($('detail-seasons'), ''); clearEpisodes();
-  $('detail-seasons').__last = null; $('detail-episodes').__last = null; $('detail-actions').__last = null;
+  $('detail-actions').__last = null;
   $('detail').classList.remove('hidden');
   $('detail-scroll').scrollTop = 0;
   renderVersionChips();
@@ -3695,14 +3708,12 @@ function openDetail(item, keepFrom) {
   // placeholders hold the row's place until the similar titles are worked out
   setHtml($('detail-similar'), SIMILAR_SKELETON); $('detail-similar').__last = null;
   $('detail-similar-wrap').classList.remove('hidden'); $('detail-similar-wrap').classList.add('sk');
-  clearTimeout(timers.similar);
   timers.similar = setTimeout(() => { if (ui.detail && ui.detail.item === item) renderSimilar(item); }, 350);
   $('detail-play').focus();
   fitMarquee('detail-title');
   loadDetailInfo();
 }
 
-// "01:42:33" -> "1h 42min"; "00:24:10" -> "24 min". Anything else is returned as is.
 /*
  * Title page backdrop: a screen-sized version is decoded off the main thread
  * first and only then shown, so opening a title never waits for a large image.
@@ -3723,6 +3734,7 @@ function setBackdrop(url) {
   };
   pre.src = url;
 }
+// "01:42:33" -> "1h 42min"; "00:24:10" -> "24 min". Anything else is returned as is.
 function fmtDuration(value) {
   const m = String(value || '').match(/^(\d+):(\d{2}):(\d{2})$/);
   if (!m) return String(value || '');
@@ -3734,12 +3746,11 @@ function fmtDate(value) {
   const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
 }
-// Title sheet: every field is shown only when the provider sends it.
+// Film page: every field is shown only when the provider sends it.
 function renderDetailInfo(item, info) {
   const esc = escapeHtml;
   const year = String(info.releasedate || info.releaseDate || info.release_date || item.year || '').slice(0, 4);
-  let duration = fmtDuration(info.duration);
-  if (!duration && +info.episode_run_time) duration = info.episode_run_time + ' min por episódio';
+  const duration = fmtDuration(info.duration);
   const rating = ratingOf({ rating: info.rating || item.rating });
   const age = info.age || info.mpaa_rating || info.mpaa || '';
   const chips = [];
@@ -3750,18 +3761,14 @@ function renderDetailInfo(item, info) {
   setHtml($('detail-chips'), chips.join(''));
   const genres = String(info.genre || item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean).slice(0, 6);
   setHtml($('detail-genres'), '');   // genres are a row of the card below, with cast and direction
-  ui.detail.plot = info.plot || info.description || item.plot || '';
-  seasonPlot();
+  $('detail-plot').textContent = info.plot || info.description || item.plot || '';
+  fitSynopsis();
 
   const facts = [];
   const fact = (label, value) => { if (value) facts.push('<div class="fact"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>'); };
   const cast = String(info.cast || info.actors || item.cast || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, 10);
   fact('Lançamento', fmtDate(info.releasedate || info.releaseDate || info.release_date));
   fact('País', info.country);
-  if (item.kind === 'series' && ui.detail && ui.detail.seasonKeys && ui.detail.seasonKeys.length) {
-    const eps = ui.detail.seasonKeys.reduce((n, k) => n + ui.detail.seasons[k].length, 0);
-    fact('Temporadas', fmt(ui.detail.seasonKeys.length) + (eps ? '  ·  ' + fmt(eps) + ' episódios' : ''));
-  }
 
   const v = info.video && typeof info.video === 'object' ? info.video : {}, a = info.audio && typeof info.audio === 'object' ? info.audio : {};
   const file = [];
@@ -3780,12 +3787,10 @@ function renderDetailInfo(item, info) {
   pills('Direção', String(info.director || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, 4));
   pills('Elenco', cast);
   setHtml($('detail-facts'), facts.join(''));
-  // the facts card can change the height of the page's columns: give the episode list its rows again
-  if (item.kind === 'series' && $('detail-episodes').firstChild) fitEpisodes(true);
 }
 
 // Similar titles: same category, ranked by shared genre, close year and rating.
-function similarTo(item) {
+function similarTo(item, max) {
   const kind = item.kind === 'movie' ? 'movies' : 'series';
   const pool = getIndex(data[kind].items).cats[item.cat] || [];
   const mine = normalize(item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean);
@@ -3800,7 +3805,7 @@ function similarTo(item) {
     scored.push({ it, s: score });
   }
   scored.sort((x, y) => y.s - x.s);
-  return scored.slice(0, 14).map(x => x.it);
+  return scored.slice(0, max || 14).map(x => x.it);
 }
 function renderSimilar(item) {
   const list = similarTo(item);
@@ -3822,7 +3827,6 @@ function renderSimilar(item) {
 function detailScrollFor(name) {
   const sc = $('detail-scroll');
   if (name === 'detail-actions' || name === 'detail-versions') sc.scrollTop = 0;
-  else if (name === 'detail-seasons' || name === 'detail-episodes') sc.scrollTop = 0;   // the episode panel sits beside the title
   else if (name === 'detail-similar') { const w = $('detail-similar-wrap'); sc.scrollTop = Math.max(0, w.offsetTop + w.offsetHeight + 30 - sc.clientHeight); }
 }
 
@@ -3835,17 +3839,16 @@ function detailScrollFor(name) {
 function loadDetailInfo(switching) {
   const d = ui.detail;
   if (!d) return;
-  const item = d.item, src = currentVariant(item);
-  d.seasons = null; d.seasonKeys = []; d.season = null;
-  setHtml($('detail-seasons'), ''); clearEpisodes();
-  // .loading draws still placeholders (CSS only) where the synopsis, facts and episodes will appear;
-  // .loading-eps only in the episode panel
-  $('detail').classList.remove('loading'); $('detail').classList.remove('loading-eps');
-  if (item.kind === 'series' && src.local) { setSeasons(item, src.local); return; }
-  if (!data.source || data.source.type !== 'xtream') return;
+  const item = d.item, src = currentVariant(item), show = item.kind === 'series';
+  d.seasons = null; d.seasonKeys = [];
+  // .loading draws still placeholders (CSS only) where what the provider sends will appear
+  $('detail').classList.remove('loading');
+  if (show && src.local) { setSeasons(item, src.local); return; }
+  if (!data.source || data.source.type !== 'xtream') { if (show) showFailed('Esta lista não traz os episódios.'); return; }
   const cached = data.infoCache[src.key];
-  const settle = () => { if (ui.detail && ui.detail.item === item && currentVariant(item) === src) { $('detail').classList.remove('loading'); $('detail').classList.remove('loading-eps'); } };
-  if (!cached) { $('detail').classList.add(switching ? 'loading-eps' : 'loading'); if (!switching) renderDetailSkeleton(); }
+  const settle = () => { if (ui.detail && ui.detail.item === item && currentVariant(item) === src) $('detail').classList.remove('loading'); };
+  if (!cached && show) showWaiting(switching);
+  else if (!cached && !switching) { $('detail').classList.add('loading'); renderDetailSkeleton(); }
   const task = cached ? Promise.resolve(cached)
     : apiGet(item.kind === 'movie' ? 'get_vod_info' : 'get_series_info',
         (item.kind === 'movie' ? '&vod_id=' : '&series_id=') + encodeURIComponent(src.id));
@@ -3857,8 +3860,9 @@ function loadDetailInfo(switching) {
   }).catch(() => {
     settle();
     // no answer: show what the list already knew about the title instead of the placeholders
-    if (!switching && ui.detail && ui.detail.item === item && currentVariant(item) === src) renderDetailInfo(item, {});
-    if (ui.detail && ui.detail.item === item && item.kind === 'series') toast('Não consegui carregar os episódios desta série.');
+    if (!ui.detail || ui.detail.item !== item || currentVariant(item) !== src) return;
+    if (show) showFailed('Não consegui carregar os episódios desta série.');
+    else if (!switching) renderDetailInfo(item, {});
   });
 }
 
@@ -3891,6 +3895,7 @@ function setVodVariant(index) {
     if (audio !== settings.vodAudio) { settings.vodAudio = audio; saveSettings(); }
     loadDetailInfo(true);
   }
+  if (item.kind === 'series') { closeSide(true); updateDetailButtons(); return; }
   renderVersionChips();
   updateDetailButtons();
   const again = $('detail-versions').querySelector('[data-variant="' + index + '"]');
@@ -3907,16 +3912,16 @@ function fillDetail(item, res, switching) {
   }
   ui.detail.info = info;
   ui.detail.trailer = youtubeId(info.youtube_trailer) || currentVariant(item).trailer || '';
-  updateDetailButtons();
-  renderDetailInfo(item, info);
+  const show = item.kind === 'series';
   if (!switching) {   // pictures belong to the work, not to the version
     const backdrop = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
-    if (backdrop) setBackdrop(backdrop);
+    if (backdrop) { setBackdrop(backdrop); $('detail').classList.remove('no-pic'); }
     const cover = info.movie_image || info.cover_big || info.cover;
-    if (cover && !item.logo) { $('detail-poster').style.display = ''; $('detail-poster').src = cover; }
+    if (cover && !item.logo && !show) { $('detail-poster').style.display = ''; $('detail-poster').src = cover; }
   }
-
-  if (item.kind === 'series') {
+  if (!show) { updateDetailButtons(); renderDetailInfo(item, info); }
+  else {
+    ui.detail.plot = info.plot || info.description || item.plot || '';
     ui.seriesFields = seriesFields(item.name, res);
     const seasons = {};
     const episodes = res.episodes || {};
@@ -3941,199 +3946,24 @@ function fillDetail(item, res, switching) {
     });
     ui.detail.seasonAbout = about;
     setSeasons(item, seasons);
-    renderDetailInfo(item, info);
   }
 }
 
-function setSeasons(item, seasons) {
-  const keys = Object.keys(seasons).filter(k => seasons[k] && seasons[k].length)
-    .sort((a, b) => (+a) - (+b));
-  keys.forEach(k => { seasons[k].sort((a, b) => a.num - b.num); });
-  ui.detail.seasons = seasons;
-  ui.detail.seasonKeys = keys;
-  const r = resume.series[item.key];
-  ui.detail.season = (r && seasons[r.season]) ? String(r.season) : (keys[0] || null);
-  setHtml($('detail-seasons'), keys.map(k => '<button class="season" data-focusable data-season="' + escapeHtml(k) + '">' + ic('check', true) + 'Temporada ' + escapeHtml(k) + '</button>').join(''));
-  renderEpisodes();
-  updateDetailButtons();
-}
-
-// A season whose episodes were all watched (and that has episodes) gets a tick on its chip.
-function seasonDone(seriesKey, eps) { return !!eps && eps.length > 0 && eps.every(e => isSeen(seriesKey, e.id)); }
-// An episode the provider added in the last few days and that was not watched yet.
-const EP_NEW = 7 * 24 * 3600;
-function epNew(seriesKey, e) { return e.added > Date.now() / 1000 - EP_NEW && !isSeen(seriesKey, e.id); }
-function seasonChips() {
-  const d = ui.detail, chips = $('detail-seasons').querySelectorAll('.season');
-  for (let i = 0; i < chips.length; i++) {
-    const k = chips[i].getAttribute('data-season'), eps = (d.seasons && d.seasons[k]) || [];
-    chips[i].classList.toggle('active', k === d.season);
-    chips[i].classList.toggle('done', seasonDone(d.item.key, eps));
-    chips[i].classList.toggle('fresh', eps.some(e => epNew(d.item.key, e)));
-  }
-}
-// The synopsis on the page: the chosen season's own description when the provider sends one (few do) and the
-// series has more than one season; otherwise the series' synopsis.
-function seasonPlot() {
-  const d = ui.detail;
-  if (!d) return;
-  const about = (d.seasonAbout || {})[String(d.season)] || {};
-  $('detail-plot').textContent = (d.seasonKeys && d.seasonKeys.length > 1 && about.overview) || d.plot || '';
-  fitSynopsis();
-}
 /*
  * The cover and the column beside it have one fixed height, so nothing under them ever moves. The synopsis
- * (or the episode under the cursor) gets what is left of that height and is cut to the whole lines that fit.
+ * gets what is left of that height and is cut to the whole lines that fit.
  */
 function fitSynopsis() {
-  const room = $('detail-syn').clientHeight;
-  if (!room) return;
-  const lines = (el, used) => { el.style.webkitLineClamp = String(Math.max(1, Math.floor((room - used) / (parseFloat(getComputedStyle(el).lineHeight) || 32)))); };
-  lines($('detail-plot'), 0);
-  if (!$('detail').classList.contains('ep-info')) return;
-  // the picture box is always 16:9: as tall as the room, or narrower when that would take over half the width
-  const pic = document.querySelector('#detail-ep .de-pic'), wide = Math.min(Math.round(room * 16 / 9), Math.floor($('detail-syn').clientWidth / 2));
-  pic.style.width = wide + 'px'; pic.style.height = Math.round(wide * 9 / 16) + 'px';
-  lines($('de-plot'), $('de-plot').offsetTop - $('detail-ep').offsetTop);
-}
-// Line under the season chips (how many episodes, when it first aired, how many are new) and the season's own
-// cover on the page, when the provider has one and the series has more than one season.
-function seasonLine(list) {
-  const d = ui.detail, about = (d.seasonAbout || {})[String(d.season)] || {}, parts = [];
-  if (list.length) parts.push(fmt(list.length) + (list.length === 1 ? ' episódio' : ' episódios'));
-  const aired = fmtDate(about.air);
-  const fresh = list.filter(e => epNew(d.item.key, e)).length;
-  // first air date on the left; on the right the new ones (when there are any) and then the episode count
-  setHtml($('detail-season-info'), '<span class="si-air">' + (aired ? 'estreou em ' + escapeHtml(aired) : '') + '</span>' +
-    (fresh ? '<b class="si-new">' + (fresh === 1 ? '1 novo' : fmt(fresh) + ' novos') + '</b>' : '') +
-    '<span class="si-count">' + escapeHtml(parts.join('')) + '</span>');
-  seasonPlot();
-  if (d.seasonKeys && d.seasonKeys.length > 1) {
-    const poster = $('detail-poster'), want = about.cover || d.item.logo || '';
-    if (want && poster.__shown !== want) {
-      // another cover: the old one leaves at once and a placeholder stands for cover and synopsis until the
-      // new one is in, so the page never shows the previous season's cover or changes out of nowhere
-      const page = $('detail'), done = () => { if (poster.__shown === want) { clearTimeout(timers.seasonCover); page.classList.remove('season-load'); } };
-      poster.__shown = want; poster.style.display = '';
-      page.classList.add('season-load');
-      // one handler slot, replaced on every change: nothing piles up on the element over a long session
-      poster.onload = done;
-      clearTimeout(timers.seasonCover); timers.seasonCover = setTimeout(done, 4000);
-      poster.src = thumbUrl(want);
-      if (poster.complete && poster.naturalWidth > 0) done();
-    }
-  }
+  const room = $('detail-syn').clientHeight, plot = $('detail-plot');
+  if (room) plot.style.webkitLineClamp = String(Math.max(1, Math.floor(room / (parseFloat(getComputedStyle(plot).lineHeight) || 32))));
 }
 /*
- * With the cursor on an episode that has a synopsis or a picture, that episode takes the place of the series'
- * synopsis: heading (episode, title, first air date, rating), picture, synopsis. Leaving the list brings the
- * series' synopsis back. One picture at a time, asked only once the cursor rests; with "hide pictures of
- * episodes not watched" on, such a picture is never asked for and a crossed-out eye says why.
+ * Whole-row lists (categories, the episodes and seasons over the video, the side sheet of a series) show a
+ * whole number of rows of one fixed height and scroll one whole row at a time, like the channel list: never
+ * half a row at the top or the bottom. `pitch` = row height + gap, mirrored in CSS; the 6 px padding leaves
+ * room for the focus ring.
  */
-/*
- * Episode pictures already shown are kept decoded (a few of them), so going back to an episode paints its
- * picture at once. A picture seen for the first time waits a moment (the cursor may be only passing by) and
- * shows a placeholder meanwhile; an episode with no picture, or whose picture fails, keeps the box with a mark.
- */
-const EP_PICS = 16, epPics = new Map();
-function epImageUrl(url) { return url.replace(/(image\.tmdb\.org\/t\/p\/)(?:w780|w1280|original)\//, '$1w500/'); }
-function keepEpPicture(src) {
-  if (!src) return;
-  if (epPics.has(src)) { const kept = epPics.get(src); epPics.delete(src); epPics.set(src, kept); return; }
-  const kept = new Image();
-  kept.onload = () => {
-    if (kept.naturalWidth === 0 || (logoGone(kept) && isImgurHost(src))) return;
-    epPics.set(src, kept);
-    if (epPics.size > EP_PICS) epPics.delete(epPics.keys().next().value);
-  };
-  kept.src = src;
-}
-function epPictureOf(d, e) {
-  if (!e || !e.image || (settings.hideEpImages && !isSeen(d.item.key, e.id))) return '';
-  const src = webUrl(e.image);
-  return src ? epImageUrl(src) : '';
-}
-function showEpisodeInfo(e) {
-  const d = ui.detail, box = $('detail-ep'), img = $('de-img');
-  clearTimeout(timers.epImage); clearTimeout(timers.epNext);
-  if (!d || !e || (!e.plot && !e.image)) { hideEpisodeInfo(); return; }
-  const aired = fmtDate(e.date);
-  $('de-head').textContent = 'T' + d.season + ' E' + (e.num || '?') + (e.title ? '  ·  ' + e.title : '');
-  $('de-sub').textContent = [aired, e.rating ? '★ ' + String(Math.round(e.rating * 10) / 10).replace('.', ',') : ''].filter(Boolean).join('  ·  ');
-  $('de-plot').textContent = e.plot;
-  const hidden = !!(e.image && settings.hideEpImages && !isSeen(d.item.key, e.id));
-  const src = epPictureOf(d, e);
-  if (box.classList.contains('loading') && !img.getAttribute('src')) img.__src = '';   // the wait was cut short: nothing was asked for
-  box.classList.toggle('secret', hidden);
-  const state = name => { box.classList.toggle('loading', name === 'loading'); box.classList.toggle('noimg', name === 'none'); img.classList.toggle('ok', name === 'ok'); };
-  const around = () => {
-    // the pictures next to this one, once the cursor rests: the usual next step is one row up or down
-    timers.epNext = setTimeout(() => {
-      const list = (ui.detail === d && d.seasons && d.seasons[d.season]) || [], at = list.indexOf(e);
-      if (at >= 0) [list[at + 1], list[at - 1]].forEach(n => keepEpPicture(epPictureOf(d, n)));
-    }, 400);
-  };
-  if (!src) { img.__src = ''; img.removeAttribute('src'); state(hidden ? '' : 'none'); }
-  else if (img.__src !== src) {
-    img.__src = src; img.style.display = '';
-    img.onload = () => {
-      if (img.__src !== src) return;
-      if (img.naturalWidth === 0 || (logoGone(img) && isImgurHost(src))) { state('none'); return; }
-      state('ok'); keepEpPicture(src); around();
-    };
-    img.onerror = () => { if (img.__src === src) state('none'); };
-    if (epPics.has(src)) { state('ok'); img.src = src; }
-    else { state('loading'); img.removeAttribute('src'); timers.epImage = setTimeout(() => { img.src = src; }, 250); }
-  } else if (img.classList.contains('ok')) around();
-  $('detail').classList.add('ep-info');
-  fitSynopsis();
-}
-function hideEpisodeInfo() {
-  clearTimeout(timers.epImage); clearTimeout(timers.epNext);
-  $('detail').classList.remove('ep-info');
-}
-// changed: the same season with other marks (an episode watched by hand); only the rows that differ are written,
-// and the list stays where it is scrolled.
-function renderEpisodes(changed) {
-  const d = ui.detail, box = $('detail-episodes');
-  seasonChips();
-  const r = resume.series[d.item.key];
-  const list = (d.seasons && d.seasons[d.season]) || [];
-  seasonLine(list);
-  const rows = list.map((e, index) => {
-    const current = r && String(r.season) === String(d.season) && String(r.ep) === String(e.id);
-    const done = isSeen(d.item.key, e.id);
-    const part = done ? null : epPart(d.item.key, e.id);
-    const left = part ? Math.max(1, Math.ceil((part.dur - part.pos) / 60000)) : 0;
-    return '<button class="ep' + (current ? ' current' : '') + (done ? ' seen' : '') + (part ? ' part' : '') + '" data-focusable data-ep="' + index + '">' +
-      (part ? '<i class="ep-bar" style="width:' + Math.min(100, Math.max(3, Math.round(part.pos * 100 / part.dur))) + '%"></i>' : '') +
-      '<span class="num">' + (done ? ic('check') : escapeHtml(e.num || index + 1)) + '</span>' +
-      '<span class="t">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span>' +
-      (epNew(d.item.key, e) ? '<span class="ep-new">novo</span>' : '') +
-      '<span class="d">' + (part ? 'faltam ' + left + ' min' : escapeHtml(fmtDuration(e.duration))) + '</span></button>';
-  });
-  const before = box.__html || [];
-  box.__html = rows;
-  if (changed && before.length === rows.length && box.children.length === rows.length) {
-    rows.forEach((html, i) => {
-      if (html === before[i]) return;
-      const el = box.children[i], had = el === document.activeElement;
-      addHtml(el, 'beforebegin', html); el.remove();
-      if (box.__last === el) box.__last = box.children[i];
-      if (had) box.children[i].focus();
-    });
-    return;
-  }
-  setHtml(box, rows.join(''));
-  box.__last = null;
-  fitEpisodes();
-}
-/*
- * Episode lists (title page and the panel over the video) show a whole number of rows of one fixed
- * height and scroll one whole row at a time, like the channel list: never half a row at the top or
- * the bottom. `pitch` = row height + gap, mirrored in CSS; the 6 px padding leaves room for the focus ring.
- */
-const ROW_GAP = 8, ROW_PAD = 6, EP_PITCH = 60, PEP_PITCH = 56;
+const ROW_GAP = 8, ROW_PAD = 6, PEP_PITCH = [96, 96, 84], PSEASON_PITCH = 142;   // over the video: episodes by interface size, seasons
 const CAT_PITCH = 62;   // category lists: at least a 54 px row + 8 px gap; rows grow to fill the column (--row-h)
 const WIN_MARKS = { 'live-chans': ['ch-up', 'ch-down'], 'vod-grid': ['vg-up', 'vg-down'] };
 const CAT_MARKS = { 'live-cats': ['lc-up', 'lc-down'], 'vod-cats': ['vc-up', 'vc-down'] };
@@ -4156,7 +3986,7 @@ function setMarks(box, above, below) {
   if (box.__above !== above) { box.__above = above; $(marks[0]).classList.toggle('hidden', !above); }
   if (box.__below !== below) { box.__below = below; $(marks[1]).classList.toggle('hidden', !below); }
 }
-// Whole-row lists (episodes, categories): fixed height for a whole number of rows.
+// Fixed height for a whole number of rows.
 function fitRows(box, pitch, marks, keep, fill) {
   box.style.flex = ''; box.style.height = '';          // let it fill its panel, measure once, then fix the height
   const room = box.clientHeight - 2 * ROW_PAD + ROW_GAP;
@@ -4199,39 +4029,21 @@ function winMarks(box) {
   const w = box.__win;
   if (w) setMarks(box, w.top > 0, (w.top + w.rows) * w.cols < w.list.length);
 }
-// Empties the episode list and gives it back the whole panel: the height fixed for the last list (maybe one
-// episode) must not stay, or the placeholder of the next series would be that small.
-function clearEpisodes() {
-  const box = $('detail-episodes');
-  hideEpisodeInfo();
-  $('detail-season-info').textContent = ''; $('detail-season-info').classList.remove('fresh');
-  box.__html = null; setHtml(box, ''); clearRowMarks(box, ['ep-up', 'ep-down']);
-  box.style.flex = ''; box.style.height = ''; box.__rows = 0; box.__first = 0; box.scrollTop = 0;
-}
-function fitEpisodes(keep) { fitRows($('detail-episodes'), EP_PITCH, ['ep-up', 'ep-down'], keep); }
-
 function updateDetailButtons() {
   const d = ui.detail;
   if (!d) return;
   const item = d.item, r = resumeOf(item);
-  const play = $('detail-play'), restart = $('detail-restart');
-  if (item.kind === 'movie') {
-    const has = r && r.pos > 15000;
-    setHtml(play, ic('play', true) + (has ? 'Continuar de ' + formatDuration(r.pos) : 'Assistir'));
-    restart.classList.toggle('hidden', !has);
-  } else {
-    restart.classList.add('hidden');
-    const target = d.seasons && d.seasonKeys.length ? nextToWatch(d) : null;
-    const where = target ? escapeHtml(' T' + target.season + ' E' + target.num) : '';
-    setHtml(play, ic('play', true) + (target && target.resume ? 'Continuar' : 'Assistir') + where);
-  }
+  if (item.kind === 'series') { updateShowButtons(); return; }
+  const has = r && r.pos > 15000;
+  setHtml($('detail-play'), ic('play', true) + (has ? 'Continuar de ' + formatDuration(r.pos) : 'Assistir'));
+  $('detail-restart').classList.toggle('hidden', !has);
   // same wording pattern as the watched button: the state when it is on, the action when it is off
   $('detail-fav').textContent = isFav(item) ? '★ Favorito' : '☆ Favoritar';
   $('detail-fav').classList.toggle('on', isFav(item));
   const mark = $('detail-watched');
-  mark.classList.toggle('hidden', item.kind !== 'movie');
+  mark.classList.remove('hidden');
   mark.classList.toggle('on', isWatched(item));
-  if (item.kind === 'movie') setHtml(mark, ic('check', true) + (isWatched(item) ? 'Assistido' : 'Marcar como assistido'));
+  setHtml(mark, ic('check', true) + (isWatched(item) ? 'Assistido' : 'Marcar como assistido'));
   const trailer = d.trailer || currentVariant(item).trailer || '';
   $('detail-trailer').classList.toggle('hidden', !trailer);
 }
@@ -4274,7 +4086,7 @@ function openTrailer() {
 // Opens a title from the page of another one and remembers the way back.
 function openDetailFrom(item) {
   if (ui.detail && ui.detail.item !== item) {
-    ui.detailTrail.push({ item: ui.detail.item, to: item.key });
+    ui.detailTrail.push({ item: ui.detail.item, to: item.key, tab: ui.detail.tab });
     if (ui.detailTrail.length > 20) ui.detailTrail.shift();
   }
   openDetail(item, true);
@@ -4284,7 +4096,10 @@ function backDetail() {
   const prev = ui.detailTrail.pop();
   if (!prev) return false;
   openDetail(prev.item, true);
-  ui.detail.focusSim = prev.to;
+  if (isShow()) {   // back on the tab and the card that led there
+    renderShowSimilar(prev.item);
+    if (prev.tab && prev.tab !== 'eps') { showTab(prev.tab); focusEl($(prev.tab === 'info' ? 'sh-more' : 'sh-rel').querySelector('[data-key="' + cssEscape(prev.to) + '"]') || $('sh-tabs').querySelector('.active')); }
+  } else ui.detail.focusSim = prev.to;
   return true;
 }
 function closeDetail() {
@@ -4293,9 +4108,7 @@ function closeDetail() {
   const from = ui.detail && ui.detail.from;
   ui.detail = null;
   $('detail').classList.add('hidden');
-  // nothing of the page keeps running or holding memory once it is closed
-  hideEpisodeInfo(); clearTimeout(timers.seasonCover); $('detail').classList.remove('season-load');
-  epPics.clear(); const epImg = $('de-img'); epImg.__src = ''; epImg.onload = epImg.onerror = null; epImg.removeAttribute('src'); $('detail-poster').onload = null;
+  clearTimeout(timers.similar); closeShow();   // nothing of the page keeps running or holding memory once it is closed
   if (ui.search) {
 
     if (from && document.body.contains(from) && isVisible(from)) from.focus();
@@ -4332,23 +4145,30 @@ function episodeItem(series, season, index) {
   };
 }
 
-// Episode opened by the main button: the one in progress, else the first unseen, else the first.
+/*
+ * Episode opened by the main button of a series:
+ * - the one stopped halfway, unless something was marked or watched after that;
+ * - else the first one not watched after the last one watched (watched up to 10 with 1 and 2 left out: 11);
+ * - else the first not watched anywhere; else, all watched, the first again.
+ * "Last watched" is `l` in the series' record; data from before it existed uses the furthest one watched.
+ */
 function nextToWatch(d) {
-  const r = resume.series[d.item.key];
-  let s, i, list;
-  if (r && d.seasons[r.season] && r.pos > 15000 && !isSeen(d.item.key, r.ep)) {
-    list = d.seasons[r.season];
-    for (i = 0; i < list.length; i++) if (String(list[i].id) === String(r.ep)) return { season: String(r.season), index: i, num: list[i].num || i + 1, pos: r.pos, resume: true };
+  const key = d.item.key, r = resume.series[key], rec = seen[key], all = [];
+  d.seasonKeys.forEach(k => { d.seasons[k].forEach((e, i) => { all.push({ season: k, index: i, num: e.num || i + 1, id: String(e.id), pos: 0 }); }); });
+  if (r && r.pos > 15000 && !isSeen(key, r.ep) && !(rec && rec.l && rec.t > (r.t || 0))) {
+    const at = all.filter(x => x.id === String(r.ep))[0];
+    if (at) return Object.assign(at, { pos: r.pos, dur: r.dur || 0, resume: true });
   }
-  for (s = 0; s < d.seasonKeys.length; s++) {
-    list = d.seasons[d.seasonKeys[s]];
-    for (i = 0; i < list.length; i++) if (!isSeen(d.item.key, list[i].id)) return { season: d.seasonKeys[s], index: i, num: list[i].num || i + 1, pos: 0 };
-  }
-  list = d.seasons[d.seasonKeys[0]];
-  return { season: d.seasonKeys[0], index: 0, num: list[0].num || 1, pos: 0 };
+  let last = -1;
+  all.forEach((x, i) => { if (rec && rec.l ? x.id === String(rec.l) : isSeen(key, x.id)) last = i; });
+  const next = all.slice(last + 1).concat(all).filter(x => !isSeen(key, x.id))[0];
+  if (!next) return Object.assign(all[0], { again: true });
+  const part = epPart(key, next.id);
+  return part ? Object.assign(next, { pos: part.pos, dur: part.dur, resume: true }) : next;
 }
 function playEpisode(season, index, startMs) {
   const ep = episodeItem(ui.detail.item, season, index);
+  if (ep) ui.detail.played = { season: ep.season, index };
   if (ep) playItem(ep, { full: true, startMs: startMs || 0 });
 }
 function playFromDetail(fromStart) {
@@ -4357,7 +4177,7 @@ function playFromDetail(fromStart) {
     playItem(item, { full: true, startMs: (!fromStart && r && r.pos > 15000) ? r.pos : 0 });
     return;
   }
-  if (!d.seasons || !d.seasonKeys.length) { toast('Os episódios ainda estão carregando…'); return; }
+  if (!d.seasons || !d.seasonKeys.length) { toast(isShow() && !$('sh-note').classList.contains('hidden') ? 'Sem episódios para tocar' : 'Os episódios ainda estão carregando…'); return; }
   const t = nextToWatch(d);
   playEpisode(t.season, t.index, fromStart ? 0 : t.pos);
 }
@@ -4369,6 +4189,493 @@ function nextEpisodeOf(ep) {
   const pos = d.seasonKeys.indexOf(ep.season);
   if (pos !== -1 && pos + 1 < d.seasonKeys.length) return { season: d.seasonKeys[pos + 1], index: 0 };
   return null;
+}
+
+/* ---------- series page ----------
+ * Hero (whose series, season and next episode), three tabs and one pane at a time: Episódios, Detalhes,
+ * Relacionados. The page never scrolls; the only thing that moves is the list with the focus. Tabs open with
+ * OK, like the top bar. Heights are fixed (style.css), so a season with other texts moves nothing.
+ */
+const isShow = () => !!ui.detail && ui.detail.item.kind === 'series';
+const SHOW_SIMILAR = 18;   // Relacionados: two rows of nine, all on screen
+function seasonName(k) { return +k === 0 ? 'Especiais' : 'Temporada ' + k; }
+const plural = (n, one, many) => fmt(n) + ' ' + (n === 1 ? one : many);
+// "Maré Alta" -> "MA": what stands on a picture that does not exist
+function initials(name) {
+  const words = String(name || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 2 || /^\d+$/.test(w));
+  return ((words[0] || String(name || '').trim()).charAt(0) + (words[1] || '').charAt(0)).toUpperCase();
+}
+// DUB / LEG / DUAL and 4K / FHD / HD / SD of one version of a title
+function versionTags(v) {
+  if (!v) return [];
+  const audio = { dub: 'DUB', leg: 'LEG', dual: 'DUAL' }[v.audio], res = { 4: '4K', 3: 'FHD', 2: 'HD', 0: 'SD' }[v.res];
+  return [audio, res].filter(Boolean);
+}
+// "2021-03-01" -> "1 de mar. de 2021"; only a year stays a year; anything else is left out
+const MONTHS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
+function fmtDay(value) {
+  const text = String(value || ''), m = text.match(/^(\d{4})-(\d{2})-(\d{2})/), year = text.slice(0, 4);
+  if (!(+year >= 1900 && +year < 2200)) return '';
+  return m && MONTHS[+m[2] - 1] ? +m[3] + ' de ' + MONTHS[+m[2] - 1] + ' de ' + year : year;
+}
+// An episode's own name: without the series' name and the S01E02 some lists put in front of it.
+function cleanEpisodeTitle(title) {
+  const text = String(title || '').trim(), m = /\bS\d{1,2}\s*[.x-]?\s*E\d{1,4}\b[\s\-–:.|]*/i.exec(text);
+  return m ? text.slice(m.index + m[0].length).trim() : text;
+}
+const episodeName = (e, index) => e.title || 'Episódio ' + (e.num || index + 1);
+
+function openShow(item) {
+  $('detail').classList.add('show');
+  $('detail-scroll').classList.add('hidden'); $('show').classList.remove('hidden');
+  const trail = ui.detailTrail[ui.detailTrail.length - 1];
+  $('sh-from').textContent = '‹ ' + (trail ? trail.item.name : (ui.search ? 'Busca' : 'Séries'));
+  $('sh-clock').textContent = formatClock(new Date());
+  const title = $('sh-title');
+  title.textContent = item.name; title.classList.remove('long');
+  if (title.scrollWidth > title.clientWidth) title.classList.add('long');
+  $('sh-seasons').__last = null;
+  setShowPoster('');
+  $('sh-tabs').querySelector('[data-tab="rel"]').classList.remove('hidden');
+  closeSide(); showTab('eps');
+}
+function closeShow() {
+  clearTimeout(timers.epPics);
+  closeSide();
+  $('detail').classList.remove('show', 'loading'); $('show').classList.add('hidden'); $('detail-scroll').classList.remove('hidden');
+  setHtml(epBox(), ''); setHtml(pillBox(), ''); setHtml($('sh-more'), ''); setHtml($('sh-rel'), '');
+  epPics.clear();
+  setShowPoster('');
+}
+const epBox = () => $('sh-eps').firstElementChild;
+const pillBox = () => $('sh-seasons').firstElementChild;
+
+function showTab(name) {
+  const d = ui.detail, page = $('show'), tabs = $('sh-tabs').children;
+  d.tab = name;
+  ['eps', 'info', 'rel'].forEach(t => { page.classList.toggle('tab-' + t, t === name); });
+  for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === name);
+  if (name === 'info') renderShowFacts();
+  if (name !== 'eps') loadShowCards(name);
+  if (d.seasons && d.seasonKeys.length) renderShowSeasonText();   // the other tabs speak of the whole series
+  showExits();
+}
+// Where Down goes from the tabs: into what is on screen under them.
+function showExits() {
+  const d = ui.detail, many = d.seasonKeys && d.seasonKeys.length > 1;
+  $('sh-tabs').setAttribute('data-down', d.tab === 'info' ? 'sh-more' : (d.tab === 'rel' ? 'sh-rel' : ($('sh-note').classList.contains('hidden') ? (many ? 'sh-seasons' : 'sh-eps') : 'sh-retry')));
+  // Detalhes and Relacionados hide the buttons: nothing above the tabs
+  if (d.tab === 'eps') $('sh-tabs').setAttribute('data-up', 'sh-act'); else $('sh-tabs').removeAttribute('data-up');
+}
+
+/* Hero: line under the title, buttons, and what follows the season (picture, synopsis, line above the title). */
+function showYear(item, info) {
+  const year = String(info.releasedate || info.releaseDate || info.release_date || item.year || '').slice(0, 4);
+  return +year > 1800 ? year : '';
+}
+function showCount(d) {
+  const keys = d.seasonKeys || [], n = keys.filter(k => +k !== 0).length || keys.length;   // specials are not a season
+  return n ? plural(n, 'temporada', 'temporadas') + ' · ' + plural(d.seasonKeys.reduce((sum, k) => sum + d.seasons[k].length, 0), 'episódio', 'episódios') : '';
+}
+function renderShowMeta() {
+  const d = ui.detail, item = d.item, info = d.info || {}, bits = [], tags = [];
+  const year = showYear(item, info), rating = ratingOf({ rating: info.rating || item.rating }), count = showCount(d);
+  if (year) bits.push('<span>' + year + '</span>');
+  if (rating) bits.push('<span class="star">★ ' + rating.toFixed(1).replace('.', ',') + '</span>');
+  if (count) bits.push('<span>' + count + '</span>');
+  (item.variants ? item.variants.map(v => v.item.v) : [item.v]).forEach(v => { versionTags(v).forEach(t => { if (!tags.includes(t)) tags.push(t); }); });
+  setHtml($('sh-meta'), bits.join('') + tags.map(t => '<b>' + t + '</b>').join(''));
+}
+function showGenres(d, max) {
+  return String((d.info || {}).genre || d.item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean).slice(0, max);
+}
+function renderShowSeasonText() {
+  const d = ui.detail, about = (d.seasonAbout || {})[String(d.season)] || {}, many = d.seasonKeys.length > 1;
+  const cover = many ? about.cover : '', plot = many ? about.overview : '';
+  // the season signs the hero only when the picture or the text shown is its own
+  const own = !!(cover || plot) && d.tab === 'eps', year = fmtDay(about.air).slice(-4);
+  $('sh-kicker').textContent = (own ? [seasonName(d.season), year] : ['Série'].concat(showGenres(d, 2))).filter(Boolean).join(' · ');
+  $('sh-plot').textContent = plot || d.plot || '';
+  setShowPoster(cover || ($('detail').classList.contains('no-pic') ? d.item.logo : ''));
+  // the covers of the seasons beside this one, so changing season shows them at once
+  const at = d.seasonKeys.indexOf(d.season);
+  d.near = [d.seasonKeys[at - 1], d.seasonKeys[at + 1]].map(k => webUrl(((d.seasonAbout || {})[k] || {}).cover)).filter(Boolean).map(src => { const img = new Image(); img.src = thumbUrl(src); return img; });
+}
+// The picture on the right (a season's cover, or the series' when it has no wide picture). The one on screen
+// stays until the next is ready: it never blinks and never shows an empty frame.
+function setShowPoster(url) {
+  const box = $('sh-poster-box'), img = $('sh-poster');
+  url = webUrl(url); url = url ? thumbUrl(url) : '';
+  if (box.__url === url) return;
+  box.__url = url;
+  if (!url) { box.classList.remove('on'); return; }
+  const pre = new Image();
+  pre.onload = () => { if (box.__url === url) { if (logoGone(pre) && isImgurHost(url)) box.classList.remove('on'); else { img.src = url; box.classList.add('on'); } } };
+  pre.onerror = () => { if (box.__url === url) box.classList.remove('on'); };
+  pre.src = url;
+}
+function updateShowButtons() {
+  const d = ui.detail, item = d.item, t = d.seasons && d.seasonKeys.length ? nextToWatch(d) : null, r = resume.series[item.key];
+  let label = 'Assistir', where = t ? ' T' + t.season + ' E' + t.num : '', more = '';
+  if (t && t.resume) { label = 'Continuar'; more = t.dur > t.pos ? minutesLeft(t.dur - t.pos) : ''; }
+  else if (t && t.again) label = 'Rever';
+  else if (!t && r && r.pos > 15000 && !isSeen(item.key, r.ep)) { label = 'Continuar'; where = ' T' + r.season + ' E' + r.num; }   // known before the provider answers
+  setHtml($('sh-play'), ic('play', true) + label + escapeHtml(where) + (more ? '<small>· ' + more + '</small>' : ''));
+  $('sh-fav').textContent = isFav(item) ? '★ Favoritada' : '☆ Favoritar';
+  $('sh-fav').classList.toggle('on', isFav(item));
+  $('sh-ver').classList.toggle('hidden', !item.variants);
+  if (item.variants) $('sh-ver').textContent = 'Versão: ' + item.variants[item.sel].label;
+  $('sh-trailer').classList.toggle('hidden', !(d.trailer || currentVariant(item).trailer));
+}
+const minutesLeft = ms => { const n = Math.max(1, Math.ceil(ms / 60000)); return n === 1 ? 'falta 1 min' : 'faltam ' + n + ' min'; };
+
+/* Seasons: pills, and from SEASON_PILLS + 1 on also a button that opens all of them in the side sheet. */
+const SEASON_PILLS = 4;
+function setSeasons(item, seasons) {
+  const d = ui.detail, order = k => +k === 0 ? 1e6 : +k;   // specials come last: a new series starts at its first season
+  const keys = Object.keys(seasons).filter(k => seasons[k] && seasons[k].length).sort((a, b) => order(a) - order(b));
+  keys.forEach(k => { seasons[k].sort((a, b) => a.num - b.num); seasons[k].forEach(e => { e.title = cleanEpisodeTitle(e.title); }); });
+  d.seasons = seasons; d.seasonKeys = keys;
+  $('detail').classList.remove('loading'); $('show').classList.remove('swap');
+  if (!keys.length) { showFailed('O provedor não mandou nenhum episódio desta série.'); renderShowMeta(); return; }
+  $('sh-note').classList.add('hidden');
+  renderShowMeta();
+  const many = keys.length > 1, wide = keys.length <= SEASON_PILLS;
+  setHtml(pillBox(), keys.map(k => '<button class="season"' + (many ? ' data-focusable' : '') + ' data-season="' + escapeHtml(k) + '">' + ic('check', true) + escapeHtml(seasonName(k)) +
+    (wide ? '<small>' + plural(seasons[k].length, 'ep', 'eps') + '</small>' : '') + '</button>').join(''));
+  $('sh-seasons').__from = 0;
+  $('sh-all').classList.toggle('hidden', wide);
+  $('sh-hint').classList.toggle('hidden', !wide);
+  const next = nextToWatch(d);
+  setSeason(next.season, next.index);
+  const last = pillBox().lastElementChild;
+  if (wide && last.offsetLeft + last.offsetWidth > $('sh-seasons').clientWidth) { $('sh-hint').classList.add('hidden'); pillSnap(pillBox().querySelector('.active')); }   // the pills need its room
+  updateShowButtons(); showExits();
+  if (d.tab === 'info') renderShowFacts();
+}
+// A season whose episodes were all watched (and that has episodes) gets a tick on its pill.
+function seasonDone(seriesKey, eps) { return !!eps && eps.length > 0 && eps.every(e => isSeen(seriesKey, e.id)); }
+function seasonSeen(seriesKey, eps) { return eps.filter(e => isSeen(seriesKey, e.id)).length; }
+// An episode the provider added in the last few days and that was not watched yet.
+const EP_NEW = 7 * 24 * 3600;
+function epNew(seriesKey, e) { return e.added > Date.now() / 1000 - EP_NEW && !isSeen(seriesKey, e.id); }
+// Everything that says how much was watched: pills, "2 de 8 assistidos", main button.
+function renderShowMarks() {
+  const d = ui.detail, key = d.item.key, pills = pillBox().children, eps = d.seasons[d.season], n = seasonSeen(key, eps);
+  for (let i = 0; i < pills.length; i++) {
+    const k = pills[i].getAttribute('data-season');
+    pills[i].classList.toggle('active', k === d.season);
+    pills[i].classList.toggle('done', seasonDone(key, d.seasons[k]));
+    pills[i].classList.toggle('fresh', d.seasons[k].some(e => epNew(key, e)));
+  }
+  $('sh-prog-text').textContent = seasonName(d.season) + ' · ' + (n === eps.length ? 'tudo assistido' : n + ' de ' + eps.length + (eps.length === 1 ? ' assistido' : ' assistidos'));
+  setBar($('sh-prog-bar'), n / eps.length);
+  pillSnap(pillBox().querySelector('.active'));
+}
+function setBar(el, part) { el.style.transform = 'scaleX(' + Math.min(1, Math.max(0, part)) + ')'; el.parentNode.classList.toggle('full', part >= 1); }
+// The row of pills shows whole pills only and moves by whole pills.
+function pillSnap(pill) {
+  const zone = $('sh-seasons'), box = pillBox(), all = box.children, at = Array.prototype.indexOf.call(all, pill), room = zone.clientWidth;
+  if (at < 0 || !room) return;
+  zone.scrollLeft = 0;
+  const left = [], right = [];
+  for (let i = 0; i < all.length; i++) { left.push(all[i].offsetLeft); right.push(all[i].offsetLeft + all[i].offsetWidth); }
+  let from = Math.min(zone.__from || 0, at);
+  while (from < at && right[at] - left[from] > room) from++;
+  while (from > 0 && right[all.length - 1] - left[from - 1] <= room) from--;
+  zone.__from = from;
+  box.style.transform = from ? 'translateX(' + (-left[from]) + 'px)' : '';
+  for (let i = 0; i < all.length; i++) all[i].classList.toggle('off', i < from || right[i] - left[from] > room);
+}
+// Chooses a season; `at` = the episode the list opens on (else the first one not watched).
+function setSeason(k, at) {
+  const d = ui.detail, eps = d.seasons[k];
+  d.season = String(k);
+  if (at === undefined) {
+    const next = nextToWatch(d);
+    at = next.season === d.season ? next.index : Math.max(0, eps.findIndex(e => !isSeen(d.item.key, e.id)));
+  }
+  renderShowSeasonText(); renderShowMarks();
+  epBox().__of = null;
+  // one row above the chosen one stays in view when there is room: what came before, this one, what comes next
+  d.at = at; d.first = Math.max(0, Math.min(at - 1, eps.length - epSize().n));
+  drawEps();
+}
+
+/*
+ * Episode rows. A row is either normal or, for one of them (`d.at`), taller, with a bigger picture and two lines
+ * of synopsis. All sizes are fixed, so the box always holds a whole number of rows and moving the cursor
+ * changes two rows; scrolling moves only the inner box, by whole rows. Only the rows on screen and one beyond
+ * each edge exist, whatever the length of the season.
+ */
+const EP_ROWS = [{ n: 3, h: 124, big: 168 }, { n: 4, h: 128, big: 178 }, { n: 3, h: 124, big: 168 }], EP_GAP = 10;   // by interface size: rows on screen, height of a row and of the tall one
+const epSize = () => EP_ROWS[settings.uiScale] || EP_ROWS[0];
+// The parts of a row, each written on its own, so a row that changes keeps its picture and the focus.
+function epParts(d, e, index, season, short) {
+  const key = d.item.key, done = isSeen(key, e.id), part = done ? null : epPart(key, e.id);
+  const secret = settings.hideEpImages && !done, src = secret ? '' : webUrl(e.image);
+  const left = part ? minutesLeft(part.dur - part.pos) : '', length = fmtDuration(e.duration), v = currentVariant(d.item).v || d.item.v;
+  const meta = [short ? '' : fmtDay(e.date), length].concat(versionTags(v)).filter(Boolean).join(' · ');
+  const plot = secret ? (e.plot ? 'Sinopse oculta até assistir' : '') : e.plot;
+  return {
+    cls: (done ? ' seen' : '') + (part ? ' part' : '') + (secret ? ' secret' : ''),
+    pic: '<b class="ini">' + escapeHtml(initials(d.item.name)) + '</b>' + (secret ? ic('eyeoff') : (src ? '<img data-auto data-src="' + escapeHtml(epImageUrl(src, 'w300')) + '" alt="">' : '')) + ic('play') +
+      (part ? '<i class="mbar"><u style="transform:scaleX(' + Math.max(.03, part.pos / part.dur).toFixed(3) + ')"></u></i>' : ''),
+    noimg: !src,
+    tx: '<span class="t">' + escapeHtml(episodeName(e, index)) + '</span><span class="m">' + (epNew(key, e) ? '<em class="tag-new">novo</em>' : '') + escapeHtml(meta) + '</span>' +
+      (plot ? '<span class="p' + (secret ? ' hid' : '') + '">' + escapeHtml(plot) + '</span>' : ''),
+    end: (done ? '<i class="ok-mark">' + ic('check') + '</i>' : '<span class="len">' + escapeHtml(length) + '</span>' + (left ? '<span class="left">' + left + '</span>' : '')) +
+      '<span class="chip">OK · ' + (part ? 'continuar' : (done ? 'rever' : 'assistir')) + '</span>',
+    num: escapeHtml(e.num || index + 1), here: !!player.item && player.item.kind === 'episode' && player.item.season === String(season) && player.item.index === index
+  };
+}
+function epRowHtml(p, attrs) {
+  return '<button class="ep' + p.cls + '" data-focusable ' + attrs + '><span class="num">' + p.num + '</span><span class="pic' + (p.noimg ? ' noimg' : '') + '">' + p.pic + '</span><span class="tx">' + p.tx + '</span><span class="end">' + p.end + '</span></button>';
+}
+function epRowPatch(el, p) {
+  const was = el.__p;
+  el.__p = p;
+  if (!was || was === p) return;
+  if (was.cls !== p.cls) el.className = 'ep' + p.cls + (el.classList.contains('big') ? ' big' : '');
+  if (was.pic !== p.pic) { el.children[1].className = 'pic' + (p.noimg ? ' noimg' : ''); setHtml(el.children[1], p.pic); showKept(el); }
+  if (was.tx !== p.tx) setHtml(el.children[2], p.tx);
+  if (was.end !== p.end) setHtml(el.children[3], p.end);
+}
+function drawEps() {
+  const d = ui.detail, zone = $('sh-eps'), box = epBox(), list = d.seasons[d.season], s = epSize(), of = d.item.key + '|' + d.season;
+  const from = Math.max(0, d.first - 1), to = Math.min(list.length, d.first + s.n + 1), have = {};
+  if (box.__of !== of) {   // another season (or series): the list is another one
+    box.__of = of; setHtml(box, '');
+    const pic = h => 'height:' + (h - 28) + 'px;width:' + Math.round((h - 28) * 16 / 9) + 'px';
+    zone.style.height = (s.n - 1) * (s.h + EP_GAP) + s.big + 'px';
+    box.__pic = [pic(s.h), pic(s.big)];
+    placeMarks(zone, ['se-up', 'se-down'], zone.offsetHeight);
+    $('se-down').style.top = zone.offsetTop + zone.offsetHeight - 11 + 'px';   // lower than elsewhere: these rows have text down to their foot
+    zone.__above = zone.__below = undefined;
+  }
+  zone.scrollTop = 0;
+  Array.prototype.slice.call(box.children).forEach(el => { const i = +el.getAttribute('data-ep'); if (i < from || i >= to) el.remove(); else have[i] = el; });
+  for (let i = from, before = box.firstElementChild; i < to; i++) {
+    let el = have[i];
+    const p = epParts(d, list[i], i, d.season);
+    if (!el) {
+      if (before) addHtml(before, 'beforebegin', epRowHtml(p, 'data-ep="' + i + '"')); else addHtml(box, 'beforeend', epRowHtml(p, 'data-ep="' + i + '"'));
+      el = before ? before.previousElementSibling : box.lastElementChild;
+      el.__p = p; showKept(el);
+    } else { epRowPatch(el, p); before = el.nextElementSibling; }
+    const big = i === d.at;
+    el.classList.toggle('big', big);
+    el.style.top = i * (s.h + EP_GAP) + (i > d.at ? s.big - s.h : 0) + 'px'; el.style.height = (big ? s.big : s.h) + 'px';
+    if (el.__big !== big) { el.__big = big; el.children[1].style.cssText = box.__pic[big ? 1 : 0]; }
+  }
+  box.style.transform = 'translateY(' + (-d.first * (s.h + EP_GAP)) + 'px)';
+  setMarks(zone, d.first > 0, d.first + s.n < list.length);
+  epPicturesSoon(box);
+}
+// Puts the cursor (or, without focus, the tall row) on an episode of the season on screen.
+function showEp(index, focus) {
+  const d = ui.detail, list = d && d.seasons && d.seasons[d.season];
+  if (!list || !list.length) return false;
+  index = Math.max(0, Math.min(list.length - 1, index));
+  const n = epSize().n, first = Math.max(0, Math.min(index < d.first ? index : (index > d.first + n - 1 ? index - n + 1 : d.first), list.length - 1));
+  if (index !== d.at || first !== d.first || !epBox().firstChild) { d.at = index; d.first = first; drawEps(); }
+  const row = epBox().querySelector('[data-ep="' + index + '"]');
+  if (focus && row !== document.activeElement) row.focus({ preventScroll: true });
+  $('sh-eps').scrollTop = 0;
+  return true;
+}
+/*
+ * Episode pictures: asked for a moment after the cursor rests, only for the rows drawn (what is on screen and
+ * one row beyond). Those already shown are kept decoded, a few of them, and come back with the row at once.
+ */
+const EP_PICS = 40, epPics = new Map();
+function epImageUrl(url, size) { return url.replace(/(image\.tmdb\.org\/t\/p\/)(?:w\d+|original)\//, '$1' + size + '/'); }
+function showKept(row) {
+  const img = row.querySelector('img[data-src]'), src = img && img.getAttribute('data-src'), kept = src && epPics.get(src);
+  if (!kept) return;
+  epPics.delete(src); epPics.set(src, kept);
+  img.removeAttribute('data-src'); img.src = src; img.classList.add('ok');
+}
+function epPicturesSoon(box, inView) {
+  clearTimeout(timers.epPics);
+  timers.epPics = setTimeout(() => {
+    const imgs = box.querySelectorAll('img[data-src]');
+    for (let i = 0; i < imgs.length; i++) {
+      const img = imgs[i], src = img.getAttribute('data-src');
+      if (inView && !inView(img)) continue;
+      img.addEventListener('load', () => { epPics.set(src, img); if (epPics.size > EP_PICS) epPics.delete(epPics.keys().next().value); }, { once: true });
+      img.removeAttribute('data-src'); img.src = src;
+    }
+  }, 140);
+}
+// After watching or marking: everything that shows it, without drawing the list again.
+function refreshShow() {
+  if (!ui.detail.seasons || !ui.detail.seasonKeys.length) return;
+  renderShowMarks(); drawEps(); updateShowButtons();
+}
+function markEpisode(index) {
+  const d = ui.detail, e = d.seasons[d.season][index], on = !isSeen(d.item.key, e.id);
+  setSeen(d.item.key, e.id, on); refreshShow();
+  toast(on ? 'Marcado como assistido' : 'Marcado como não assistido');
+}
+// The whole season at once: watched, or back to not watched when every episode already was.
+function markSeason(k) {
+  const d = ui.detail, eps = d.seasons[k] || [], all = seasonDone(d.item.key, eps);
+  eps.forEach(e => setSeen(d.item.key, e.id, !all)); refreshShow();
+  toast(seasonName(k) + (all ? ': marcada como não assistida' : ': marcada como assistida'));
+}
+
+/* The provider is answering, or did not. */
+function showWaiting(switching) {
+  $('sh-note').classList.add('hidden');
+  $('show').classList.toggle('swap', !!switching);
+  if (switching) return;   // another version of the same series: the list stays, dimmed, until its own arrives
+  $('detail').classList.add('loading');
+  epBox().__of = null; setHtml(pillBox(), ''); pillBox().style.transform = '';
+  const s = epSize(), rows = [];   // the rows in the places the real ones will have
+  $('sh-eps').style.height = (s.n - 1) * (s.h + EP_GAP) + s.big + 'px';
+  for (let i = 0; i < s.n; i++) rows.push('<i class="ep sk" style="top:' + (i * (s.h + EP_GAP) + (i ? s.big - s.h : 0)) + 'px;height:' + (i ? s.h : s.big) + 'px"></i>');
+  setHtml(epBox(), rows.join('')); epBox().style.transform = '';
+  clearRowMarks($('sh-eps'), ['se-up', 'se-down']);
+  ['sh-kicker', 'sh-plot', 'sh-prog-text', 'sh-meta'].forEach(id => { $(id).textContent = ''; });
+  setBar($('sh-prog-bar'), 0);
+  $('sh-all').classList.add('hidden'); $('sh-hint').classList.add('hidden');
+}
+function showFailed(text) {
+  const d = ui.detail;
+  $('detail').classList.remove('loading'); $('show').classList.remove('swap');
+  setHtml(epBox(), ''); epBox().__of = null; setHtml(pillBox(), ''); clearRowMarks($('sh-eps'), ['se-up', 'se-down']);
+  $('sh-all').classList.add('hidden'); $('sh-hint').classList.add('hidden'); $('sh-prog-text').textContent = '';
+  $('sh-note-text').textContent = text; $('sh-note').classList.remove('hidden');
+  d.plot = d.plot || d.item.plot || '';
+  $('sh-kicker').textContent = ['Série'].concat(showGenres(d, 2)).join(' · '); $('sh-plot').textContent = d.plot;
+  if (!d.item.backdrop) setShowPoster(d.item.logo);
+  renderShowMeta(); updateShowButtons(); showExits();
+}
+
+/* Detalhes: the whole synopsis and what the list and the provider know. A field nobody filled is not there. */
+function renderShowFacts() {
+  const d = ui.detail, item = d.item, info = d.info || {}, facts = [];
+  const fact = (label, value) => { if (value) facts.push('<div' + (label === 'Elenco' ? ' class="wide"' : '') + '><dt>' + label + '</dt><dd>' + escapeHtml(value) + '</dd></div>'); };
+  const names = (value, max) => String(value || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, max).join(', ');
+  fact('Elenco', names(info.cast || info.actors || item.cast, 8));
+  fact('Gêneros', showGenres(d, 5).join(', '));
+  fact('Direção', names(info.director, 3));
+  fact('Lançamento', fmtDay(info.releasedate || info.releaseDate || info.release_date || item.year));
+  fact('Temporadas', showCount(d));
+  fact('Versões na sua lista', (item.variants ? item.variants.map(v => v.label) : [versionText(item.v)]).filter(Boolean).join(' · '));
+  const cats = item.cats ? Object.keys(item.cats) : (item.cat ? [item.cat] : []);
+  fact(cats.length > 1 ? 'Categorias da lista' : 'Categoria da lista', cats.slice(0, 3).map(catPlain).join(' · '));
+  if (item.added) { const at = new Date(item.added * 1000); if (at.getFullYear() > 2000) fact('Atualizada em', at.getDate() + ' de ' + MONTHS[at.getMonth()] + ' de ' + at.getFullYear()); }
+  setHtml($('sh-facts'), facts.join(''));
+  // the synopsis takes the room the facts leave: smaller text when long, cut on a whole line only as a last resort
+  const plot = $('sh-full'), room = plot.parentNode.clientHeight - $('sh-facts').offsetHeight - 30;
+  plot.textContent = d.plot || ''; plot.classList.remove('long'); plot.style.webkitLineClamp = '';
+  if (plot.offsetHeight > room) { plot.classList.add('long'); plot.style.webkitLineClamp = String(Math.max(2, Math.floor(room / (parseFloat(getComputedStyle(plot).lineHeight) || 34)))); }
+}
+// Card of a similar title: wide picture (or the cover cut to that shape, or its initials), name, year and rating.
+function simCard(item) {
+  const pic = webUrl(item.backdrop) || webUrl(item.logo), rating = ratingOf(item);
+  return '<button class="simcard" data-focusable data-key="' + escapeHtml(item.key) + '"><span class="pic' + (pic ? '' : ' noimg') + '"><b class="ini">' + escapeHtml(initials(item.name)) + '</b>' +
+    (pic ? '<img data-auto data-src="' + escapeHtml(item.backdrop ? epImageUrl(pic, 'w300') : thumbUrl(pic)) + '" alt="">' : '') + '</span><span class="t">' + escapeHtml(item.name) + '</span>' +
+    '<span class="m">' + escapeHtml([+item.year > 1800 ? item.year : '', rating ? '★ ' + rating.toFixed(1).replace('.', ',') : ''].filter(Boolean).join(' · ')) + '</span></button>';
+}
+function renderShowSimilar(item) {
+  const d = ui.detail, list = similarTo(item, SHOW_SIMILAR);
+  d.similar = list;
+  setHtml($('sh-more'), list.slice(0, 4).map(simCard).join('')); setHtml($('sh-rel'), list.map(posterHtml).join(''));
+  $('sh-more').__last = $('sh-rel').__last = null;
+  $('sh-more-wrap').classList.toggle('hidden', !list.length);
+  $('sh-tabs').querySelector('[data-tab="rel"]').classList.toggle('hidden', !list.length);
+  if (!list.length && d.tab === 'rel') showTab('eps');
+  if (d.tab !== 'eps') loadShowCards(d.tab);
+}
+function loadShowCards(tab) {   // pictures only once the tab is on screen
+  const imgs = $(tab === 'info' ? 'sh-more' : 'sh-rel').querySelectorAll('img[data-src]');
+  for (let i = 0; i < imgs.length; i++) { const src = imgs[i].getAttribute('data-src'); imgs[i].removeAttribute('data-src'); imgs[i].src = src; }
+}
+
+/* Side sheet: every season with how much of it was watched, or the versions of the series. */
+function seasonCard(d, k, current, attr) {
+  const key = d.item.key, eps = d.seasons[k], n = seasonSeen(key, eps), all = n === eps.length, year = fmtDay(((d.seasonAbout || {})[k] || {}).air).slice(-4);
+  return '<button class="sh-card' + (k === current ? ' active' : '') + '" data-focusable ' + attr + '="' + escapeHtml(k) + '"><span class="tx"><b>' + escapeHtml(seasonName(k)) + '</b><small>' +
+    [year, plural(eps.length, 'episódio', 'episódios'), all ? 'tudo assistido' : (n ? plural(n, 'assistido', 'assistidos') : '')].filter(Boolean).join(' · ') + '</small>' +
+    '<i class="mbar' + (all ? ' full' : '') + '"><u style="transform:scaleX(' + (n / eps.length).toFixed(3) + ')"></u></i></span>' +
+    (all ? '<i class="ok-mark">' + ic('check') + '</i>' : (eps.some(e => epNew(key, e)) ? '<em class="tag-new">novo</em>' : '')) + '</button>';
+}
+const seasonCards = (d, current, attr) => d.seasonKeys.map(k => seasonCard(d, k, current, attr)).join('');
+// A season marked from the sheet: only its card is written again.
+function patchSide(el) {
+  const d = ui.detail, box = el.parentNode;
+  addHtml(el, 'beforebegin', seasonCard(d, el.getAttribute('data-season'), d.season, 'data-season'));
+  const fresh = el.previousElementSibling;
+  el.remove(); box.__last = fresh; focusEl(fresh);
+}
+const SIDE_PITCH = { seasons: 142, versions: 96 };   // row + the 8 px gap of a list, as in CSS
+function openSide(what) {
+  const d = ui.detail, item = d.item, box = $('sh-side-list');
+  if (what === 'seasons' && !(d.seasons && d.seasonKeys.length)) return;
+  d.side = what; d.sideFrom = document.activeElement;
+  $('sh-side-title').textContent = what === 'seasons' ? 'Temporadas' : 'Versões';
+  $('sh-side-sub').textContent = what === 'seasons' ? showCount(d) : item.name;
+  setHtml($('sh-side-hint'), 'OK escolhe · Voltar fecha sem trocar' + (what === 'seasons' ? '<br>Segure OK para marcar a temporada inteira' : ''));
+  setHtml(box, what === 'seasons' ? seasonCards(d, d.season, 'data-season')
+    : item.variants.map((v, n) => '<button class="sh-card ver' + (n === item.sel ? ' active' : '') + '" data-focusable data-variant="' + n + '"><span class="tx"><b>' + escapeHtml(v.label) + '</b></span>' + (n === item.sel ? '<small>em uso</small>' : '') + '</button>').join(''));
+  $('sh-side').classList.remove('hidden');
+  box.__last = null;
+  fitRows(box, SIDE_PITCH[what], ['ss-up', 'ss-down'], false, what === 'seasons');
+  focusEl(box.querySelector('.active') || box.firstElementChild);
+}
+function closeSide(refocus) {
+  const d = ui.detail, from = d && d.sideFrom;
+  $('sh-side').classList.add('hidden'); setHtml($('sh-side-list'), ''); clearRowMarks($('sh-side-list'), ['ss-up', 'ss-down']);
+  if (d) d.side = d.sideFrom = null;
+  if (refocus && from) focusEl(document.body.contains(from) ? from : $('sh-play'));
+}
+// OK on a pill or on a season of the sheet: that season, with the cursor on the first episode not watched.
+function pickSeason(k) { closeSide(); setSeason(k); showEp(ui.detail.at, true); }
+
+// Up / Down on the episodes; everything else follows the zones.
+function moveShow(dir, zone) {
+  if (!zone || zoneName(zone) !== 'sh-eps') return false;
+  const d = ui.detail;
+  if (dir === 'down') { if (d.at < d.seasons[d.season].length - 1) showEp(d.at + 1, true); }
+  else if (dir === 'up') { if (d.at > 0) showEp(d.at - 1, true); else if (!focusZone('sh-seasons')) focusZone('sh-tabs'); }
+  return true;
+}
+function activateShow(name, el) {
+  const d = ui.detail;
+  if (name === 'sh-tabs') showTab(el.getAttribute('data-tab'));
+  else if (name === 'sh-seasons') {
+    const k = el.getAttribute('data-season');
+    // the season already open: with many of them, OK shows them all; with few, it goes on to the episodes
+    if (k === d.season && d.seasonKeys.length > SEASON_PILLS) openSide('seasons'); else if (k === d.season) showEp(d.at, true); else pickSeason(k);
+  } else if (name === 'sh-all') openSide('seasons');
+  else if (name === 'sh-retry') { $('sh-play').focus(); loadDetailInfo(); }
+  else if (name === 'sh-side') { if (el.hasAttribute('data-season')) pickSeason(el.getAttribute('data-season')); else setVodVariant(+el.getAttribute('data-variant')); }
+  else if (name === 'sh-more' || name === 'sh-rel') { const sim = similarByKey(el); if (sim) openDetailFrom(sim); }
+  else if (name === 'sh-eps') {
+    if (!d.seasons) return;   // another version is on its way
+    const e = d.seasons[d.season][+el.getAttribute('data-ep')], part = isSeen(d.item.key, e.id) ? null : epPart(d.item.key, e.id);
+    playEpisode(d.season, +el.getAttribute('data-ep'), part ? part.pos : 0);
+  }
+}
+const similarByKey = el => (ui.detail.similar || []).filter(x => x.key === el.getAttribute('data-key'))[0];
+// Back: closes the sheet; from the episodes goes up to the seasons (a long list is a long way from them).
+function backShow() {
+  if (ui.detail.side) { closeSide(true); return true; }
+  const at = zoneOf(document.activeElement);
+  return !!at && zoneName(at) === 'sh-eps' && (focusZone('sh-seasons') || focusZone('sh-tabs'));
+}
+// Back from the player: on the episode that was playing, in its season.
+function showAfterPlayer() {
+  const d = ui.detail, p = d.played;
+  if (!d.seasons || !d.seasonKeys.length) { $('sh-play').focus(); return; }
+  refreshShow();
+  if (!p || !resume.series[d.item.key]) { $('sh-play').focus(); return; }   // nothing played, or the series came to its end
+  if (d.tab !== 'eps') showTab('eps');
+  if (p.season !== d.season) setSeason(p.season, p.index);
+  showEp(p.index, true);
 }
 
 /* ---------- backup ----------
@@ -4660,7 +4967,8 @@ function playItem(item, opts) {
   opts = opts || {};
   const keepExt = opts.retryExt || '';
   const tried = opts.tried || {};
-  if (!player.item || player.item.key !== item.key) { ui.nextOff = false; ui.endedFast = 0; }
+  if (!player.item || player.item.key !== item.key || player.ended) { ui.nextOff = false; ui.nextHeld = false; ui.endedFast = 0; }
+  player.ended = false;
   stopVideo(true);
   player.tried = tried;
   player.failed = false;
@@ -4882,78 +5190,135 @@ function updateFullStatus() {
 function onPlaybackEnded() {
   const item = player.item;
   if (!item) return;
+  if (item.kind === 'live') { playItem(item, { full: player.full, list: player.list }); return; }
+  const next = item.kind === 'episode' ? nextEpisodeOf(item) : null;
   if (item.kind === 'movie') {
     setWatched(item, true);
     delete resume.movie[item.key]; saveJson(LS_RESUME, resume); stale.movies = true;
-    exitFullscreen();
-  } else if (item.kind === 'episode') {
-    setSeen(item.series.key, item.id, true);
-    const next = nextEpisodeOf(item);
-    if (next) {
-      toast('Próximo episódio…');
-      playEpisode(next.season, next.index, 0);
-    } else {
-      delete resume.series[item.series.key]; saveJson(LS_RESUME, resume); stale.series = true;
-      exitFullscreen();
-    }
   } else {
-
-    playItem(item, { full: player.full, list: player.list });
+    setSeen(item.series.key, item.id, true);
+    if (!next) { delete resume.series[item.series.key]; saveJson(LS_RESUME, resume); stale.series = true; }
   }
+  // the next episode starts by itself, unless the countdown was stopped: then the card waits for an answer
+  if (next && !ui.nextHeld) { toast('Próximo episódio…'); playEpisode(next.season, next.index, 0); return; }
+  if (!next && ui.nextOff) { exitFullscreen(); return; }   // the card was sent away: nothing left to ask
+  restOnCard(item, next);
+}
+// The video is over and its connection closed; the card stays over a black screen until it is answered.
+function restOnCard(item, next) {
+  player.ended = true;
+  stopVideo(true);
+  if (!next) { if (item.kind === 'movie') delete resume.movie[item.key]; else delete resume.series[item.series.key]; saveJson(LS_RESUME, resume); }   // stopVideo wrote it again
+  player.item = item; player.full = true;
+  setLoading(false);
+  updateUpNext();
 }
 
 /*
- * "Up next": a card over the last seconds of a film or episode. For an episode
- * it counts down to the next one, which then starts by itself; for a film it
- * offers a similar title and never starts anything alone. OK takes the offer,
- * Back sends the card away for the rest of that title.
+ * The card over the last seconds. An episode: the next one, with a countdown, and it starts by itself (any
+ * arrow stops the countdown: whoever took the remote decides). The last episode of a series, or a film: watch
+ * again, details, similar titles; nothing ever starts alone. Back sends the card away.
  */
 function upNextOf(item) {
-  if (item.kind === 'episode') {
-    const n = nextEpisodeOf(item);
-    const ep = n && (ui.detail.seasons[n.season] || [])[n.index];
-    if (!ep) return null;
-    const label = 'T' + n.season + ' E' + (ep.num || n.index + 1);
-    return { ep: n, auto: true, title: ep.title && ep.title !== label ? label + ' · ' + ep.title : label };
-  }
-  if (item.kind === 'movie') {
-    const pick = similarTo(item).filter(s => !watched[s.key])[0];
-    return pick ? { item: pick, auto: false, title: pick.name } : null;
-  }
-  return null;
+  if (item.kind === 'movie') return { kind: 'film' };
+  if (item.kind !== 'episode' || !ui.detail || !ui.detail.seasons) return null;
+  const n = nextEpisodeOf(item);
+  return n ? { kind: 'ep', ep: n } : { kind: 'end' };
 }
 function updateUpNext() {
   const it = player.item;
-  const due = !!it && it.kind !== 'live' && player.full && player.started && !player.failed && !ui.nextOff &&
-    ui.overlay !== 'menu' && player.dur > 5 * 60 * 1000 && player.pos >= player.dur - NEXT_LEAD;
+  const due = !!it && it.kind !== 'live' && player.full && ui.overlay !== 'menu' && (player.ended ||
+    (player.started && !player.failed && !ui.nextOff && player.dur > 5 * 60 * 1000 && player.pos >= player.dur - NEXT_LEAD));
   if (!due) { if (ui.next) hideUpNext(); return; }
   if (!ui.next) {
     const offer = upNextOf(it);
     if (!offer) { ui.nextOff = true; return; }
-    ui.next = offer; ui.nextSecs = -1;
-    $('un-title').textContent = offer.title;
-    $('un-ok').textContent = offer.auto ? 'Assistir agora' : 'Abrir';
-    $('up-next').classList.remove('hidden');
+    showEndCard(it, offer);
   }
-  const secs = Math.max(0, Math.ceil((player.dur - player.pos) / 1000));
+  if (ui.next.kind !== 'ep') return;
+  const secs = ui.nextHeld ? -2 : (player.paused ? -3 : 0) || Math.max(0, Math.ceil((player.dur - player.pos) / 1000));
   if (secs === ui.nextSecs) return;
   ui.nextSecs = secs;
-  $('un-k').textContent = ui.next.auto ? 'Próximo episódio em ' + secs + ' s' : 'Para assistir em seguida';
+  const other = ui.next.ep.season !== it.season ? 'Próxima temporada' : 'Próximo episódio';
+  $('un-k').textContent = other + (secs < 0 ? (secs === -3 ? ' · vídeo pausado' : ' · contagem parada') : ' em ' + secs + ' s');
+  $('un-bar').classList.toggle('hidden', secs < 0);
+  if (secs >= 0) setBar($('un-bar').firstElementChild, 1 - secs * 1000 / NEXT_LEAD);
 }
-function hideUpNext() { ui.next = null; $('up-next').classList.add('hidden'); }
-function dismissUpNext() { ui.nextOff = true; hideUpNext(); }
-function acceptUpNext() {
+function endPicture(src, name, extra) {
+  const box = $('un-pic');
+  box.classList.toggle('noimg', !src);
+  setHtml(box, '<b class="ini">' + escapeHtml(initials(name)) + '</b>' + (src ? '<img data-auto alt="">' : '') + (extra || ''));
+  if (src) box.querySelector('img').src = src;
+}
+function showEndCard(item, offer) {
+  if (ui.overlay !== 'none') hideOverlay();   // the card says what is ending: the bar would say it twice
+  const card = $('up-next'), base = item.kind === 'episode' ? item.series : item, info = (ui.detail && ui.detail.info) || {};
+  const btn = (act, label, icon, main) => '<button' + (main ? ' class="primary"' : '') + ' data-focusable data-act="' + act + '">' + (icon ? ic(icon, true) : '') + label + '</button>';
+  const tags = versionTags(currentVariant(base).v || base.v);
+  ui.next = offer; ui.nextSecs = -1;
+  card.classList.toggle('next', offer.kind === 'ep');
+  $('un-now-k').textContent = offer.kind === 'ep' ? 'Terminando' : 'Você assistiu';
+  $('un-now-t').textContent = item.kind === 'episode' ? item.series.name + ' · T' + item.season + ' E' + item.num + (item.epTitle ? ' · ' + item.epTitle : '') : item.name;
+  if (offer.kind === 'ep') {
+    const e = ui.detail.seasons[offer.ep.season][offer.ep.index], secret = settings.hideEpImages && !isSeen(base.key, e.id), src = secret ? '' : webUrl(e.image);
+    const label = 'T' + offer.ep.season + ' E' + (e.num || offer.ep.index + 1);
+    endPicture(src && epImageUrl(src, 'w780'), base.name, secret ? ic('eyeoff') : '');
+    $('un-title').textContent = label + (e.title && e.title !== label ? ' · ' + e.title : '');
+    $('un-meta').textContent = [base.name, fmtDuration(e.duration)].concat(tags).filter(Boolean).join(' · ');
+    $('un-plot').textContent = secret ? (e.plot ? 'Sinopse oculta até assistir' : '') : e.plot;
+    setHtml($('un-act'), btn('play', 'Assistir agora', 'play', true) + btn('episodes', 'Episódios'));
+    offer.list = [];
+  } else {
+    const film = offer.kind === 'film', rating = ratingOf({ rating: info.rating || base.rating }), logo = webUrl(base.logo);
+    offer.list = similarTo(base, 14).filter(x => !(film ? watched[x.key] : seen[x.key])).slice(0, 3);
+    endPicture(logo && thumbUrl(logo), base.name);
+    $('un-k').textContent = film ? 'Fim do filme' : 'Fim da série'; $('un-bar').classList.add('hidden');
+    $('un-title').textContent = base.name;
+    $('un-meta').textContent = [showYear(base, info), rating ? '★ ' + rating.toFixed(1).replace('.', ',') : '', film ? fmtDuration(info.duration) : showCount(ui.detail)].concat(tags).filter(Boolean).join(' · ');
+    $('un-plot').textContent = film ? '' : 'Você chegou ao último episódio que a lista tem.';
+    setHtml($('un-act'), btn('again', film ? 'Assistir de novo' : 'Rever do começo', 'restart', true) + btn('details', 'Detalhes') + btn('close', 'Fechar'));
+  }
+  setHtml($('un-sim'), offer.list.map((x, i) => simCard(x).replace('data-key=', 'data-i="' + i + '" data-key=')).join(''));
+  $('un-more').classList.toggle('hidden', !offer.list.length);
+  $('un-sim').__last = $('un-act').__last = null;
+  const imgs = $('un-sim').querySelectorAll('img[data-src]');
+  for (let i = 0; i < imgs.length; i++) imgs[i].src = imgs[i].getAttribute('data-src');
+  card.classList.remove('hidden');
+  $('un-act').firstElementChild.focus();
+}
+function hideUpNext() {
+  if ($('up-next').contains(document.activeElement)) document.activeElement.blur();
+  ui.next = null; $('up-next').classList.add('hidden');
+  setHtml($('un-pic'), ''); setHtml($('un-sim'), '');
+}
+// Back, or "Fechar": during the credits only the card goes; after the end there is nothing under it.
+function dismissUpNext() {
+  if (player.ended) { exitFullscreen(); return; }
+  ui.nextOff = true; hideUpNext();
+}
+function endCardAction(act) {
   const offer = ui.next, item = player.item;
   if (!offer || !item) return;
-  hideUpNext();
-  if (offer.ep) {
-    setSeen(item.series.key, item.id, true);
+  if (act === 'play') {
+    hideUpNext(); setSeen(item.series.key, item.id, true);
     playEpisode(offer.ep.season, offer.ep.index, 0);
-  } else {
-    setWatched(item, true);
-    exitFullscreen();
-    openDetailFrom(offer.item);
-  }
+  } else if (act === 'episodes') {
+    ui.nextHeld = true;
+    showOverlay('menu'); updateUpNext(); openEpisodesPanel(offer.ep.season); showOverlayKeepAlive();
+  } else if (act === 'again') {
+    hideUpNext();
+    if (item.kind === 'movie') { setWatched(item, true); playItem(item, { full: true, startMs: 0 }); }
+    else { setSeen(item.series.key, item.id, true); playEpisode(ui.detail.seasonKeys[0], 0, 0); }
+  } else if (act === 'details') leaveEndCard(null);
+  else if (player.ended) { leaveEndCard(null); if (ui.detail) closeDetail(); }
+  else dismissUpNext();
+}
+// To the page of the title just watched, or on to a similar one.
+function leaveEndCard(to) {
+  const item = player.item;
+  if (item.kind === 'movie') setWatched(item, true); else setSeen(item.series.key, item.id, true);
+  hideUpNext(); exitFullscreen();
+  if (to) openDetailFrom(to);
 }
 function onTime(ms) {
   player.pos = ms;
@@ -5006,6 +5371,7 @@ function isSeen(seriesKey, epId) { return !!(seen[seriesKey] && seen[seriesKey].
 // Watched episodes, per series. An episode counts as watched when it ends or passes 90%.
 function setSeen(seriesKey, epId, on) {
   const rec = seen[seriesKey] || (seen[seriesKey] = { t: 0, e: {} });
+  if (on) rec.l = epId; else if (String(rec.l) === String(epId)) delete rec.l;   // the last one watched or marked: "Assistir" goes on from it
   if (on === !!rec.e[epId]) return;
   if (on) rec.e[epId] = 1; else delete rec.e[epId];
   if (on && resume.series[seriesKey] && resume.series[seriesKey].p) delete resume.series[seriesKey].p[epId];   // watched: no stopping point left
@@ -5142,7 +5508,7 @@ function stopVideo(keepUi) {
   if (player.item && player.item.kind !== 'live' && player.started) saveResume();
   clearTimeout(player.seekTimer); player.seekPending = null;
   hideSubtitle();
-  if (ui.next) hideUpNext();
+  if (ui.next && !player.ended) hideUpNext();   // after the end of the video its card stays
   clearTimeout(player.openTimer); clearTimeout(player.stallTimer); player.failed = false;
   player.token = (player.token || 0) + 1;
   if (!keepUi) { clearTimeout(timers.zap); clearTimeout(timers.autoRetry); clearInterval(timers.retryTick); ui.retryKey = ''; player.everStarted = ''; }
@@ -5179,7 +5545,7 @@ function togglePause() {
   } catch (e) { return; }
   player.paused = !player.paused;
   showOverlay(ui.overlay === 'menu' ? 'menu' : 'brief');
-  updateOverlay();
+  updateOverlay(); updateUpNext();
 }
 
 // Seek bar: accelerating steps, applied when the user stops pressing or confirms with OK; Back cancels.
@@ -5279,16 +5645,9 @@ function leaveFullscreenUi() {
   setLoading(false);
   document.body.classList.remove('fullscreen');
   if (ui.detail) {
+    if (isShow()) { showAfterPlayer(); return; }
     updateDetailButtons();
-    if (ui.detail.item.kind === 'series' && ui.detail.seasons) renderEpisodes();
-    const d = ui.detail;
-    const r = resume.series[d.item.key];
-    let target = $('detail-play');
-    if (d.item.kind === 'series' && r) {
-      const rows = $('detail-episodes').querySelectorAll('.ep.current');
-      if (rows.length) target = rows[0];
-    }
-    target.focus();
+    $('detail-play').focus();
     return;
   }
   if (ui.tab === 'live') {
@@ -5302,6 +5661,7 @@ function leaveFullscreenUi() {
 
 function exitFullscreen() {
   const item = player.item;
+  player.ended = false;
   if (item && item.kind === 'live' && player.failed) {
 
     player.item = null; player.failed = false;
@@ -5318,9 +5678,6 @@ function exitFullscreen() {
     markPlayingRow();
     if (item) showLiveInfo(item);
     return;
-  }
-  if (item && item.kind === 'episode' && ui.detail && ui.detail.seasons && ui.detail.season !== item.season) {
-    ui.detail.season = item.season;
   }
   stopVideo();
   leaveFullscreenUi();
@@ -5369,6 +5726,7 @@ function isSubtitledVersion(item) {
 }
 
 function showOverlay(mode) {
+  if (mode !== 'menu' && ui.next) return;   // the card over the last seconds is already there
   ui.overlay = mode;
   const root = $('player-ui');
   root.classList.remove('hidden');
@@ -5391,6 +5749,7 @@ function showOverlay(mode) {
 }
 function hideOverlay() {
   ui.overlay = 'none';
+  if (player.ended) setTimeout(updateUpNext, 0);   // no video running to bring the card back
   clearTimeout(timers.overlay);
   closePanel();
   $('player-ui').classList.add('hidden');
@@ -5556,12 +5915,13 @@ function openPanel(id, title, html, head) {
   setHtml($('panel-body'), html);
   $('panel-body').__last = null;
   // long lists fill the panel; short ones (signal, about, audio, quality) take the height of what they hold
-  $('player-panel').classList.toggle('fit', id !== 'guide' && id !== 'chans' && id !== 'episodes');
+  $('player-panel').classList.toggle('fit', id !== 'guide' && id !== 'chans' && id !== 'episodes' && id !== 'seasons');
   $('player-panel').classList.toggle('about', id === 'about');
   $('player-panel').classList.toggle('signal', id === 'signal');
   $('player-panel').classList.toggle('quality', id === 'quality');
-  $('player-panel').classList.toggle('episodes', id === 'episodes');
+  $('player-panel').classList.toggle('episodes', id === 'episodes' || id === 'seasons');
   $('player-panel').classList.remove('hidden');
+  if (id === 'episodes' || id === 'seasons') return;   // they choose their own row
   const first = $('panel-body').querySelector('[data-focusable]');
   if (first) first.focus();
 }
@@ -5569,28 +5929,36 @@ function openPanel(id, title, html, head) {
 const LANG_NAMES = { por: 'Português', pt: 'Português', pob: 'Português', eng: 'Inglês', en: 'Inglês', spa: 'Espanhol', es: 'Espanhol', jpn: 'Japonês', ja: 'Japonês', fra: 'Francês', fre: 'Francês', ita: 'Italiano', ger: 'Alemão', deu: 'Alemão', kor: 'Coreano' };
 
 // What the TV is actually receiving (resolution, codecs, bitrate) and what the set supports.
-// Episode list over the video. Shows one season; with more than one, pills in the heading switch season
-// (only the list changes: nothing is opened until an episode is chosen).
-function openEpisodesPanel(season, focusPill) {
+// Episode list over the video: the same rows as the page of the series, in their small form. Shows one season;
+// with more than one, the button in the heading opens the list of seasons in the same panel. Nothing is opened
+// until an episode is chosen.
+function openEpisodesPanel(season) {
   const item = player.item, d = ui.detail;
   if (!item || item.kind !== 'episode' || !d || !d.seasons) return;
-  const keys = d.seasonKeys || [item.season];
   if (!d.seasons[season]) season = item.season;
   ui.panelSeason = String(season);
-  const eps = d.seasons[season] || [], playingHere = String(season) === item.season;
-  const pills = keys.length > 1
-    ? '<div class="pn-pills">' + keys.map(k => '<button class="season' + (String(k) === String(season) ? ' active' : '') + (seasonDone(item.series.key, d.seasons[k]) ? ' done' : '') + ((d.seasons[k] || []).some(e => epNew(item.series.key, e)) ? ' fresh' : '') + '" data-focusable data-pseason="' + escapeHtml(k) + '">' + ic('check', true) + 'Temporada ' + escapeHtml(k) + '</button>').join('') + '</div>'
-    : '';
+  const eps = d.seasons[season] || [], many = d.seasonKeys.length > 1;
+  const label = escapeHtml(seasonName(season)) + ' · ' + plural(eps.length, 'episódio', 'episódios');
   openPanel('episodes', 'Episódios', eps.map((e, index) => {
-    const done = isSeen(item.series.key, e.id), here = playingHere && index === item.index;
-    return '<button class="panel-item' + (here ? ' active' : '') + (done && !here ? ' seen' : '') + '" data-focusable data-pep="' + index + '"><span class="t">' + (done && !here ? ic('check') : escapeHtml(e.num || index + 1)) + '</span>' +
-      '<span class="n">' + escapeHtml(e.title || ('Episódio ' + (e.num || index + 1))) + '</span>' + (!here && epNew(item.series.key, e) ? '<span class="ep-new">novo</span>' : '') +
-      '<span class="d">' + escapeHtml(here ? 'tocando' : fmtDuration(e.duration)) + '</span></button>';
-  }).join(''), panelHead(item, pills ? ' ' : 'Temporada ' + season).replace('<p class="pn-sub"> </p>', pills));
-  fitRows($('panel-body'), PEP_PITCH, ['pep-up', 'pep-down']);
-  const pill = focusPill && $('panel-head').querySelector('.season.active');
-  const here = $('panel-body').querySelector('.active');
-  if (pill) { focusEl(pill); pill.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else if (here) focusEl(here);
+    const p = epParts(d, e, index, season, true);
+    if (p.here) p.end = '<span class="left">tocando</span>';
+    p.cls += ' mini' + (p.here ? ' active' : '');
+    return epRowHtml(p, 'data-pep="' + index + '"');
+  }).join(''), panelHead(item, ' ').replace('<p class="pn-sub"> </p>', many ? '<button class="season pick" data-focusable data-pick="1">' + label + '<i></i></button>' : '<p class="pn-sub">' + label + '</p>'));
+  const box = $('panel-body');
+  fitRows(box, PEP_PITCH[settings.uiScale] || PEP_PITCH[0], ['pep-up', 'pep-down'], false, true);
+  focusEl(box.querySelector('.active') || box.children[Math.max(0, eps.findIndex(e => !isSeen(d.item.key, e.id)))]);
+  epPicturesSoon(box, panelInView);
+}
+function panelInView(img) {
+  const box = $('panel-body'), i = Array.prototype.indexOf.call(box.children, img.closest('.ep')), first = box.__first || 0;
+  return i >= first - 1 && i <= first + (box.__rows || 1);
+}
+function openSeasonsPanel() {
+  openPanel('seasons', 'Temporadas', seasonCards(ui.detail, ui.panelSeason, 'data-pseason'), panelHead(player.item, showCount(ui.detail)));
+  const box = $('panel-body');
+  fitRows(box, PSEASON_PITCH, ['pep-up', 'pep-down'], false, true);
+  focusEl(box.querySelector('.active') || box.firstElementChild);
 }
 // Heading of a fullscreen panel: the title of what is playing and, for an episode, a second line under it
 // (the episode itself, or the season when the panel lists episodes).
@@ -5782,7 +6150,7 @@ function zoneEl(name) {
   }
   return document.querySelector('[data-zone="' + name + '"], [data-zone-item="' + name + '"]');
 }
-const FLAT_ZONES = { 'live-chans': 1, 'vod-grid': 1, 'live-cats': 1, 'vod-cats': 1, 'detail-episodes': 1 };
+const FLAT_ZONES = { 'live-chans': 1, 'vod-grid': 1, 'live-cats': 1, 'vod-cats': 1 };
 function zoneItems(zone) {
   if (zone.hasAttribute('data-zone-item')) return [zone];
   if (FLAT_ZONES[zoneName(zone)] || zone.classList.contains('strip') || zone.classList.contains('sgrid')) return zone.children;
@@ -5793,19 +6161,22 @@ function zoneItems(zone) {
 }
 function focusEl(el) {
   if (!el) return false;
+  if ($('show').contains(el)) { el.focus({ preventScroll: true }); return true; }   // the series page moves its own lists, never the page
   el.focus();
   if (el.parentNode && el.parentNode.__win) winSnap(el.parentNode);   // windowed lists scroll by whole rows (winOnFocus)
   else if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   return true;
 }
+const ON_ACTIVE = { tabs: 1, 'sh-tabs': 1, 'sh-seasons': 1 };   // entered on what is open, not on what was passed over
 function focusZone(name) {
   const zone = zoneEl(name);
   if (!zone || !isVisible(zone)) return false;
+  if (name === 'sh-eps') return showEp(ui.detail.at, true);
   const items = zoneItems(zone);
   if (!items.length) return false;
   const has = el => !!el && Array.prototype.indexOf.call(items, el) !== -1;
   // the top bar is entered on the open section, whatever was passed over there before
-  let target = has(zone.__last) && name !== 'tabs' ? zone.__last
+  let target = has(zone.__last) && !ON_ACTIVE[name] ? zone.__last
     : (zone.querySelector('.playing[data-focusable]') || zone.querySelector('.active[data-focusable]') || items[0]);
   if (!has(target)) target = items[0];
   return focusEl(target);
@@ -5819,8 +6190,7 @@ function exitZone(zone, dir) {
   if (focusZone(name)) return true;
   if (name === 'vod-filter') return focusZone(from === 'vod-grid' ? 'vod-search' : 'vod-grid');
 
-  if (name === 'detail-episodes' && from === 'detail-actions') return dir === 'down' && focusZone('detail-similar');   // a film has no episodes
-  if (name === 'detail-episodes' && from === 'detail-similar') return focusZone('detail-seasons') || focusZone('detail-actions');
+  if (name === 'sh-seasons' && from === 'sh-tabs') return focusZone('sh-eps');   // one season: nothing to choose
   if (name === 'live-quals' && from === 'live-chans') return focusZone('live-preview');
 
   if (name === 'live-quals' && from === 'live-preview') return focusZone('live-next');
@@ -5832,6 +6202,7 @@ function move(dir) {
   const current = document.activeElement;
   const zone = zoneOf(current);
   if (!zone) { focusDefault(); return; }
+  if (isShow() && !player.full && moveShow(dir, zone)) return;
   const items = zoneItems(zone);
   const i = Array.prototype.indexOf.call(items, current);
   if (i === -1) { focusEl(items[0]); return; }
@@ -5857,7 +6228,7 @@ function move(dir) {
 function focusDefault() {
   if (!$('setup').classList.contains('hidden')) { $('btn-pair-check').focus(); return; }
   if (player.full) { if (ui.overlay === 'menu') focusMenu(''); return; }
-  if (ui.detail) { $('detail-play').focus(); return; }
+  if (ui.detail) { $(isShow() ? 'sh-play' : 'detail-play').focus(); return; }
   if (!focusZone('@main')) focusZone('tabs');
 }
 
@@ -5953,12 +6324,10 @@ function onFocusIn(event) {
     settingsSnap(zone, el);
     scrollMarks(zone, ['st-up', 'st-down']);
   }
-  if (ui.detail && !player.full && name.indexOf('detail-') === 0) {
-    if (name === 'detail-episodes') showEpisodeInfo((ui.detail.seasons[ui.detail.season] || [])[+el.getAttribute('data-ep')]);
-    else hideEpisodeInfo();
-  }
-  if (name === 'detail-episodes') snapRows(zone, +el.getAttribute('data-ep'), EP_PITCH);
-  else if (name === 'panel' && ui.panel === 'episodes' && el.hasAttribute('data-pep')) snapRows(zone, +el.getAttribute('data-pep'), PEP_PITCH);
+  if (name === 'sh-eps') showEp(+el.getAttribute('data-ep'), false);
+  else if (name === 'sh-seasons') pillSnap(el);
+  else if (name === 'sh-side') snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch);
+  else if (name === 'panel' && (ui.panel === 'episodes' || ui.panel === 'seasons')) { snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch); epPicturesSoon(zone, panelInView); }
   else if (CAT_MARKS[name] && zone.__rows) snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch);
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
@@ -6048,16 +6417,9 @@ function activate(el, fromMouse) {
     return;
   }
   if (name === 'detail-versions') { setVodVariant(+el.getAttribute('data-variant')); return; }
-  if (name === 'detail-seasons') { ui.detail.season = el.getAttribute('data-season'); renderEpisodes(); return; }
-  if (name === 'detail-episodes') {
-    const index = +el.getAttribute('data-ep');
-    const d = ui.detail;
-    const e = d.seasons[d.season][index];
-    const part = isSeen(d.item.key, e.id) ? null : epPart(d.item.key, e.id);
-    const start = part ? part.pos : 0;
-    playEpisode(d.season, index, start);
-    return;
-  }
+  if (name.indexOf('sh-') === 0 && zone !== $('sh-act')) { activateShow(name, el); return; }
+  if (name === 'un-act') { endCardAction(el.getAttribute('data-act')); return; }
+  if (name === 'un-sim') { const sim = (ui.next.list || [])[+el.getAttribute('data-i')]; if (sim) leaveEndCard(sim); return; }
   if (name === 'ppause') { togglePause(); return; }
   if (name === 'pbar') {
 
@@ -6065,8 +6427,9 @@ function activate(el, fromMouse) {
     return;
   }
   if (name === 'pmenu') { menuAction(el.getAttribute('data-action')); showOverlayKeepAlive(); return; }
-  if (name === 'phead') { if (el.hasAttribute('data-pseason')) { openEpisodesPanel(el.getAttribute('data-pseason'), true); showOverlayKeepAlive(); } return; }
+  if (name === 'phead') { openSeasonsPanel(); showOverlayKeepAlive(); return; }
   if (name === 'panel') {
+    if (el.hasAttribute('data-pseason')) { openEpisodesPanel(el.getAttribute('data-pseason')); showOverlayKeepAlive(); return; }
     if (el.hasAttribute('data-rem')) {
       const on2 = toggleReminder(player.item, (ui.panelGuide || [])[+el.getAttribute('data-rem')]);
       el.classList.toggle('on', on2);
@@ -6117,27 +6480,12 @@ function longPress(el) {
   const zone = zoneOf(el);
   const name = zone ? zoneName(zone) : '';
   if (name === 'live-chans') toggleFav(liveByKey(el.getAttribute('data-key')));
-  else if (name === 'detail-seasons' && ui.detail && ui.detail.seasons) {
-    // the whole season at once: watched, or back to not watched when every episode already was
-    const season = el.getAttribute('data-season'), eps = ui.detail.seasons[season] || [], key = ui.detail.item.key;
-    if (eps.length) {
-      const all = eps.every(e => isSeen(key, e.id));
-      eps.forEach(e => setSeen(key, e.id, !all));
-      if (String(ui.detail.season) === String(season)) renderEpisodes(true); else seasonChips();
-      updateDetailButtons();
-      const again = $('detail-seasons').querySelector('[data-season="' + cssEscape(season) + '"]'); if (again) again.focus();
-      toast('Temporada ' + season + (all ? ' marcada como não assistida' : ' marcada como assistida'));
-    }
+  else if (isShow() && !player.full && ui.detail.seasons && (name === 'sh-seasons' || (name === 'sh-side' && el.hasAttribute('data-season')))) {
+    markSeason(el.getAttribute('data-season'));
+    if (name === 'sh-side') patchSide(el);
   }
-  else if (name === 'detail-episodes' && ui.detail) {
-    const eps = ui.detail.seasons[ui.detail.season] || [], ep = eps[+el.getAttribute('data-ep')];
-    if (ep) {
-      const nowSeen = !isSeen(ui.detail.item.key, ep.id);
-      setSeen(ui.detail.item.key, ep.id, nowSeen);
-      renderEpisodes(true); updateDetailButtons();
-      toast(nowSeen ? 'Marcado como assistido.' : 'Marcado como não assistido.');
-    }
-  }
+  else if (name === 'sh-eps' && ui.detail.seasons) markEpisode(+el.getAttribute('data-ep'));
+  else if (name === 'sh-more' || name === 'sh-rel') toggleFav(similarByKey(el));
   else if (name === 'detail-similar') toggleFav((ui.detail.similar || []).filter(x => x.key === el.getAttribute('data-key'))[0]);
   else if (name.indexOf('sr-') === 0) toggleFav(searchItemOf(el));
   else if (name === 'vod-grid' || name.indexOf('rail-') === 0) toggleFav(vodByKey(el.getAttribute('data-key')));
@@ -6860,8 +7208,8 @@ function onKeyDown(event) {
       playItem(player.item, { full: true, list: player.list });
       return;
     }
-    if (player.full && ui.overlay !== 'menu' && ui.next) { ok.down = true; ok.long = true; acceptUpNext(); return; }
-    if (player.full && ui.overlay !== 'menu') {
+    if (player.full && ui.next && ui.overlay !== 'menu' && !$('up-next').contains(document.activeElement)) $('un-act').firstElementChild.focus();
+    if (player.full && ui.overlay !== 'menu' && !ui.next) {
       ok.down = true; ok.long = true; showOverlay('menu');
       // film or episode: OK over the video pauses and shows the bar (OK again continues); Down shows the bar without pausing
       if (player.item && player.item.kind !== 'live' && !player.paused) togglePause();
@@ -6949,10 +7297,16 @@ function onFullscreenKey(event, code) {
     if (code === KEY.BACK || code === KEY.ESC) {
       event.preventDefault();
       if (player.seekPending !== null) cancelSeek();
+      else if (ui.panel === 'seasons') openEpisodesPanel(ui.panelSeason);
       else if (ui.panel) { const id = ui.panel; closePanel(); focusMenu(id); }
       else hideOverlay();
       return;
     }
+  } else if (ui.next && DIRS[code]) {
+    event.preventDefault();
+    if (ui.next.kind === 'ep' && !ui.nextHeld) { ui.nextHeld = true; updateUpNext(); }
+    if ($('up-next').contains(document.activeElement)) move(DIRS[code]); else $('un-act').firstElementChild.focus();
+    return;
   } else {
     switch (code) {
       case KEY.BACK: case KEY.ESC: case KEY.STOP:
@@ -7019,12 +7373,7 @@ function openChannelPanel() {
 }
 function goBack() {
   if (ui.detail) {
-    // from an episode, Back first goes up to the season chips (a long list is otherwise a long way from them)
-    const at = zoneOf(document.activeElement);
-    if (at && zoneName(at) === 'detail-episodes') {
-      const chip = $('detail-seasons').querySelector('.season.active') || $('detail-seasons').querySelector('.season');
-      if (chip) { focusEl(chip); return; }
-    }
+    if (isShow() && backShow()) return;
     if (!backDetail()) closeDetail();
     return;
   }
@@ -7226,6 +7575,10 @@ function bindUi() {
     toast(on ? 'Marcado como assistido.' : 'Marcado como não assistido.');
   });
   $('detail-trailer').addEventListener('click', openTrailer);
+  $('sh-play').addEventListener('click', () => { playFromDetail(false); });
+  $('sh-fav').addEventListener('click', () => { if (ui.detail) toggleFav(ui.detail.item); });
+  $('sh-ver').addEventListener('click', () => { openSide('versions'); });
+  $('sh-trailer').addEventListener('click', openTrailer);
   $('set-trailer').addEventListener('click', () => {
     settings.trailerMode = (settings.trailerMode + 1) % 3;
     saveSettings(); renderSettings();
@@ -7239,7 +7592,7 @@ function bindUi() {
     if (document.hidden) {
       if (backup.dirty) backupWrite();
       liveClose();
-      if (player.item) {
+      if (player.item && !player.ended) {
         suspended = { item: player.item, full: player.full, list: player.list, pos: player.pos };
         stopVideo(true);
       }
@@ -7282,9 +7635,10 @@ function tick() {
   if ($('clock-date').textContent !== day) $('clock-date').textContent = day;
   if ($('clock-time').textContent !== now) $('clock-time').textContent = now;
   if (ui.overlay !== 'none') $('player-clock').textContent = now;
+  if (isShow() && $('sh-clock').textContent !== now) $('sh-clock').textContent = now;
   checkReminders(date.getTime());
 
-  if (!player.item && !ui.reminder && $('setup').classList.contains('hidden') && date.getTime() - (ui.lastKey || splashAt) > SAVER_AFTER) showSaver(date, now, day);
+  if ((!player.item || player.ended) && !ui.reminder && $('setup').classList.contains('hidden') && date.getTime() - (ui.lastKey || splashAt) > SAVER_AFTER) showSaver(date, now, day);
   if (ui.tab === 'live' && ui.focusedLive && !player.full) {
     const epgKey = currentVariant(ui.focusedLive).key;
     const cached = data.epgCache[epgKey];

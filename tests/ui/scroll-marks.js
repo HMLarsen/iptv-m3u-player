@@ -60,15 +60,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('notices  :', JSON.stringify(notes));
   if (notes[0] !== 'Marcado como assistido' || notes[1] !== 'Trocando de qualidade…' || !/fora do ar$/.test(notes[2]) || notes[3] !== 'Aguarde...') bad('notices must not end with a full stop');
 
-  // ---- hold OK on a season: the whole season watched, again: not watched
-  const season = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); switchTab('series', true); await wait(700); openDetail(data.series.items.find(i => /Dark/.test(i.name))); await wait(1100);
-    const d = ui.detail, key = d.item.key, s = d.seasonKeys[0], eps = d.seasons[s], chip = document.querySelector('#detail-seasons [data-season="' + s + '"]'); chip.focus();
-    const count = () => eps.filter(e => isSeen(key, e.id)).length, hold = async () => { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, which: 13, bubbles: true })); await wait(800); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, which: 13, bubbles: true })); await wait(200); };
-    const out = { n: eps.length, before: count() }; await hold(); out.all = count(); out.ticks = document.querySelectorAll('#detail-episodes .ep.seen').length; out.note = document.getElementById('toast').textContent; out.focus = document.activeElement.getAttribute('data-season') === s; const tick = c => { const i = c.querySelector('.ico'); return !!i && i.getBoundingClientRect().width > 0; }, chips = () => [...document.querySelectorAll('#detail-seasons .season')].map(tick).join(); out.chipAll = chips();
-    const other = d.seasons[d.seasonKeys[1]].filter(e => isSeen(key, e.id)).length; await hold(); out.none = count(); out.chipNone = chips(); eps.slice(1).forEach(e => setSeen(key, e.id, true)); renderEpisodes(); out.chipPart = chips(); eps.forEach(e => setSeen(key, e.id, false)); renderEpisodes(); out.note2 = document.getElementById('toast').textContent; out.other = other; closeDetail(); return out; });
-  console.log('season   :', JSON.stringify(season));
-  if (season.chipAll.indexOf('true') !== 0 || season.chipAll.indexOf('true', 1) > 0 || /true/.test(season.chipNone) || /true/.test(season.chipPart)) bad('season chip shows a tick only when every episode was watched');
-  if (season.all !== season.n || season.ticks < 1 || season.none !== 0 || season.other !== 0 || !season.focus || !/marcada como assistida$/.test(season.note) || !/não assistida$/.test(season.note2)) bad('holding OK on a season marks all its episodes');
   // ---- a gradient under a transparent border must start at the border edge (else a strip of another colour shows at the edges)
   const strips = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = [];
     const scan = () => document.querySelectorAll('*').forEach(e => { const cs = getComputedStyle(e); if (/gradient/.test(cs.backgroundImage) && parseFloat(cs.borderLeftWidth) > 0 && cs.backgroundOrigin.split(', ').some(o => o !== 'border-box') && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.borderLeftColor)) out.push(e.tagName + '#' + e.id + '.' + e.className); });
@@ -117,79 +108,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const left = parseFloat(getComputedStyle(b, '::before').left), w = parseFloat(getComputedStyle(b, '::before').width), line = r.left / k + parseFloat(getComputedStyle(b).borderLeftWidth) + left;
     return { before: Math.round((line - prev.right / k) * 10) / 10, after: Math.round((r.left / k - line - w) * 10) / 10 }; });
   console.log('separator:', JSON.stringify(sep)); if (!sep || Math.abs(sep.before - sep.after) > 0.6 || sep.before < 8) bad('line before "Legendado" must be centred between the buttons');
-  // ---- seasons: the line under the chips, the season's own cover, new episodes marked until watched; the series sampler
-  const fresh = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), line = () => [q('.si-air').textContent, q('.si-new') ? q('.si-new').textContent : '', q('.si-count').textContent].join('|');
-    data.infoCache = {}; switchTab('series', true); await wait(400); const it = data.series.items.find(i => /Dark/.test(i.name)); openDetail(it); await wait(1300);
-    const d = ui.detail, out = { line1: line(), chips: [...document.querySelectorAll('#detail-seasons .season')].map(c => c.classList.contains('fresh')).join(), tagsS1: document.querySelectorAll('#detail-episodes .ep-new').length, poster1: q('#detail-poster').getAttribute('src') };
-    out.plot1 = q('#detail-plot').textContent;
-    d.season = d.seasonKeys[1]; renderEpisodes(); await wait(100); out.line2 = line(); out.poster2 = q('#detail-poster').getAttribute('src'); out.plot2 = q('#detail-plot').textContent;
-    d.season = d.seasonKeys[2]; renderEpisodes(); await wait(100); out.line3 = line(); out.tagsS3 = document.querySelectorAll('#detail-episodes .ep-new').length; out.poster3 = q('#detail-poster').getAttribute('src');
-    const rows = Math.round(q('#detail-episodes').getBoundingClientRect().height); d.seasons[d.season].forEach(e => setSeen(it.key, e.id, true)); renderEpisodes(); await wait(80);
-    out.afterSeen = document.querySelectorAll('#detail-episodes .ep-new').length + '|' + line() + '|' + q('#detail-seasons .season:nth-child(3)').classList.contains('fresh'); out.sameHeight = rows === Math.round(q('#detail-episodes').getBoundingClientRect().height);
-    d.seasons[d.season].forEach(e => setSeen(it.key, e.id, false));
-    // the fullscreen episodes panel marks the same new episodes and their season
-    playEpisode(d.seasonKeys[2], 0, 0); await wait(1200); showOverlay('menu'); await wait(200); openEpisodesPanel(d.seasonKeys[2]); await wait(300);
-    out.panel = document.querySelectorAll('#panel-body .ep-new').length + '|' + [...document.querySelectorAll('#panel-head .season')].map(c => c.classList.contains('fresh')).join(); exitFullscreen(); await wait(400); renderEpisodes(); await wait(80);
-    // Back on an episode goes to the season chips; Back there leaves the page
-    focusEl(document.querySelectorAll('#detail-episodes .ep')[5]); goBack(); out.backToChip = document.activeElement.classList.contains('season') && document.activeElement.classList.contains('active') && !!ui.detail; goBack(); out.backLeaves = !ui.detail;
-    switchTab('settings', true); await wait(300); q('#set-survey').click(); for (let i = 0; i < 80 && ui.surveyBusy; i++) await wait(250); await wait(200);
-    const body = document.getElementById('diag-body').textContent; out.survey = /Amostra: \d+ séries/.test(body) && /Episódio com sinopse: \d+ de \d+ \(50%\)/.test(body) && /Episódio com legendas: 0 de/.test(body) && /Temporada com capa própria: \d+ de \d+ \(50%\)/.test(body); out.open = !document.getElementById('diag').classList.contains('hidden'); closeDiag(); return out; });
-  console.log('seasons  :', JSON.stringify(fresh));
-  if (fresh.line1 !== "estreou em 01/12/2017||8 episódios" || fresh.chips !== 'false,false,true' || fresh.tagsS1 !== 0 || !/21\/06\/2019/.test(fresh.line2) || !/poster3/.test(fresh.poster2) || fresh.poster1 === fresh.poster2 || fresh.poster3 !== fresh.poster1
-    || fresh.line3 !== '|2 novos|8 episódios' || fresh.tagsS3 !== 2 || fresh.afterSeen !== '0|||8 episódios|false' || !fresh.sameHeight || !fresh.survey || !fresh.open || !/vinda da API/.test(fresh.plot1) || fresh.plot2 !== 'A segunda temporada, contada pelo provedor.' || !fresh.backToChip || !fresh.backLeaves || fresh.panel !== '2|false,false,true') bad('season line, season cover, new episodes or the series sampler');
-  // ---- every unfinished episode keeps its own stopping point: bar + time left on its row, and it resumes from there
-  const parts = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
-    switchTab('series', true); await wait(400); const it = data.series.items.find(i => /Dark/.test(i.name)); delete resume.series[it.key]; openDetail(it); await wait(1300);
-    const d = ui.detail, s1 = d.seasonKeys[0], s2 = d.seasonKeys[1], a = d.seasons[s1][2], b = d.seasons[s2][4];
-    const watch = async (season, index, ms) => { playEpisode(season, index, 0); await wait(1200); __av.setPos(ms); await wait(400); saveResume(); exitFullscreen(); await wait(500); };
-    await watch(s1, 2, 600000); await watch(s2, 4, 900000);
-    const r = resume.series[it.key]; out.kept = !!(r.p && r.p[a.id] && r.p[b.id]) && Math.abs(r.p[a.id][0] - 600) <= 3 && String(r.ep) === String(b.id);
-    d.season = s1; renderEpisodes(); await wait(100); const rowA = document.querySelectorAll('#detail-episodes .ep')[2];
-    out.rowA = rowA.classList.contains('part') && !!rowA.querySelector('.ep-bar') && /^faltam \d+ min$/.test(rowA.querySelector('.d').textContent) && document.querySelectorAll('#detail-episodes .ep.part').length === 1;
-    out.bar = Math.round(rowA.querySelector('.ep-bar').getBoundingClientRect().width / rowA.getBoundingClientRect().width * 100) === Math.round(600 / r.p[a.id][1] * 100);
-    d.season = s2; renderEpisodes(); await wait(100); out.rowB = document.querySelectorAll('#detail-episodes .ep')[4].classList.contains('part');
-    d.season = s1; renderEpisodes(); await wait(100); focusEl(document.querySelectorAll('#detail-episodes .ep')[2]); document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, which: 13, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 13, which: 13, bubbles: true })); await wait(1300); out.resumes = Math.abs(player.pos - 600000) < 20000 && String(player.item.id) === String(a.id); exitFullscreen(); await wait(400);
-    setSeen(it.key, a.id, true); out.seenClears = !resume.series[it.key].p[a.id]; setSeen(it.key, a.id, false);
-    const big = resume.series[it.key].p; for (let i = 0; i < 40; i++) big['x' + i] = [100, 1000]; playEpisode(s1, 0, 0); await wait(1200); __av.setPos(300000); await wait(400); saveResume(); out.capped = Object.keys(resume.series[it.key].p).length <= 41; exitFullscreen(); await wait(400);
-    delete resume.series[it.key]; saveJson(LS_RESUME, resume); closeDetail(); return out; });
-  console.log('parts    :', JSON.stringify(parts)); if (!parts.kept || !parts.rowA || !parts.bar || !parts.rowB || !parts.resumes || !parts.seenClears || !parts.capped) bad('per-episode stopping points');
-  // ---- the episode under the cursor takes the synopsis' place (heading, picture, synopsis); the spoiler setting keeps pictures of unwatched episodes away
-  const epi = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), q = s => document.querySelector(s), on = () => q('#detail').classList.contains('ep-info'), out = {};
-    data.infoCache = {}; out.offAtFirst = settings.hideEpImages === false; switchTab('series', true); await wait(400); const it = data.series.items.find(i => /Dark/.test(i.name)); openDetail(it); await wait(1300);
-    const rows = () => document.querySelectorAll('#detail-episodes .ep'), img = q('#de-img'), d = ui.detail, eps = d.seasons[d.season]; eps.forEach(e => setSeen(it.key, e.id, false)); renderEpisodes(); await wait(80);
-    out.before = !on() && getComputedStyle(q('#detail-plot')).display !== 'none';
-    // nothing on the page may move when an episode takes the synopsis' place, whatever the lengths
-    const spots = () => ['#detail-facts', '#detail-series', '#detail-similar-wrap', '#detail-actions', '#detail-poster-wrap'].map(s => { const r = q(s).getBoundingClientRect(); return Math.round(r.top) + ':' + Math.round(r.height); }).join(' ');
-    const long = 'Texto bem comprido para ocupar muitas linhas da sinopse. '.repeat(14); d.plot = long; seasonPlot(); eps[0].plot = long; const s0 = spots();
-    const cut = el => el.scrollHeight - el.clientHeight; out.plotFits = q('#detail-syn').scrollHeight <= q('#detail-syn').clientHeight + 1 && cut(q('#detail-plot')) > 0;
-    out.sameHeights = Math.round(q('#detail-poster-wrap').getBoundingClientRect().height) === Math.round(q('.detail-main').getBoundingClientRect().height);
-    focusEl(q('#detail-seasons .season')); img.__src = ''; img.removeAttribute('src'); await wait(40);
-    epPics.clear(); eps[0].image += '?first=' + Date.now(); focusEl(rows()[0]); await wait(60); out.head = q('#de-head').textContent + ' | ' + q('#de-sub').textContent; out.plot = q('#de-plot').textContent; out.shown = on() && getComputedStyle(q('#detail-plot')).display === 'none'; out.notYet = !img.getAttribute('src');
-    out.still = spots() === s0; out.epFits = q('#detail-syn').scrollHeight <= q('#detail-syn').clientHeight + 1 && q('#detail-ep').getBoundingClientRect().bottom <= q('#detail-syn').getBoundingClientRect().bottom + 1;
-    await wait(700); out.picture = img.classList.contains('ok') && /backdrop/.test(img.getAttribute('src')) && !q('#detail-ep').classList.contains('secret') && getComputedStyle(q('.de-secret')).display === 'none';
-    focusEl(rows()[1]); await wait(60); out.plain = !on(); out.stillAfter = spots() === s0;                                   // this episode has nothing to show
-    focusEl(rows()[2]); await wait(60); out.third = on() && /^T1 E3/.test(q('#de-head').textContent) && !/★/.test(q('#de-sub').textContent);
-    focusEl(q('#detail-seasons .season')); await wait(60); out.left = !on();
-    // picture box: always 16:9 and filled by the picture, whatever its shape; a placeholder while it comes; a mark when there is none or it fails
-    const box = q('#detail-ep'), pic = q('.de-pic'), cls = n => box.classList.contains(n), shape = () => { const r = pic.getBoundingClientRect(); return Math.abs(r.width / r.height - 16 / 9) < 0.02; };
-    focusEl(rows()[2]); await wait(700); out.shape = shape() && getComputedStyle(img).objectFit === 'cover' && Math.abs(img.getBoundingClientRect().width - pic.getBoundingClientRect().width) < 1 && Math.abs(img.getBoundingClientRect().height - pic.getBoundingClientRect().height) < 1;
-    const keepHead = Math.round(q('#de-head').getBoundingClientRect().left);
-    eps[6].image = '/nope/none-such.jpg?x=' + Date.now(); focusEl(rows()[6]); await wait(60); out.waiting = cls('loading') && !cls('noimg') && !img.classList.contains('ok') && /rgba/.test(getComputedStyle(pic).backgroundColor);
-    await wait(900); out.failed = cls('noimg') && !cls('loading') && getComputedStyle(q('.de-none')).display !== 'none' && getComputedStyle(pic).display !== 'none' && Math.round(q('#de-head').getBoundingClientRect().left) === keepHead && shape();
-    eps[4].image = ''; focusEl(rows()[4]); await wait(60); out.none = cls('noimg') && getComputedStyle(q('.de-none')).display !== 'none' && q('.de-none small').textContent === 'sem imagem'; eps[4].image = eps[2].image;
-    // a picture already shown comes back at once (no wait, no placeholder), and the one below was fetched ahead
-    focusEl(rows()[2]); await wait(900); focusEl(rows()[0]); await wait(900); focusEl(rows()[2]); out.instant = img.classList.contains('ok') && !cls('loading') && /backdrop/.test(img.getAttribute('src')) && epPics.size >= 1 && epPics.size <= EP_PICS;
-    // another season with another cover: cover and synopsis are placeholders until the new cover is in, never the old cover
-    const pg = q('#detail'), poster = q('#detail-poster'), s3 = d.seasonKeys[2]; d.seasonAbout[s3] = Object.assign({}, d.seasonAbout[s3], { cover: '/img/poster5.svg?n=' + Date.now() });
-    const s1 = d.season; focusEl(q('#detail-play')); await wait(60); d.season = s3; renderEpisodes(); out.coverWaits = pg.classList.contains('season-load') && getComputedStyle(poster).visibility === 'hidden' && getComputedStyle(q('#detail-plot')).visibility === 'hidden' && /gradient/.test(getComputedStyle(q('#detail-syn')).backgroundImage);
-    await wait(900); out.coverIn = !pg.classList.contains('season-load') && /poster5/.test(poster.getAttribute('src')) && getComputedStyle(poster).visibility === 'visible' && getComputedStyle(q('#detail-plot')).visibility === 'visible';
-    d.season = s1; renderEpisodes(); await wait(500);
-    settings.hideEpImages = true; img.__src = ''; img.removeAttribute('src'); focusEl(rows()[4]); await wait(700); out.secret = q('#detail-ep').classList.contains('secret') && !img.getAttribute('src') && getComputedStyle(q('.de-secret')).display !== 'none' && /escondida/.test(q('.de-secret').textContent);
-    setSeen(it.key, eps[4].id, true); focusEl(rows()[2]); await wait(60); focusEl(rows()[4]); await wait(700); out.seenShows = !q('#detail-ep').classList.contains('secret') && img.classList.contains('ok');
-    setSeen(it.key, eps[4].id, false); settings.hideEpImages = false; closeDetail();
-    switchTab('settings', true); await wait(300); const b = q('#set-epimg'), v = () => q('#set-epimg-value').textContent; const v0 = v(); b.click(); await wait(80); const v1 = v(), saved = settings.hideEpImages; b.click(); await wait(80); out.setting = v0 === 'Desligado' && v1 === 'Ligado' && saved === true && settings.hideEpImages === false; return out; });
-  console.log('episode  :', JSON.stringify(epi));
-  if (!epi.before || !epi.offAtFirst || !epi.shape || !epi.waiting || !epi.failed || !epi.none || !epi.instant || !epi.coverWaits || !epi.coverIn || !epi.plotFits || !epi.sameHeights || !epi.still || !epi.epFits || !epi.stillAfter || epi.head !== 'T1 E1  ·  Capítulo 1 | 01/12/2017  ·  ★ 8,4' || !/^Texto bem comprido/.test(epi.plot) || !epi.shown || !epi.notYet || !epi.picture || !epi.plain || !epi.third || !epi.left || !epi.secret || !epi.seenShows || !epi.setting) bad('episode under the cursor: synopsis, picture, spoiler setting');
+  // ---- the series sampler of the settings
+  const survey = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); switchTab('settings', true); await wait(300); document.getElementById('set-survey').click(); for (let i = 0; i < 80 && ui.surveyBusy; i++) await wait(250); await wait(200);
+    const body = document.getElementById('diag-body').textContent, out = { text: /Amostra: \d+ séries/.test(body) && /Episódio com sinopse: \d+ de \d+/.test(body) && /Episódio com legendas: 0 de/.test(body) && /Temporada com capa própria: \d+ de \d+/.test(body), open: !document.getElementById('diag').classList.contains('hidden') }; closeDiag(); return out; });
+  console.log('survey   :', JSON.stringify(survey)); if (!survey.text || !survey.open) bad('the series sampler');
+
   // ---- what the app remembers is capped: the oldest titles go, and the progress file stays small enough to write every 5 s
   const caps = await p.evaluate(() => { const keepR = JSON.stringify(resume), keepS = JSON.stringify(seen), keepW = JSON.stringify(watched), out = {};
     for (let i = 0; i < KEEP.resume + 60; i++) { const parts = {}; for (let e = 0; e < EP_PARTS; e++) parts['90000' + e] = [1234, 3370]; resume.series['s' + i] = { ep: '1', season: '1', num: 1, pos: 1, dur: 2, t: i, p: parts }; resume.movie['m' + i] = { pos: 1, dur: 2, t: i }; }

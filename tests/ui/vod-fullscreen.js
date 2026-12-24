@@ -99,13 +99,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // ---- episode list: opens on the one playing, OK on another plays it, still one stream
     await p.evaluate(() => { const btn = document.querySelector('#player-menu [data-action="episodes"]'); btn.focus(); }); await key('Enter'); await sleep(300);
     const ep = await p.evaluate(() => { const body = document.getElementById('panel-body'), panel = document.getElementById('player-panel').getBoundingClientRect(), bar = document.getElementById('pbar').getBoundingClientRect();
-      return { open: ui.panel, n: body.children.length, heading: document.getElementById('panel-title').textContent, head: [...document.querySelectorAll('#panel-head p')].map(x => x.textContent), pills: [...document.querySelectorAll('#panel-head .season')].map(x => x.textContent + (x.classList.contains('active') ? '*' : '')), focus: document.activeElement.getAttribute('data-pep'), mark: document.activeElement.querySelector('.d').textContent, overBar: Math.round(panel.bottom - bar.top),
-        cutText: [...body.querySelectorAll('.n')].filter(x => x.scrollWidth > x.clientWidth + 1).length,
+      return { open: ui.panel, n: body.children.length, heading: document.getElementById('panel-title').textContent, head: [...document.querySelectorAll('#panel-head p')].map(x => x.textContent), pills: [...document.querySelectorAll('#panel-head .season')].map(x => x.textContent + (x.classList.contains('active') ? '*' : '')), focus: document.activeElement.getAttribute('data-pep'), mark: document.activeElement.querySelector('.end').textContent, overBar: Math.round(panel.bottom - bar.top),
+        cutText: [...body.querySelectorAll('.t')].filter(x => x.scrollWidth > x.clientWidth + 1).length,
         marks: (document.getElementById('pep-up').getBoundingClientRect().width > 0 ? 'U' : '-') + (document.getElementById('pep-down').getBoundingClientRect().width > 0 ? 'D' : '-'), downIn: (() => { const d = document.getElementById('pep-down').getBoundingClientRect(), b = body.getBoundingClientRect(); return d.width === 0 || Math.abs((d.top + d.bottom) / 2 - (b.bottom - 6 * uiScale())) <= 2; })(),
         rows: body.__rows, whole: (() => { const k = uiScale(), b = body.getBoundingClientRect(), top = b.top + 6 * k, bottom = b.bottom - 6 * k; const r = [...body.children].map(e => e.getBoundingClientRect()); return { full: r.filter(x => x.top >= top - 1 && x.bottom <= bottom + 1).length, part: r.filter(x => x.bottom > b.top + 1 && x.top < b.bottom - 1 && !(x.top >= top - 1 && x.bottom <= bottom + 1)).length, h: [...new Set(r.map(x => Math.round(x.height / k)))].join() }; })() }; });
     console.log('size ' + sc + ' ep list:', JSON.stringify(ep));
-    if (ep.heading !== 'Episódios' || ep.head[0] !== serie || ep.pills.length !== 3 || ep.pills[0] !== 'Temporada 1*') bad('episode list heading: series on top, season pills under it (size ' + sc + ')');
-    if (ep.whole.part || ep.whole.h !== '48' || ep.whole.full !== Math.min(ep.rows, ep.n)) bad('episode list over the video must show whole rows only (size ' + sc + '): ' + JSON.stringify(ep.whole));
+    if (ep.heading !== 'Episódios' || ep.head[0] !== serie || ep.pills.length !== 1 || ep.pills[0] !== 'Temporada 1 · 8 episódios') bad('episode list heading: series on top, one button with the season under it (size ' + sc + ')');
+    if (ep.whole.part || +ep.whole.h < 76 || +ep.whole.h > 112 || ep.whole.full !== Math.min(ep.rows, ep.n)) bad('episode list over the video must show whole rows only (size ' + sc + '): ' + JSON.stringify(ep.whole));
     if (ep.marks !== (ep.n > ep.rows ? '-D' : '--') || !ep.downIn) bad('episode list over the video: arrow for more episodes (size ' + sc + '): ' + ep.marks + ' rows ' + ep.rows + ' of ' + ep.n);
     if (ep.open !== 'episodes' || ep.n < 2 || ep.focus !== '0' || ep.mark !== 'tocando' || ep.overBar > 0) bad('episode list panel (size ' + sc + ')');
     if (sc === 0) await p.screenshot({ path: __dirname + '/out/vod-fullscreen-episodes.jpg', type: 'jpeg', quality: 72 });
@@ -121,15 +121,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const after = await p.evaluate(() => ({ num: player.item.index, kind: player.item.kind, opens: __av.opens(), panel: ui.panel, state: __av.state, full: ui.full !== false }));
     console.log('size ' + sc + ' jump   :', JSON.stringify(after), 'new opens', after.opens - before);
     if (after.num !== 2 || after.kind !== 'episode' || after.opens - before !== 1 || after.panel) bad('choosing an episode in the list must play it with one new stream (size ' + sc + ')');
-    // ---- another season: pills above the list change only the list; choosing an episode there plays it
+    // ---- another season: the button above the list opens the seasons in the same panel; choosing one changes only the list
     await p.evaluate(() => { showOverlay('menu'); }); await sleep(300); await p.evaluate(() => menuAction('episodes')); await sleep(300);
-    await key('ArrowUp', 3); await key('ArrowRight'); await key('Enter'); await sleep(300);
-    const s2 = await p.evaluate(() => ({ focus: document.activeElement.textContent, active: [...document.querySelectorAll('#panel-head .season.active')].map(x => x.textContent).join(), playingMarks: document.querySelectorAll('#panel-body .active').length, n: document.getElementById('panel-body').children.length, opens: __av.opens(), still: player.item.season + '/' + player.item.index, panel: ui.panel,
-      pillsIn: [...document.querySelectorAll('#panel-head .season')].slice(0, 2).every(x => x.getBoundingClientRect().right <= document.getElementById('player-panel').getBoundingClientRect().right) }));
+    await key('ArrowUp', 3); await key('Enter'); await sleep(300);
+    const cards = await p.evaluate(() => ({ panel: ui.panel, focus: document.activeElement.getAttribute('data-pseason'), n: document.querySelectorAll('#panel-body .sh-card').length, cut: document.getElementById('panel-body').__rows * document.getElementById('panel-body').__pitch - 8 > document.getElementById('panel-body').clientHeight }));
+    await key('Escape'); await sleep(200); const backTo = await p.evaluate(() => ui.panel); await key('ArrowUp', 3); await key('Enter'); await sleep(200);
+    if (cards.panel !== 'seasons' || cards.focus !== '1' || cards.n !== 3 || cards.cut || backTo !== 'episodes') bad('list of seasons over the video; Back returns to the episodes (size ' + sc + '): ' + JSON.stringify([cards, backTo]));
+    await key('ArrowDown'); await key('Enter'); await sleep(300);
+    const s2 = await p.evaluate(() => ({ focus: document.activeElement.getAttribute('data-pep'), pick: document.querySelector('#panel-head .season').textContent, playingMarks: document.querySelectorAll('#panel-body .active').length, n: document.getElementById('panel-body').children.length, opens: __av.opens(), panel: ui.panel }));
     console.log('size ' + sc + ' season :', JSON.stringify(s2));
-    if (s2.focus !== 'Temporada 2' || s2.active !== 'Temporada 2' || s2.playingMarks !== 0 || s2.n < 2 || s2.opens !== after.opens || s2.panel !== 'episodes' || !s2.pillsIn) bad('season pill must swap the list without opening anything (size ' + sc + ')');
+    if (s2.focus !== '0' || !/^Temporada 2/.test(s2.pick) || s2.playingMarks !== 0 || s2.n < 2 || s2.opens !== after.opens || s2.panel !== 'episodes') bad('choosing a season must swap the list without opening anything (size ' + sc + ')');
     if (sc === 0) await p.screenshot({ path: __dirname + '/out/vod-fullscreen-season.jpg', type: 'jpeg', quality: 72 });
-    await key('ArrowDown'); await key('Enter'); await sleep(1500);
+    await key('Enter'); await sleep(1500);
     const j2 = await p.evaluate(() => ({ season: player.item.season, index: player.item.index, opens: __av.opens(), panel: ui.panel, state: __av.state }));
     console.log('size ' + sc + ' jump s2:', JSON.stringify(j2));
     if (j2.season !== '2' || j2.index !== 0 || j2.opens - after.opens !== 1 || j2.panel) bad('episode of another season must play with one new stream (size ' + sc + ')');

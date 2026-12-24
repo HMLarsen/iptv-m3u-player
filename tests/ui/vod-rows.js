@@ -219,14 +219,6 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
       closeSearch(); }
     return out; });
   check('no blink: search results that stay keep their cards while typing', typed.bad.length === 0 && typed.kept > 30 && typed.imgs, typed);
-  // an episode marked by holding OK: one row written, the list does not move
-  const eps = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); settings.uiScale = 0; applyUiScale(); switchTab('series', true); await wait(300); openDetail(getIndex(data.series.items).visible.filter(i => !i.variants)[3]); for (let i = 0; i < 60 && !(ui.detail.seasons && document.querySelector('#detail-episodes .ep')); i++) await wait(150);
-    const d = ui.detail, one = d.seasons[d.season]; d.seasons[d.season] = one.concat(one, one).map((e, i) => Object.assign({}, e, { id: 'x' + i, num: i + 1 })); renderEpisodes(); await wait(50);
-    const box = document.getElementById('detail-episodes'); [0, 14, 8].forEach(i => box.children[i].focus()); await wait(100);
-    const rows = [...box.children], top = box.scrollTop, first = box.__first; longPress(document.activeElement); await wait(100);
-    const out = { n: rows.length, changed: rows.map((e, i) => box.children[i] === e ? -1 : i).filter(i => i >= 0), top, same: box.scrollTop === top && box.__first === first, focus: document.activeElement.getAttribute('data-ep'), seen: box.children[8].classList.contains('seen') };
-    longPress(document.activeElement); out.back = !box.children[8].classList.contains('seen') && document.activeElement === box.children[8]; closeDetail(); return out; });
-  check('no blink: an episode marked by hand rewrites its own row only, the list stays in place', eps.n >= 20 && eps.changed.join() === '8' && eps.top > 0 && eps.same && eps.focus === '8' && eps.seen && eps.back, eps);
 
   /* ---------- covers without a name, synopsis to the end ---------- */
   for (const sc of [0, 1, 2]) {

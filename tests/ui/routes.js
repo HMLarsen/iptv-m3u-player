@@ -16,7 +16,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(() => focusZone('detail-similar')); await key('ArrowRight', n); const k = (await st()).key; await key('Enter'); await sleep(700); return k;
   };
 
-  for (const tab of ['movies', 'series']) {
+  for (const tab of ['movies']) {
     await p.evaluate(t => switchTab(t, true), tab); await sleep(800);
     await p.evaluate(() => focusVodContent()); await key('ArrowRight', 2); const gridKey = (await st()).key; await key('Enter'); await sleep(700);
     const a = await st(); const k1 = await openSimilar(1); const b1 = await st(); const k2 = await openSimilar(2); const c = await st();

@@ -84,7 +84,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.evaluate(() => { settings.uiScale = 0; applyUiScale && applyUiScale(); renderVod(false); });
   await p.screenshot({ path: __dirname + '/out/extras-watched-grid.jpg', type: 'jpeg', quality: 70 });
   await p.evaluate(() => cycleFilter('clear'));
-  check('series page has no watched button', await p.evaluate(async () => { switchTab('series', true); await new Promise(r => setTimeout(r, 400)); openDetail(getIndex(data.series.items).visible[0]); await new Promise(r => setTimeout(r, 500)); const h = document.getElementById('detail-watched').classList.contains('hidden'); closeDetail(); return h; }));
+
 
   // ---- new marks: nothing on the very first visit; everything added after the last visit afterwards
   check('first visit: nothing is new', await p.evaluate(() => newCount('movies') === 0 && !document.querySelector('.new-tag')));
@@ -102,48 +102,6 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   check('new tag inside the cover', tagBox);
   const tagTops = await p.evaluate(() => { const tops = {}; let versions = 0, hidden = 0; document.querySelectorAll('#rails .poster').forEach(el => { const t = el.querySelector('.new-tag'), v = el.querySelector('.vers'), c = el.querySelector('.cover').getBoundingClientRect(); if (t) tops[Math.round(t.getBoundingClientRect().top - c.top)] = 1; if (v) { versions++; const r = v.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const strip = el.parentNode.getBoundingClientRect(); if (r.bottom <= innerHeight && r.right <= Math.min(innerWidth, strip.right) && r.left >= strip.left && top !== v) hidden++; if (t && r.top < t.getBoundingClientRect().bottom) hidden++; } }); return { tops: Object.keys(tops), versions, hidden }; });
   check('new tag at the same height on every cover; versions badge visible and apart', tagTops.tops.length === 1 && tagTops.versions > 0 && tagTops.hidden === 0, JSON.stringify(tagTops));
-
-  // ---- up next: episode
-  await p.evaluate(() => { switchTab('series', true); }); await sleep(500);
-  await p.evaluate(() => { openDetail(getIndex(data.series.items).visible.filter(s => /Mist/.test(s.name))[0]); });
-  for (let i = 0; i < 30 && !(await p.evaluate(() => !!(ui.detail && ui.detail.seasons && ui.detail.seasonKeys.length))); i++) await sleep(200);
-  await p.evaluate(() => { const d = ui.detail; playEpisode(d.seasonKeys[0], 0, 0); }); await sleep(1200);
-  const first = await p.evaluate(() => player.item.season + '/' + player.item.index);
-  check('no card in the middle', !(await shown('up-next')));
-  await p.evaluate(() => { __av.setPos(player.dur - 20000); }); await sleep(1200);
-  check('card near the end', await shown('up-next'), await p.evaluate(() => document.getElementById('un-k').textContent + ' / ' + document.getElementById('un-title').textContent));
-  await p.screenshot({ path: __dirname + '/out/extras-upnext-episode.jpg', type: 'jpeg', quality: 70 });
-  const box = await p.evaluate(() => { const r = document.getElementById('up-next').getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.width > 300; });
-  check('card inside the screen', box);
-  const k1 = await p.evaluate(() => document.getElementById('un-k').textContent); await sleep(1600);
-  check('countdown moves', k1 !== await p.evaluate(() => document.getElementById('un-k').textContent));
-  await p.keyboard.press('Escape'); await sleep(300);
-  check('Back dismisses, playback goes on', !(await shown('up-next')) && await p.evaluate(() => player.full && !!player.item));
-  await sleep(1200); check('stays dismissed', !(await shown('up-next')));
-  await p.evaluate(() => { ui.nextOff = false; }); await sleep(1200);
-  await p.keyboard.press('Enter'); await sleep(1500);
-  const second = await p.evaluate(() => player.item.season + '/' + player.item.index + ' full=' + player.full + ' menu=' + ui.overlay);
-  check('OK starts the next episode', second.split(' ')[0] !== first && /full=true/.test(second) && !(await shown('up-next')), first + ' -> ' + second);
-  check('previous episode marked as watched', await p.evaluate(() => Object.keys(seen[ui.detail.item.key].e).length >= 1));
-  check('one connection only', await p.evaluate(() => __av.errors.length === 0), await p.evaluate(() => __av.errors.join(' / ')));
-  // card hidden while the menu is open
-  await p.evaluate(() => { __av.setPos(player.dur - 20000); }); await sleep(1200);
-  await p.evaluate(() => showOverlay('menu')); await sleep(700);
-  check('card steps aside for the menu', !(await shown('up-next')));
-  await p.evaluate(() => { hideOverlay(); exitFullscreen(); closeDetail(); }); await sleep(400);
-
-  // ---- up next: film (an offer, never an automatic start)
-  await p.evaluate(() => { switchTab('movies', true); }); await sleep(400);
-  const filmName = await p.evaluate(() => { const it = getIndex(data.movies.items).visible.filter(i => similarTo(i).length)[0]; openDetail(it); return it.name; }); await sleep(500);
-  await p.evaluate(() => document.getElementById('detail-play').click()); await sleep(900);
-  await p.evaluate(() => { __av.setPos(player.dur - 15000); }); await sleep(1200);
-  const offer = await p.evaluate(() => document.getElementById('un-k').textContent + ' / ' + document.getElementById('un-title').textContent + ' / ' + document.getElementById('un-ok').textContent);
-  check('film: offer of a similar title', await shown('up-next') && /seguida/.test(offer), offer);
-  await p.screenshot({ path: __dirname + '/out/extras-upnext-film.jpg', type: 'jpeg', quality: 70 });
-  await p.keyboard.press('Enter'); await sleep(900);
-  const opened = await p.evaluate(() => ({ full: player.full, playing: !!player.item, page: ui.detail && ui.detail.item.name }));
-  check('film: OK opens that title, nothing plays', !opened.full && !opened.playing && !!opened.page && opened.page !== filmName, filmName + ' -> ' + opened.page);
-  await p.evaluate(() => { closeDetail(); });
 
   // ---- backup
   check('filesystem available in the harness', await p.evaluate(() => fsOk()));

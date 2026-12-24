@@ -11,6 +11,7 @@
   --accent: #ffd75e;
   --accent-2: #f5a623;
   --violet: #7b4bd6;
+  --ok: #3ddc84;   /* watched, new: the only green */
   /* The two corner shapes of the whole app: --r for every box (rows, cards, covers, panels, dialogs, fields,
      tags) and 999px for pills (tabs, season chips, filters) and bars. Round things use 50%. Nothing else. */
   --r: 14px;
@@ -104,7 +105,7 @@ button {
 .cat .c-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat .c-count { font-size: 18px; color: var(--muted); flex: 0 0 auto; }
 .cat.active { background: rgba(124, 58, 237, .42); }
-.cat:focus, .chan:focus, .setting:focus, .ep:focus, .panel-item:focus {
+.cat:focus, .chan:focus, .setting:focus, .panel-item:focus {
   border-color: var(--accent); background: rgba(255, 215, 94, .18);
 }
 .cat:focus .c-count { color: var(--text); }
@@ -321,24 +322,11 @@ body.ui-small #hero-plot.long { font-size: 21px; }
 }
 #detail-actions { display: flex; gap: 16px; margin-top: 26px; padding: 4px; }
 #detail-actions button, .setup-actions button, #player-menu button { font-size: 25px; padding: 15px 28px; }
-#detail-actions button:focus, .setup-actions button:focus, #player-menu button:focus, .season:focus {
+#detail-actions button:focus, .setup-actions button:focus, #player-menu button:focus {
   border-color: var(--accent); background: rgba(255, 215, 94, .2);
 }
 button.primary { background: linear-gradient(145deg, var(--accent), var(--accent-2)); color: #1a1206; font-weight: 700; }
 button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent)) !important; border-color: #fff !important; }
-#detail-series { display: flex; flex-direction: column; min-height: 0; flex: 1; margin-top: 22px; }
-#detail-seasons { display: flex; gap: 10px; overflow-x: auto; padding: 4px; flex: 0 0 auto; scrollbar-width: none; }
-#detail-seasons::-webkit-scrollbar { display: none; }
-.season { font-size: 22px; padding: 10px 22px; border-radius: 999px; flex: 0 0 auto; }
-.season.active { background: rgba(124, 58, 237, .5); }
-/* every episode of the season watched: a tick before its name */
-.season .ico { display: none; }
-.season.done .ico { display: inline-block; color: var(--accent); }
-#detail-episodes { margin-top: 10px; flex: 1; }
-.ep { display: flex; align-items: center; gap: 18px; text-align: left; padding: 12px 18px; flex: 0 0 auto; }
-.ep .num { font-size: 24px; color: var(--accent); width: 54px; flex: 0 0 54px; font-variant-numeric: tabular-nums; }
-.ep .t { flex: 1; min-width: 0; font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ep .d { font-size: 20px; color: var(--muted); flex: 0 0 auto; }
 
 /* ---------- settings ---------- */
 .settings-wrap { display: flex; gap: 60px; width: 100%; padding-top: 10px; }
@@ -710,16 +698,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #vod-filter button { font-size: 19px; padding: 8px 13px; border-radius: 999px; background: rgba(170, 130, 255, .12); border: 2px solid transparent; color: var(--text); }
 #vod-filter button.on { background: rgba(255, 215, 94, .2); color: var(--accent); }
 #vod-filter button:focus { border-color: var(--accent); background: var(--accent); color: #1a1206; }
-/* ---------- watched episodes ---------- */
-/* A watched episode steps back so the ones still to watch stand out: faint row, soft text, tick in violet.
-   With the cursor on it, it reads like any other row. Colours only: nothing here costs while the list moves. */
-.ep.seen:not(:focus), .panel-item.seen:not(:focus) { background: rgba(255, 255, 255, .025); }
-.ep.seen:not(:focus) .t, .panel-item.seen:not(:focus) .n { color: #8f84b8; }
-.ep.seen:not(:focus) .d, .panel-item.seen:not(:focus) .d { color: #6f6596; }
-.ep.seen:not(:focus) .num, .panel-item.seen:not(:focus) .t { color: #8a7fd0; }
-.ep.seen:focus .num { color: var(--accent); }
-
-/* ==== Title page: header with poster and actions, fact sheet, episodes and similar titles; the page scrolls with focus ==== */
+/* ==== Film page: header with poster and actions, fact sheet and similar titles; the page scrolls with focus ==== */
 /* The backdrop fades in once decoded; the scroller is its own compositor layer, so scrolling never repaints the image under it. */
 #detail-backdrop { opacity: 0; transition: opacity .25s ease-out; }
 #detail-backdrop.on { opacity: .5; }
@@ -747,8 +726,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .fact .people span { font-size: 20px; padding: 5px 14px; border-radius: 999px; background: rgba(170, 130, 255, .16); white-space: nowrap; }
 .detail-h { font-size: 28px; margin: 38px 0 12px; }
 .detail-h span { font-size: 18px; font-weight: 400; color: var(--muted); margin-left: 14px; }
-#detail-series { display: block; margin-top: 0; flex: none; }
-#detail-episodes { max-height: 560px; margin-top: 10px; }
+
 #detail-similar { padding-left: 4px; margin-right: -64px; padding-right: 64px; }
 #detail-similar .poster { flex: 0 0 176px; width: 176px; }
 
@@ -778,7 +756,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9a8e6' stroke-width='1.9' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 21 21'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: 18px center; background-size: 26px 26px; padding-left: 58px;
 }
-
 
 /* ---------- live screen: channel sheet ----------
    Fixed heights throughout: layoutLive() sizes the preview from what this block leaves free,
@@ -855,21 +832,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 }
 #detail-watched.on, #detail-fav.on { color: var(--accent); }
 #detail-watched.on:focus, #detail-fav.on:focus { color: var(--text); }
-
-#up-next {
-  position: fixed; right: 40px; bottom: 150px; z-index: 7; width: 520px; padding: 18px 22px 16px;
-  border-radius: var(--r); background: rgba(24, 12, 48, .94); border: 2px solid rgba(255, 215, 94, .55);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
-}
-#up-next.hidden { display: none; }
-#up-next .un-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-#un-k { font-size: 18px; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); font-variant-numeric: tabular-nums; }
-#un-title { font-size: 27px; line-height: 34px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#up-next .un-keys { display: flex; gap: 22px; margin-top: 12px; font-size: 19px; color: var(--muted); }
-#up-next .un-keys span { display: flex; align-items: center; gap: 9px; }
-#up-next .un-keys b { font-size: 16px; font-weight: 800; padding: 3px 10px; border-radius: var(--r); color: #1a1206; background: var(--accent); }
-#up-next .un-keys span + span b { color: var(--text); background: rgba(255, 255, 255, .16); }
-#up-next .un-keys i { font-style: normal; }
 
 /* ---------- 3.3: settings in sections, with a card that explains the option under the cursor ---------- */
 .settings-wrap { gap: 40px; }
@@ -1033,19 +995,9 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .fact.row dt { flex: 0 0 150px; margin: 0; }
 .fact.row dd { flex: 1; min-width: 0; }
 .fact.row ~ .fact.row { margin-top: -2px; }
-/* series: seasons and episodes in a tall panel beside the title and its facts, visible without scrolling */
 .detail-cols { display: flex; gap: 40px; align-items: stretch; }
 .detail-left { flex: 1; min-width: 0; }
-#detail-series { flex: 0 0 36%; min-width: 0; min-height: 640px; margin: 0; display: block; position: relative; border-radius: var(--r); background: rgba(30, 15, 56, .78); }
-#detail-series.hidden { display: none; }
-#detail-series .in { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; padding: 20px 20px 16px; }
-#detail-series .detail-h { margin: 0 4px 12px; font-size: 26px; flex: 0 0 auto; }
-#detail-series .detail-h span { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#detail-episodes { flex: 1 1 0; min-height: 0; max-height: none; margin-top: 10px; }
-#detail-episodes .ep { padding: 11px 14px; gap: 12px; }
-#detail-episodes .ep .num { width: 42px; flex-basis: 42px; font-size: 22px; }
-#detail-episodes .ep .t { font-size: 22px; }
-#detail-episodes .ep .d { font-size: 18px; }
+
 /* fullscreen: the film or series name uses the same top-left chip as a channel, without a logo */
 #player-chan.plain { padding: 10px 20px; }
 #player-chan-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1100px; }
@@ -1066,18 +1018,14 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #player-menu.tight { gap: 8px; }
 #player-menu.tight button { font-size: 22px; padding-left: 15px; padding-right: 15px; }
 #player-menu.tight .star { font-size: 28px; padding-left: 14px; padding-right: 14px; }
-.panel-item[data-pep] { align-items: center; }
-.panel-item[data-pep] .t { width: 34px; }
-.panel-item[data-pep] .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.panel-item[data-pep] .d { flex: 0 0 auto; font-size: 18px; color: var(--muted); }
-.panel-item[data-pep].active .d { color: var(--accent); }
+
 /* the star is as tall as the buttons beside it */
 #player-menu .star { align-self: stretch; display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
-/* the title runs the full width beside the poster; the episode panel starts under it */
+/* the title runs the full width beside the poster */
 .detail-cols { position: relative; }
 #detail-title { position: absolute; top: 0; left: 348px; right: 0; height: 60px; }
 .detail-top .detail-main { padding-top: 60px; }
-#detail-series { margin-top: 78px; min-height: 562px; }
+
 /* panel heading: title of what is playing, then a smaller second line (episode or season) */
 #panel-head { flex: 0 0 auto; padding: 0 6px; }
 #panel-head:empty { display: none; }
@@ -1085,9 +1033,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .pn-sub { font-size: 22px; font-weight: 600; color: #dcd4f5; padding: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* About, Signal and Episodes: heading, title and every line start at the same left edge */
 #player-panel.about h3, #player-panel.signal h3, #player-panel.episodes h3 { margin-left: 6px; }
-.pn-pills { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 10px 4px 4px; margin: 0 -4px; }
-.pn-pills::-webkit-scrollbar { display: none; }
-.pn-pills .season { font-size: 20px; padding: 8px 18px; }
+
 #player-panel.about .panel-text { padding-left: 0; padding-right: 0; }
 #player-panel.signal { max-height: calc(100% - 426px); }
 #player-panel.signal .panel-item { padding: 4px 0; }
@@ -1133,11 +1079,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
   content: ''; display: block; grid-column: 1 / -1; height: 92px; border-radius: var(--r);
   background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .07) 0, rgba(255, 255, 255, .07) 28px, transparent 28px, transparent 46px);
 }
-#detail.loading #detail-seasons:empty::before, #detail.loading-eps #detail-seasons:empty::before { content: ''; display: block; width: 170px; height: 44px; border-radius: 999px; background: rgba(255, 255, 255, .08); }
-#detail.loading #detail-episodes:empty, #detail.loading-eps #detail-episodes:empty {
-  border-radius: var(--r);
-  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .06) 0, rgba(255, 255, 255, .06) 52px, transparent 52px, transparent 60px);
-}
+
 /* programme guide panel while it loads */
 .sk-rows { height: 300px; border-radius: var(--r); background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .07) 0, rgba(255, 255, 255, .07) 44px, transparent 44px, transparent 54px); }
 
@@ -1174,13 +1116,8 @@ img[data-auto]:not(.ok) { visibility: hidden; }
 /* outside fullscreen a short notice sits at the bottom centre, clear of the lists' headers; in fullscreen it stays in the notification area */
 body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); max-width: 1500px; text-align: center; padding: 16px 28px; }
 
-/* episode list: rows of one fixed height, a whole number of them on screen (fitEpisodes), scrolled a row at a time */
-#detail-episodes { display: flex; flex-direction: column; gap: 8px; padding: 6px; box-sizing: border-box; overflow: hidden; scroll-behavior: auto; }
-#detail-episodes .ep { flex: 0 0 52px; height: 52px; box-sizing: border-box; padding: 0 14px; }
-
-/* episode list over the video: same whole-row behaviour as on the title page (PEP_PITCH = 48 + 8) */
+/* episodes and seasons over the video: whole rows only (PEP_PITCH, PSEASON_PITCH) */
 #player-panel.episodes #panel-body { gap: 8px; padding: 6px; box-sizing: border-box; overflow: hidden; }
-#player-panel.episodes .panel-item { flex: 0 0 48px; height: 48px; box-sizing: border-box; padding: 0 14px; }
 
 /* floating arrows on the edge of a whole-row list: there are more rows above / below (never animated).
    Half in, half out of the list, with a shadow under them so they read as lifted. */
@@ -1229,7 +1166,6 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #hero { margin-left: 0; margin-right: var(--edge); }
 #detail-similar { padding-left: 0; }
 .s-sec { margin-left: 0; }
-#detail-episodes { padding-left: 4px; padding-right: 4px; }   /* level with the season chips and the heading above */
 .srow h3 { margin-left: 0; }
 #vsearch-info { margin-left: 0; margin-right: 0; }
 #player-menu { padding-left: 0; padding-right: 0; }   /* buttons start under the title and end under the clock */
@@ -1286,73 +1222,22 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
   background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 30px);
 }
 
-/* ---------- seasons and new episodes ---------- */
-/* one fixed line under the season chips, so the list below never changes size with it */
-#detail-season-info { flex: 0 0 26px; height: 26px; margin: 11px 4px 0; display: flex; align-items: center; gap: 12px; font-size: 18px; line-height: 26px; color: var(--muted); white-space: nowrap; overflow: hidden; }
-.si-air { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.si-new { flex: 0 0 auto; font-weight: 700; color: var(--accent); }
-.si-count { flex: 0 0 auto; }
-.ep-new, .season.fresh::after {
-  flex: 0 0 auto; padding: 1px 9px; border-radius: 999px; font-size: 14px; font-weight: 800; letter-spacing: .6px;
-  text-transform: uppercase; color: #1b1033; background: var(--accent);
-}
-.season.fresh::after { content: 'novo'; margin-left: 10px; vertical-align: middle; position: relative; top: -2px; }
-
-/* ---------- an episode stopped halfway: a thin bar along the bottom of its row and the time left ---------- */
-.ep.part { position: relative; overflow: hidden; }
-.ep-bar { position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 0 999px 999px 0; background: var(--accent); }
-.ep.part .d { color: var(--accent); }
-.panel-item .ep-new { align-self: center; }
-.pn-pills .season.fresh::after { font-size: 12px; margin-left: 8px; }
-
-/* ---------- the episode under the cursor, in the place of the series' synopsis ---------- */
-#detail-ep { display: none; gap: 20px; margin-top: 22px; max-width: 1150px; }
-#detail.ep-info #detail-ep { display: flex; }
-#detail.ep-info #detail-plot { display: none; }
-/* 267 x 150: as tall as heading + line + three lines of synopsis, so the block keeps one height */
-.de-pic { flex: 0 0 267px; height: 150px; border-radius: var(--r); overflow: hidden; position: relative; }
-/* placeholder while the picture comes, and behind the two marks; a picture on show has nothing behind it */
-#detail-ep.loading .de-pic, #detail-ep.noimg .de-pic, #detail-ep.secret .de-pic { background: var(--sk); }
-/* always fills the 16:9 box: a picture of that shape is shown whole, a taller one (a poster) is cut above and
-   below, keeping a little more of the top, where the faces are */
-#de-img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; visibility: hidden; }
-#de-img.ok { visibility: visible; }
-.de-secret, .de-none { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); }
-.de-secret .ico, .de-none .ico { width: 40px; height: 40px; }
-.de-secret small, .de-none small { font-size: 15px; }
-#detail-ep.secret .de-secret, #detail-ep.noimg:not(.secret) .de-none { display: flex; }
-#detail-ep.secret #de-img { display: none; }
-.de-text { flex: 1 1 auto; min-width: 0; }
-#de-head { display: block; font-size: 21px; font-weight: 700; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#de-sub { display: block; margin-top: 2px; font-size: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#de-sub:empty { display: none; }
-#de-plot { margin-top: 6px; font-size: 22px; line-height: 1.4; color: #e9e2ff; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-
 /* ---------- home banner: the line under the title ---------- */
 #hero-meta { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; height: 34px; margin-top: 10px; color: var(--muted); }
 .hm-chip { flex: 0 0 auto; font-size: 19px; font-weight: 600; line-height: 34px; padding: 0 12px; border-radius: var(--r); color: var(--text); background: rgba(170, 130, 255, .18); }
+.hm-chip.go { color: #1a1206; background: var(--accent); }   /* a series in progress: the episode it goes on with */
 .hm-chip.star { color: var(--accent); background: rgba(255, 215, 94, .2); }
 .hm-text { flex: 0 1 auto; min-width: 0; margin-left: 6px; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- title page: cover and column of one fixed height ----------
    Cover 320 x 480 and the column beside it exactly as tall. Title, chips, versions and buttons take what they
-   need; the synopsis (or the episode under the cursor) takes the rest and is cut to whole lines (fitSynopsis).
-   The facts card, the episode panel and the row below therefore never change place. */
+   need; the synopsis takes the rest and is cut to whole lines (fitSynopsis), so nothing under it changes place. */
 .detail-top #detail-poster-wrap { flex: 0 0 320px; width: 320px; height: 480px; }
 .detail-top .detail-main { height: 480px; min-height: 0; }
 #detail-title { left: 368px; }
 #detail-syn { flex: 1 1 0; min-height: 0; margin-top: 22px; overflow: hidden; }
-#detail-syn #detail-plot, #detail-syn #detail-ep { margin-top: 0; }
-#detail-ep { height: 100%; }
-/* the picture is as tall as the room, so its foot stands on the same line as the cover's */
-.de-pic { flex: 0 0 auto; align-self: flex-start; }   /* size set by fitSynopsis: always 16:9 */
+#detail-syn #detail-plot { margin-top: 0; }
 #detail.loading #detail-syn #detail-plot:empty { margin-top: 0; max-height: 100%; }
-
-/* changing season: cover and synopsis wait as placeholders until the new cover is in */
-#detail.season-load #detail-poster-wrap { background: var(--sk); box-shadow: none; }
-#detail.season-load #detail-poster { visibility: hidden; }
-#detail.season-load #detail-plot { visibility: hidden; }
-#detail.season-load:not(.ep-info) #detail-syn { border-radius: var(--r); background: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 20px, transparent 20px, transparent 36px) 0 0 / 88% 128px no-repeat; }
 
 /* ---------- pairing screen: text and buttons on the left, the code on the right ---------- */
 .pair-card { display: flex; align-items: center; gap: 56px; }
@@ -1363,3 +1248,267 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #pair-short { margin: 0; padding: 0 0 18px; line-height: 1.2; font: 600 24px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 2px; color: #17122b; }
 #pair-qr { display: block; width: 464px; height: 464px; image-rendering: pixelated; }
 #setup.solo { background: #0c0518; }
+
+/* ==================== series page ====================
+   Every block of the hero has a fixed height, so a season with other texts moves nothing. Sizes are for the
+   normal interface; body.ui-small / body.ui-big change them so that text never gets smaller than 18 px on the
+   screen and the list always holds whole rows (EP_ROWS in app.js: 3, 4 and 3 of them).
+   One meaning per colour: amber = cursor and action, violet = chosen, green = watched / new. */
+#show { position: relative; z-index: 1; height: 100%; padding: 40px 72px 34px; display: flex; flex-direction: column; overflow: hidden; }
+#show.hidden { display: none; }
+/* the wide picture fades into the page on the left and below; without one, a violet glow and the poster */
+#detail.show #detail-backdrop.on { opacity: .85; }
+#detail.show::after { background: linear-gradient(0deg, var(--bg) 40%, rgba(21, 10, 38, 0) 78%), linear-gradient(90deg, var(--bg) 20%, rgba(21, 10, 38, .5) 60%, rgba(21, 10, 38, .12)); }
+#detail.show.no-pic { background: radial-gradient(1100px 760px at 84% 4%, #43287e, rgba(67, 40, 126, 0)) var(--bg); }
+#detail.show.no-pic::after { display: none; }
+.sh-top { display: flex; align-items: center; height: 38px; flex: 0 0 38px; font-size: 26px; font-weight: 600; }
+#sh-from { flex: 1 1 auto; min-width: 0; max-width: 1100px; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-brand { flex: 0 0 auto; font-weight: 800; }
+.sh-brand b { color: var(--accent); }
+#sh-clock { flex: 0 0 auto; margin-left: 42px; font-variant-numeric: tabular-nums; }
+#sh-kicker { flex: 0 0 30px; height: 30px; margin-top: 12px; font-size: 21px; line-height: 30px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 1200px; }
+#sh-title { flex: 0 0 92px; height: 92px; font-size: 78px; line-height: 92px; font-weight: 800; max-width: 1360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sh-title.long { font-size: 52px; }
+#sh-meta { flex: 0 0 40px; height: 40px; margin-top: 2px; display: flex; align-items: center; gap: 26px; font-size: 26px; font-weight: 600; white-space: nowrap; }
+#sh-meta .star { color: var(--accent); }
+#sh-meta b { font-size: 20px; line-height: 30px; padding: 0 11px; border: 2px solid rgba(255, 255, 255, .8); border-radius: 999px; }
+#sh-meta b + b { margin-left: -16px; }
+#sh-plot { flex: 0 0 76px; height: 76px; margin-top: 8px; max-width: 1080px; font-size: 26px; line-height: 38px; color: #e2daf8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#sh-act { flex: 0 0 72px; height: 72px; margin-top: 16px; display: flex; gap: 16px; }
+#sh-act button { height: 72px; padding: 0 32px; font-size: 27px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; background: rgba(60, 46, 92, .92); }
+#sh-act #sh-play { min-width: 292px; }   /* as wide as "Assistir T1 E1": the buttons beside it do not move when the episode is known */
+#sh-act button.primary { background: linear-gradient(145deg, var(--accent), var(--accent-2)); }
+#sh-act .primary small { font-size: 22px; font-weight: 600; margin-left: 9px; opacity: .8; }
+#sh-act button:not(.primary):focus { border-color: var(--accent); background: #4a2f8f; }
+#sh-act .on { color: var(--accent); }
+/* the season's cover, or the series' when it has no wide picture */
+#sh-poster-box { position: absolute; right: 72px; top: 104px; width: 224px; height: 336px; border-radius: var(--r); overflow: hidden; opacity: 0; box-shadow: 0 12px 34px rgba(0, 0, 0, .55); transition: opacity .2s ease-out; }
+#sh-poster-box.on { opacity: 1; }
+#sh-poster { display: block; width: 100%; height: 100%; object-fit: cover; }
+#show:not(.tab-eps) #sh-poster-box { display: none; }
+
+.sh-bar { flex: 0 0 56px; height: 56px; margin-top: 22px; display: flex; align-items: stretch; border-bottom: 2px solid rgba(123, 75, 214, .75); }
+#sh-tabs { display: flex; gap: 14px; margin-left: -18px; }
+#sh-tabs button { position: relative; height: 50px; padding: 0 15px; font-size: 27px; font-weight: 700; color: var(--muted); background: transparent; }
+#sh-tabs button.active { color: var(--text); }
+#sh-tabs button.active::after { content: ""; position: absolute; left: 15px; right: 15px; bottom: -8px; height: 5px; background: var(--accent); }
+#sh-tabs button:focus { color: var(--text); border-color: var(--accent); background: rgba(255, 215, 94, .16); }
+#sh-prog { flex: 1 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: 18px; height: 50px; font-size: 22px; font-weight: 600; color: #cdc1f0; white-space: nowrap; }
+#sh-prog .mbar { flex: 0 0 190px; }
+#sh-prog-text:empty + .mbar, #show:not(.tab-eps) #sh-prog { display: none; }
+/* thin bar: how much was watched. Only scaled, never resized. */
+.mbar { display: block; height: 8px; border-radius: 999px; overflow: hidden; background: rgba(190, 170, 255, .3); }
+.mbar.hidden { display: none; }
+.mbar u { display: block; height: 100%; background: var(--accent); transform-origin: 0 0; transform: scaleX(0); }
+.mbar.full u { background: var(--ok); }
+
+.sh-pane { flex: 1 1 0; min-height: 0; margin-top: 18px; position: relative; display: none; }
+.tab-eps #sh-eps-pane { display: block; }
+.tab-info #sh-info-pane { display: flex; gap: 70px; margin-top: 34px; }
+.tab-rel #sh-rel-pane { display: block; margin-top: 28px; }
+/* Detalhes and Relacionados need the room: the hero keeps the title and its line */
+#show:not(.tab-eps) #sh-plot, #show:not(.tab-eps) #sh-act { display: none; }
+#show:not(.tab-eps) .sh-bar { margin-top: 26px; }
+
+/* seasons */
+.sh-line { display: flex; align-items: center; height: 58px; margin-bottom: 16px; }
+#sh-seasons { flex: 1 1 0; min-width: 0; overflow: hidden; }
+#sh-seasons .in { display: flex; gap: 14px; }
+.season { flex: 0 0 auto; height: 58px; padding: 0 28px; font-size: 25px; font-weight: 700; border-radius: 999px; display: flex; align-items: center; white-space: nowrap; background: rgba(70, 56, 104, .92); }
+.season small { font-size: 20px; font-weight: 600; margin-left: 12px; color: #cdc1f0; }
+.season .ico { display: none; }
+.season.done .ico { display: block; width: 28px; height: 28px; margin-right: 8px; color: var(--ok); }
+.season.active { background: #6a3bd8; }
+.season:focus { border-color: var(--accent); }
+.season.off { opacity: 0; }
+.season.fresh::after, .tag-new { content: 'novo'; flex: 0 0 auto; margin-left: 12px; padding: 0 11px; font-size: 18px; line-height: 28px; font-style: normal; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: #06301a; background: var(--ok); border-radius: 999px; }
+#sh-all { margin-left: 18px; background: transparent; border-color: rgba(190, 170, 255, .55); }
+#sh-all:focus { border-color: var(--accent); background: rgba(255, 215, 94, .16); }
+#sh-hint { flex: 0 0 auto; margin-left: 24px; font-size: 22px; color: #a99ad6; }
+
+/* episode rows: places and heights come from drawEps() */
+#sh-eps { position: relative; overflow: hidden; }
+#sh-eps .in { position: relative; }
+.ep { width: 100%; padding: 0 30px 0 0; display: flex; align-items: center; text-align: left; background: rgba(150, 115, 235, .1); }
+#sh-eps .ep { position: absolute; left: 0; }
+.ep .num { flex: 0 0 104px; text-align: center; font-size: 44px; font-weight: 800; color: #cdc1f0; font-variant-numeric: tabular-nums; }
+.ep .tx { flex: 1 1 auto; min-width: 0; margin: 0 32px; }
+.ep .t, .ep .m, .ep .p { display: block; overflow: hidden; }
+.ep .t { font-size: 31px; line-height: 40px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.ep .m { font-size: 22px; line-height: 30px; font-weight: 600; color: #bfb2e6; white-space: nowrap; text-overflow: ellipsis; }
+.ep .m .tag-new { display: inline-block; margin: 0 12px 0 0; line-height: 26px; }
+.ep .p { font-size: 23px; line-height: 32px; color: #ddd4f6; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; word-break: break-word; }
+.ep .p.hid { font-style: italic; color: #a99ad6; }
+.ep.big .p { -webkit-line-clamp: 2; }
+.ep .end { flex: 0 0 auto; min-width: 150px; display: flex; flex-direction: column; align-items: flex-end; font-size: 22px; line-height: 30px; font-weight: 700; white-space: nowrap; }
+.ep .len, .ep .chip { display: none; }
+.ep.big .len { display: block; font-size: 26px; line-height: 36px; }
+.ep .left { color: var(--accent); }
+.ep:focus .chip { display: block; margin-top: 8px; padding: 0 15px; font-size: 20px; line-height: 36px; border-radius: 999px; color: #1a1206; background: var(--accent); }
+.ep.big { background: rgba(150, 115, 235, .2); }
+.ep:focus { background: #37246f; border-color: var(--accent); }
+.ep:focus .num { color: var(--accent); }
+/* watched: the row steps back; under the cursor it reads like any other */
+.ep.seen:not(:focus) { background: rgba(150, 115, 235, .055); }
+.ep.seen:not(:focus) .t { color: #b9acdf; }
+.ep.seen:not(:focus) .m, .ep.seen:not(:focus) .p, .ep.seen:not(:focus) .num { color: #8d80b6; }
+.ep.seen:not(:focus) .pic { opacity: .6; }
+.ok-mark { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #06301a; background: var(--ok); }
+.ok-mark .ico { width: 28px; height: 28px; stroke-width: 3; }
+.ep .ok-mark { align-self: flex-end; }
+
+/* a 16:9 picture: still block while it comes; with none, the brand's gradient and the initials of the title */
+.pic { position: relative; flex: 0 0 auto; overflow: hidden; border-radius: var(--r); display: flex; align-items: center; justify-content: center; background: var(--sk); }
+.pic img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.pic .ini { display: none; font-size: 40px; font-weight: 800; color: rgba(255, 255, 255, .85); letter-spacing: 1px; }
+.pic.noimg { background: linear-gradient(135deg, #4a2f9a, #2b1a5c 60%, #6b4a2e); }
+.pic.noimg .ini { display: block; }
+.pic .ico { display: none; position: relative; width: 52px; height: 52px; color: #fff; }
+.secret .pic .ini { display: none; }
+.secret .pic .ico:nth-of-type(1) { display: block; width: 44px; height: 44px; color: #cdc1f0; }
+.ep:not(.secret):focus .pic .ico { display: block; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .8)); }
+.ep:not(.secret):focus .pic .ini { display: none; }
+.pic .mbar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0; background: rgba(30, 18, 58, .8); }
+
+/* waiting for the provider: still blocks in the shape and place of what will come */
+#detail.loading #sh-meta:empty, #detail.loading #sh-plot:empty, #detail.loading #sh-kicker:empty { background-repeat: no-repeat; border-radius: 0; }
+#detail.loading #sh-kicker:empty { width: 260px; background-image: linear-gradient(var(--sk), var(--sk)); background-size: 100% 20px; background-position: 0 5px; }
+#detail.loading #sh-meta:empty { width: 620px; background-image: linear-gradient(var(--sk), var(--sk)); background-size: 100% 28px; background-position: 0 6px; }
+#detail.loading #sh-plot:empty { background-image: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 24px, transparent 24px, transparent 38px); background-size: 100% 62px; }
+#detail.loading .sh-line::before { content: ""; width: 282px; height: 58px; border-radius: 999px; background: var(--sk); }
+#sh-eps .ep.sk { border-radius: var(--r); background: var(--sk); }
+/* another version of the same series on its way: its list stays, dimmed */
+#show.swap #sh-eps, #show.swap .sh-line { opacity: .35; }
+#sh-note { position: absolute; left: 0; top: 0; right: 0; padding: 60px 0; text-align: center; font-size: 28px; color: #ddd4f6; }
+#sh-note button { margin-top: 26px; height: 66px; padding: 0 34px; font-size: 26px; font-weight: 700; }
+#sh-note button:focus { border-color: var(--accent); background: rgba(255, 215, 94, .16); }
+
+/* Detalhes */
+.sh-info { flex: 1 1 0; min-width: 0; height: 100%; overflow: hidden; }
+#sh-full { font-size: 28px; line-height: 42px; color: #e2daf8; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+#sh-full.long { font-size: 23px; line-height: 34px; }
+#sh-facts { display: flex; flex-wrap: wrap; padding-top: 4px; }
+#sh-facts div { flex: 0 0 50%; min-width: 0; padding: 18px 40px 0 0; }
+#sh-facts .wide { flex-basis: 100%; }
+#sh-facts dt { font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #a99ad6; }
+#sh-facts dd { font-size: 27px; line-height: 38px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sh-more-wrap { flex: 0 0 650px; }
+#sh-more-wrap.hidden { display: none; }
+#sh-more-wrap h3 { font-size: 30px; line-height: 38px; margin-bottom: 16px; }
+#sh-more { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.simcard { display: block; text-align: left; overflow: hidden; background: #22143f; padding: 0 0 12px; }
+.simcard .pic { height: 156px; border-radius: 0; }
+.simcard .t, .simcard .m { display: block; padding: 0 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.simcard .t { margin-top: 10px; font-size: 25px; line-height: 34px; font-weight: 700; }
+.simcard .m { font-size: 21px; line-height: 28px; height: 28px; color: #bfb2e6; }
+.simcard:focus { border-color: var(--accent); background: #37246f; }
+#sh-more .simcard { width: 312px; margin-bottom: 24px; }
+/* Relacionados: two rows of nine, all on screen */
+#sh-rel { display: flex; flex-wrap: wrap; }
+#sh-rel .poster { flex: 0 0 11.11%; padding: 0 9px; margin-bottom: 12px; }
+#sh-rel { margin: 0 -9px; }
+
+/* side sheet: seasons or versions */
+#sh-side { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 3; background: rgba(10, 4, 20, .7); }
+#sh-side.hidden { display: none; }
+.sh-sheet { position: absolute; right: 0; top: 0; bottom: 0; width: 640px; padding: 56px 48px 40px; display: flex; flex-direction: column; background: #1e1138; border-left: 2px solid rgba(123, 75, 214, .8); }
+#sh-side-title { font-size: 44px; line-height: 56px; }
+#sh-side-sub { font-size: 23px; line-height: 34px; margin-bottom: 22px; color: #bfb2e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sh-side-list { flex: 1 1 0; min-height: 0; gap: 8px; padding: 6px 0; overflow: hidden; }
+#sh-side-hint { margin-top: auto; padding-top: 18px; font-size: 21px; line-height: 28px; color: #a99ad6; }
+.sh-card { flex: 0 0 var(--row-h, 134px); height: var(--row-h, 134px); padding: 0 24px 0 28px; text-align: left; display: flex; align-items: center; background: rgba(150, 115, 235, .13); }
+.sh-card .tx { flex: 1 1 auto; min-width: 0; margin-right: 22px; }
+.sh-card b { display: block; font-size: 31px; line-height: 40px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-card small { display: block; font-size: 22px; line-height: 30px; font-weight: 600; color: #cdc1f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sh-card .mbar { margin-top: 10px; }
+.sh-card .tag-new { margin-left: 0; }
+.sh-card.active { background: rgba(106, 59, 216, .5); }
+.sh-card:focus { border-color: var(--accent); background: #4a2f8f; }
+.sh-card.ver { flex-basis: 88px; height: 88px; }
+
+/* the same rows and cards over the video */
+#panel-body .ep.mini { flex: 0 0 var(--row-h, 88px); height: var(--row-h, 88px); padding: 0 16px 0 0; }
+.ep.mini .num { flex-basis: 60px; font-size: 28px; }
+.ep.mini .pic { width: 121px; height: 68px; }
+.ep.mini .pic .ini { font-size: 24px; }
+.ep.mini .pic .ico { width: 34px; height: 34px; }
+.ep.mini .tx { margin: 0 16px; }
+.ep.mini .t { font-size: 25px; line-height: 34px; }
+.ep.mini .m { font-size: 20px; line-height: 28px; }
+.ep.mini .p, .ep.mini .chip, .ep.mini .len { display: none; }
+.ep.mini .end { min-width: 0; font-size: 20px; }
+.ep.mini .ok-mark { width: 34px; height: 34px; }
+.ep.mini .ok-mark .ico { width: 22px; height: 22px; }
+.ep.mini.active { background: rgba(106, 59, 216, .5); }
+.ep.mini.active:focus { background: #4a2f8f; }
+#panel-head .pick { height: 52px; margin-top: 10px; padding: 0 22px; font-size: 22px; }
+.pick i { width: 10px; height: 10px; margin: -6px 0 0 14px; border-right: 3px solid currentColor; border-bottom: 3px solid currentColor; transform: rotate(45deg); }
+
+/* ==================== card over the last seconds ==================== */
+#up-next { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 7; }
+#up-next.hidden { display: none; }
+#un-now { position: absolute; left: 72px; bottom: 62px; max-width: 900px; text-shadow: 0 2px 8px #000; }
+#un-now span { display: block; font-size: 23px; line-height: 34px; color: #d5caf5; }
+#un-now b { display: block; font-size: 30px; line-height: 42px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#un-card { position: absolute; right: 72px; bottom: 60px; width: 800px; padding: 28px; border-radius: var(--r); background: #1e1138; border: 2px solid rgba(255, 215, 94, .55); box-shadow: 0 14px 40px rgba(0, 0, 0, .6); }
+.un-top { display: flex; }
+#un-pic { width: 180px; height: 270px; margin-right: 30px; }
+#un-pic .ini { font-size: 64px; }
+#un-pic .ico { display: block; }
+.un-text { flex: 1 1 0; min-width: 0; }
+.un-k { display: flex; align-items: center; height: 32px; }
+#un-k { flex: 0 0 auto; font-size: 22px; line-height: 32px; font-weight: 800; text-transform: uppercase; color: var(--accent); font-variant-numeric: tabular-nums; }
+#un-bar { flex: 1 1 0; margin-left: 22px; }
+#un-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; font-size: 40px; line-height: 50px; }
+#un-meta { margin-top: 4px; font-size: 23px; line-height: 34px; font-weight: 600; color: #cdc1f0; }
+#un-plot { margin-top: 4px; font-size: 23px; line-height: 34px; color: #e2daf8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#un-act { display: flex; gap: 16px; margin-top: 20px; }
+#un-act button { height: 72px; padding: 0 30px; font-size: 27px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; background: rgba(150, 115, 235, .24); }
+#un-act button.primary { background: linear-gradient(145deg, var(--accent), var(--accent-2)); }
+#un-act button:not(.primary):focus { border-color: var(--accent); background: #4a2f8f; }
+#un-more h4 { margin: 18px 0 10px; font-size: 23px; line-height: 32px; color: #cdc1f0; }
+#un-more.hidden { display: none; }
+#un-sim { display: flex; gap: 16px; }
+#un-sim .simcard { flex: 1 1 0; min-width: 0; padding-bottom: 8px; }
+#un-sim .pic { height: 104px; }
+#un-sim .t { margin-top: 6px; padding: 0 12px; font-size: 21px; line-height: 30px; }
+#un-sim .m { display: none; }
+/* the next episode: its picture across the card, the text under it */
+#up-next.next #un-card { width: 660px; }
+.next .un-top { display: block; }
+.next #un-pic { width: 100%; height: 250px; margin: 0 0 18px; }
+.next #un-title { -webkit-line-clamp: 1; }
+
+/* reduced: more rows, and nothing under 18 px on the screen (20.5 px here) */
+.ui-small .season small, .ui-small .ep:focus .chip, .ui-small #sh-meta b, .ui-small #sh-facts dt, .ui-small .ep.mini .m, .ui-small .ep.mini .end { font-size: 21px; }
+.ui-small #sh-rel { margin: 0 -14px; }
+.ui-small #sh-rel .poster { padding: 0 14px; }
+/* enlarged: a compact hero (no line above the title, one line of synopsis) */
+.ui-big #show { padding: 32px 62px 28px; }
+.ui-big #sh-kicker { display: none; }
+.ui-big #sh-title { flex-basis: 88px; height: 88px; line-height: 88px; max-width: 1180px; }
+.ui-big #sh-plot { flex-basis: 38px; height: 38px; margin-top: 4px; -webkit-line-clamp: 1; max-width: 1080px; }
+.ui-big #sh-act { flex-basis: 66px; height: 66px; margin-top: 14px; }
+.ui-big #sh-act button { height: 66px; }
+.ui-big .sh-bar { margin-top: 14px; }
+.ui-big #show:not(.tab-eps) .sh-bar { margin-top: 14px; }
+.ui-big .sh-line { height: 54px; margin-bottom: 12px; }
+.ui-big .season { height: 54px; }
+.ui-big .sh-pane { margin-top: 14px; }
+.ui-big #sh-poster-box { right: 62px; top: 80px; width: 166px; height: 249px; }
+.ui-big .tab-info #sh-info-pane { gap: 44px; margin-top: 22px; }
+.ui-big .tab-rel #sh-rel-pane { margin-top: 18px; }
+.ui-big #sh-full { font-size: 25px; line-height: 36px; }
+.ui-big #sh-full.long { font-size: 21px; line-height: 30px; }
+.ui-big #sh-facts div { padding-top: 12px; }
+.ui-big #sh-facts dd { font-size: 25px; line-height: 34px; }
+.ui-big #sh-more-wrap { flex-basis: 560px; }
+.ui-big #sh-more .simcard { width: 270px; margin-bottom: 16px; }
+.ui-big #sh-more .pic { height: 122px; }
+.ui-big #sh-rel { margin: 0 -11px; }
+.ui-big .ep.mini .pic { width: 107px; height: 60px; }
+.ui-big #sh-rel .poster { padding: 0 11px; margin-bottom: 4px; }
+.ui-big #sh-rel .title { font-size: 18px; line-height: 22px; height: 24px; margin-top: 4px; -webkit-line-clamp: 1; }
+.ui-big .sh-sheet { width: 580px; padding: 40px 40px 28px; }
+.ui-big #un-card { right: 62px; bottom: 44px; }
+.ui-big #un-now { left: 62px; bottom: 46px; max-width: 760px; }

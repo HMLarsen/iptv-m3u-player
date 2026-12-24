@@ -61,21 +61,30 @@ fs.mkdirSync(OUT, { recursive: true });
   await key('ArrowRight', 4); await shot('film-seeking'); await key('Enter'); await sleep(300); await ev(() => showOverlay('menu')); await shot('film-menu');
   await ev(() => menuAction('about')); await shot('film-panel-about'); await key('Escape'); await ev(() => menuAction('subs')); await shot('film-panel-subtitles'); await key('Escape');
   await ev(() => menuAction('pause')); await shot('film-paused'); await ev(() => { menuAction('pause'); hideOverlay(); });
-  await ev(() => { __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('film-up-next'); await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('film-page-resume');
+  await ev(() => { __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('film-end'); await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('film-page-resume');
   await ev(() => closeDetail());
   // ---- series
   await ev(() => switchTab('series', true)); await sleep(900); await shot('series-home');
-  await ev(() => { openDetail(getIndex(data.series.items).visible.filter(s => /Mist/.test(s.name))[0] || getIndex(data.series.items).visible[0]); });
-  for (let i = 0; i < 30 && !(await ev(() => !!(ui.detail && ui.detail.seasons && ui.detail.seasonKeys.length))); i++) await sleep(200);
-  await shot('series-page'); await key('ArrowDown', 3); await shot('series-episodes');
-  // the episode picture's other states: none, hidden by the setting, and a season change waiting for its cover
-  await p.evaluate(() => { const d = ui.detail, eps = d.seasons[d.season]; d.__img = eps[4].image; eps[4].image = ''; focusEl(document.querySelectorAll('#detail-episodes .ep')[4]); }); await sleep(500); await shot('series-episode-no-picture');
-  await p.evaluate(() => { const d = ui.detail, eps = d.seasons[d.season]; eps[4].image = d.__img; settings.hideEpImages = true; focusEl(document.querySelectorAll('#detail-episodes .ep')[6]); }); await sleep(500); await shot('series-episode-picture-hidden');
-  await p.evaluate(() => { settings.hideEpImages = false; focusEl(document.querySelectorAll('#detail-episodes .ep')[2]); $('detail').classList.add('season-load'); hideEpisodeInfo(); }); await sleep(300); await shot('series-season-loading');
-  await p.evaluate(() => { $('detail').classList.remove('season-load'); focusEl(document.querySelectorAll('#detail-episodes .ep')[2]); }); await sleep(600);
-  await ev(() => { playEpisode(ui.detail.seasonKeys[0], 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900);
-  await ev(() => showOverlay('menu')); await shot('episode-menu'); await ev(() => menuAction('episodes')); await shot('episode-panel-episodes'); await ev(() => openEpisodesPanel('2', true)); await shot('episode-panel-other-season'); await key('Escape'); await ev(() => menuAction('about')); await shot('episode-panel-about'); await key('Escape'); await ev(() => { hideOverlay(); __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('episode-up-next');
-  await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('series-page-after-watching'); await ev(() => closeDetail());
+  // the page of a series: in progress, episodes, another season (its own cover and text), the two other tabs
+  const series = async name => { await ev(n => { if (ui.detail) closeDetail(); switchTab('series', true); openDetail(data.series.items.find(x => x.name.indexOf(n) === 0)); }, name); await p.waitForFunction(() => (ui.detail.seasons && ui.detail.seasonKeys.length) || !$('sh-note').classList.contains('hidden')); await sleep(700); };
+  await series('Série C'); await ev(() => { const d = ui.detail, k = d.item.key, e = d.seasons[1]; setSeen(k, e[0].id, true); setSeen(k, e[1].id, true); resume.series[k] = { ep: e[2].id, season: '1', num: 3, pos: 1800000, dur: 2520000, t: Date.now() + 5000, p: { [e[2].id]: [1800, 2520] } }; setSeason('1'); updateShowButtons(); }); await shot('series-page');
+  await key('ArrowDown', 2); await shot('series-seasons'); await key('ArrowDown', 3); await shot('series-episodes');
+  await key('Escape'); await key('ArrowRight'); await key('Enter'); await shot('series-season-2');
+  await key('Escape'); await key('ArrowUp'); await key('ArrowRight'); await key('Enter'); await key('ArrowDown'); await shot('series-details'); await key('ArrowUp'); await key('ArrowRight'); await key('Enter'); await key('ArrowDown'); await shot('series-related');
+  // many seasons and their sheet; a season of 40 episodes; a poor list; spoilers hidden; versions; no answer; waiting
+  await series('Série T'); await ev(() => { const d = ui.detail, k = d.item.key; d.seasons[1].concat(d.seasons[2].slice(0, 3)).forEach(e => setSeen(k, e.id, true)); setSeason('2'); updateShowButtons(); }); await shot('series-many-seasons');
+  await key('ArrowDown', 2); await key('Enter'); await shot('series-sheet'); await key('ArrowDown', 7); await shot('series-sheet-lower'); await key('Escape', 2);
+  await series('Série U'); await key('ArrowDown', 22); await shot('series-forty-episodes'); await key('Escape'); await key('ArrowRight'); await key('Enter'); await shot('series-details-long');
+  await series('Série V'); await key('ArrowDown', 3); await shot('series-only-names');
+  await ev(() => { settings.hideEpImages = true; }); await series('Série D'); await key('ArrowDown', 3); await shot('series-spoilers-hidden'); await ev(() => { settings.hideEpImages = false; });
+  await series('Dark'); await key('ArrowRight', 2); await key('Enter'); await shot('series-versions'); await key('Escape'); await series('Série W'); await key('ArrowDown', 2); await shot('series-no-answer');
+  await ev(() => { closeDetail(); const real = apiGet; window.__real = real; apiGet = () => new Promise(() => {}); openDetail(data.series.items[5]); }); await shot('series-waiting'); await ev(() => { apiGet = window.__real; });
+  // ---- episodes over the video, and the cards over the last seconds
+  await series('Série C'); await ev(() => { playEpisode('1', 0, 0); }); await sleep(1200); await ev(() => { __av.setPos(20000); hideOverlay(); }); await sleep(900);
+  await ev(() => showOverlay('menu')); await shot('episode-menu'); await ev(() => menuAction('episodes')); await shot('episode-panel-episodes'); await key('ArrowUp'); await key('Enter'); await shot('episode-panel-seasons'); await key('ArrowDown'); await key('Enter'); await shot('episode-panel-other-season'); await key('Escape'); await ev(() => menuAction('about')); await shot('episode-panel-about'); await key('Escape');
+  const last = async (season, index) => { await ev(a => { hideOverlay(); playEpisode(a[0], a[1], 0); }, [season, index]); await sleep(1300); await ev(() => { __av.setPos(player.dur - 15000); }); await sleep(1000); };
+  await last('1', 2); await shot('episode-next'); await key('ArrowRight'); await shot('episode-next-stopped'); await last('1', 7); await shot('episode-next-season'); await last('3', 7); await key('ArrowDown'); await shot('episode-end-of-series');
+  await ev(() => { exitFullscreen(); }); await sleep(400); await shot('series-page-after-watching'); await ev(() => closeDetail());
   // ---- search
   await ev(() => openSearch('all')); await shot('search-empty'); await p.keyboard.press('a'); await sleep(600); await shot('search-results'); await key('ArrowRight', 6); await key('ArrowDown', 2); await shot('search-results-lower');
   await key('Escape'); await key('Escape'); await ev(() => { switchTab('live', true); openSearch('live'); }); await p.keyboard.press('a'); await sleep(600); await shot('search-channels'); await key('Escape'); await key('Escape');

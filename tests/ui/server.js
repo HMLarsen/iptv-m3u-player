@@ -23,6 +23,8 @@ for (let i = 0; i < 150; i++) movies.push({num:i+1,name:['Zona de Risco','Amor e
 const serCats = [{category_id:'20',category_name:'Séries Drama'},{category_id:'21',category_name:'Séries Comédia'}];
 const series = [];
 for (let i = 0; i < 24; i++) series.push({num:i+1,name:'Série '+String.fromCharCode(65+i)+' — O Mistério',series_id:7000+i,cover:'/img/poster'+(i%7)+'.svg',plot:'Uma história sobre '+i+' pessoas tentando resolver um mistério numa cidade pequena.',cast:'Fulano, Beltrana',genre:'Drama',releaseDate:'2021-03-0'+(1+i%9),rating:'8',last_modified:String(1700000000+i*1000),category_id:String(20+(i%2))});
+// Four of them are special (see seriesInfo): many seasons, a very long season, nothing but names, no answer.
+Object.assign(series[21], {cover:'',plot:'',cast:'',genre:'',releaseDate:'',rating:''});
 series.push({num:90,name:'Dark',youtube_trailer:'ScKdFRBJhyY',series_id:7500,cover:'/img/poster1.svg',plot:'p',genre:'Drama',releaseDate:'2017-01-01',rating:'9',tmdb:'70523',last_modified:'1700300000',category_id:'20'});series.push({num:91,name:'Dark [L]',series_id:7501,cover:'/img/poster1.svg',plot:'p',genre:'Drama',releaseDate:'2017-01-01',rating:'9',tmdb:'70523',last_modified:'1700300001',category_id:'21'});
 series.push({num:95,name:'Our Last Crusade',year:'2020',series_id:7600,cover:'https://image.tmdb.org/t/p/w600/samePosterAAAAAAAA.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:96,name:'The Gorilla God',year:'2025',series_id:7601,cover:'https://image.tmdb.org/t/p/w600/samePosterAAAAAAAA.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:97,name:'A Couple of Cuckoos',year:'2022',series_id:7602,cover:'https://image.tmdb.org/t/p/w600/cuckooPosterBBBB.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});series.push({num:98,name:'Kakkou no Iinazuke',year:'2022',series_id:7603,cover:'https://image.tmdb.org/t/p/w600/cuckooPosterBBBB.jpg',plot:'p',rating:'7',last_modified:'1',category_id:'20'});
 // Optional bulk catalogue for load and memory tests: BULK=1 adds a provider-sized library.
@@ -60,6 +62,22 @@ function svg(label, w, h, hue) {
   label = String(label).replace(/[^\w .-]/g, '');   // the label comes from the request: letters and digits only
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="hsl(${hue},55%,35%)"/><text x="50%" y="52%" font-family="Arial" font-size="${Math.round(w/7)}" fill="#fff" text-anchor="middle">${label}</text></svg>`;
 }
+// 'Série T': twelve seasons with their own covers, and specials; 'U': one season of 40 episodes; 'V': only what a
+// poor list has (raw file names, no picture, date or synopsis); 'W': the provider answers with an error.
+const LONG = 'A venda do porto é anunciada e os irmãos voltam à cidade depois de anos afastados, sem saber que um documento antigo guardado no barco do pai muda a divisão da herança e põe todo mundo contra todo mundo.';
+function seriesInfo(n) {
+  const ep = (s, e, more) => Object.assign({ id: String(5000000 + n * 100000 + s * 1000 + e), episode_num: e, title: 'Capítulo ' + e, container_extension: 'mp4', added: String(Math.floor(Date.now() / 1000) - 90 * 86400), info: { duration: '00:4' + (e % 10) + ':00', plot: e % 3 ? LONG : 'Uma tempestade fecha a barra.', movie_image: '/img/backdrop.svg', release_date: (2009 + s) + '-0' + (1 + e % 9) + '-1' + (e % 9) } }, more);
+  const list = (s, count, more) => Array.from({ length: count }, (x, i) => ep(s, i + 1, more && more(i + 1)));
+  const info = { name: 'x', plot: LONG + ' ' + LONG, cast: 'Ana Silva, João Souza, Carla Dias, Pedro Lima, Marta Rocha, Luís Prado, Bia Nunes, Caio Reis', genre: 'Drama, Crime', director: 'M. Diretor', releaseDate: '2010-03-01', rating: '8.1', backdrop_path: ['/img/backdrop.svg'] };
+  if (n === 19) {
+    const episodes = {}, seasons = [];
+    for (let s = 0; s <= 12; s++) { episodes[s] = list(s, s ? 10 : 2); if (s) seasons.push({ season_number: s, air_date: (2009 + s) + '-05-02', cover: '/img/poster' + (s % 7) + '.svg', overview: s % 2 ? '' : 'Na temporada ' + s + ', o novo dono do porto assume o cais e a família precisa escolher entre vender o barco ou enfrentar a dívida que ninguém sabia que existia até agora.' }); }
+    return { seasons, info, episodes };
+  }
+  if (n === 20) return { seasons: [], info, episodes: { 1: list(1, 40) } };
+  if (n === 21) return { seasons: [], info: {}, episodes: { 1: list(1, 5, e => ({ title: 'Série V - S01E0' + e + (e === 2 ? ' - O Farol' : ''), info: {} })) } };
+  return n === 22 ? 'fail' : null;
+}
 function handle(req, res) {
   const u = url.parse(req.url, true);
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -79,6 +97,9 @@ function handle(req, res) {
       case 'get_series': out = series; break;
       case 'get_vod_info': out = {info:{plot:'Um agente aposentado é chamado para uma última missão que muda tudo o que ele sabia sobre o passado.',genre:'Ação, Suspense',cast:'Ana Silva, João Souza, Carla Dias, Pedro Lima, Marta Rocha, Luís Prado',director:'M. Diretor',youtube_trailer:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',releasedate:'2019-05-02',duration:'01:52:10',rating:'7.4',country:'Brasil',age:'14',bitrate:4210,video:{width:1920,height:1080,codec_name:'h264'},audio:{codec_name:'aac',channels:6},backdrop_path:['/img/backdrop.svg']},movie_data:{stream_id:+q.vod_id}}; break;
       case 'get_series_info': {
+        const special = seriesInfo(+q.series_id - 7000);
+        if (special === 'fail') { res.statusCode = 500; res.end('no'); return; }
+        if (special) { out = special; break; }
         const eps = {};
         for (let s = 1; s <= 3; s++) { eps[s] = []; for (let e = 1; e <= 8; e++) eps[s].push({id:String(900000+ (+q.series_id)*100 + s*10+e),episode_num:e,title:'Capítulo '+e,container_extension:'mp4',added:String(Math.floor(Date.now()/1000) - (s === 3 && e >= 7 ? 86400 : 90 * 86400)),subtitles:[],info:{duration:'00:4'+e+':00',duration_secs:2400+e*60,plot:e % 2 ? 'Sinopse do episódio ' + e + ' da temporada ' + s + '.' : '',movie_image:e % 2 ? '/img/backdrop.svg' : '',release_date:e % 2 ? '2017-12-0' + e : '',rating:e === 1 ? '8.4' : ''}}); }
         // seasons 1 and 2 are described by the provider (the second with its own cover); the third is not
