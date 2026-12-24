@@ -35,7 +35,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const film = getIndex(data.movies.items).visible[5]; openDetail(film); await wait(800);
       // a long synopsis and many names: the panel must still fit
       const info = data.infoCache[currentVariant(film).key]; if (info && info.info) { info.info.plot = 'Uma sinopse comprida para ocupar várias linhas do painel. '.repeat(12); info.info.cast = 'Ana Maria Silva Santos, João Pedro Souza Lima, Carla Dias Prado, Pedro Lima, Marta Rocha, Luís Prado'; }
-      document.getElementById('detail-play').click(); await wait(1200); __av.setPos(1500000); showOverlay('menu'); await wait(900); }, sc);
+      document.getElementById('sh-play').click(); await wait(1200); __av.setPos(1500000); showOverlay('menu'); await wait(900); }, sc);
     const fl = await lines(), fm = await fits();
     console.log('size ' + sc + ' film   :', JSON.stringify(fl), JSON.stringify(fm));
     const filmName = await p.evaluate(() => player.item.name);

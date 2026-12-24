@@ -61,12 +61,12 @@ arrows, OK and Back; there are no colour-button functions.
   for series, genre.
 - Versions of the same title (dubbed, subtitled, 4K, extended) are grouped
   and chosen on the title page.
-- **Film page** with year, runtime, rating, age rating, synopsis, a card
-  of facts (release, country, file details) closed by labelled rows of
-  genres, direction and cast, and a row of **similar titles**. Each field
-  appears only when the provider sends it. A title with a single version
-  still says what it is ("Legendado · FHD"). Buttons, in order: watch,
-  trailer, watched, favourite.
+- **Film page**, on the same layout as the series: genres, title, year,
+  rating, length, age rating and versions (the one in use filled), the
+  synopsis, the poster and one row of buttons: watch ("Continuar · faltam
+  1h 30min"), from the start, watched, favourite, versions, trailer. Two
+  tabs: **Detalhes** (release, country, cast, genres, direction, category,
+  file) and **Relacionados**. A field appears only when the provider sends it.
 - **Series page:** wide picture, title, year, rating, seasons and versions (the one in use filled),
   synopsis, and a main button that names the episode it opens
   ("Continuar T1 E3 · faltam 12 min"): the one stopped halfway, else the

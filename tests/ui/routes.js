@@ -1,4 +1,4 @@
-// Back retraces the way: title pages opened from "Parecidos" return to the title they came from.
+// Back retraces the way: title pages opened from "Relacionados" return to the title they came from.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -11,9 +11,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(1500);
   const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(110); } };
   const st = () => p.evaluate(() => ({ title: ui.detail ? ui.detail.item.name : null, trail: ui.detailTrail.length, zone: zoneName(zoneOf(document.activeElement)) || '', key: document.activeElement.getAttribute('data-key') || document.activeElement.id || '', search: !!ui.search }));
-  const openSimilar = async n => { // focus the n-th card of "Parecidos" with the remote and press OK
-    await p.waitForFunction(() => document.querySelectorAll('#detail-similar [data-focusable]').length > 2, null, { timeout: 8000 });
-    await p.evaluate(() => focusZone('detail-similar')); await key('ArrowRight', n); const k = (await st()).key; await key('Enter'); await sleep(700); return k;
+  const openSimilar = async n => { // focus the n-th card of "Relacionados" with the remote and press OK
+    await p.waitForFunction(() => document.querySelectorAll('#sh-rel [data-focusable]').length > 2, null, { timeout: 8000 });
+    await p.evaluate(() => { showTab('rel'); focusZone('sh-rel'); }); await key('ArrowRight', n); const k = (await st()).key; await key('Enter'); await sleep(700); return k;
   };
 
   for (const tab of ['movies']) {
@@ -24,7 +24,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (!a.title || a.title === b1.title || b1.title === c.title || c.trail !== 2) bad(tab + ': opening similar titles must stack two pages');
     await key('Escape'); await sleep(900); const r1 = await st();
     console.log(tab, 'back 1:', JSON.stringify(r1));
-    if (r1.title !== b1.title || r1.zone !== 'detail-similar' || r1.key !== k2) bad(tab + ': first Back must return to the second title, on the card that was opened');
+    if (r1.title !== b1.title || r1.zone !== 'sh-rel' || r1.key !== k2) bad(tab + ': first Back must return to the second title, on the card that was opened');
     await key('Escape'); await sleep(900); const r2 = await st();
     console.log(tab, 'back 2:', JSON.stringify(r2));
     if (r2.title !== a.title || r2.key !== k1) bad(tab + ': second Back must return to the first title');
@@ -41,7 +41,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // playing in between: title > similar > play > Back (leaves fullscreen) > Back (first title)
   await p.evaluate(() => switchTab('movies', true)); await sleep(700); await p.evaluate(() => focusVodContent()); await key('Enter'); await sleep(700);
   const first = (await st()).title; await openSimilar(1); const second = (await st()).title;
-  await p.evaluate(() => document.getElementById('detail-play').focus()); await key('Enter'); await sleep(1500);
+  await p.evaluate(() => { showTab('info'); document.getElementById('sh-play').focus(); }); await key('Enter'); await sleep(1500);
   const playing = await p.evaluate(() => !!player.item && ui.full !== false);
   await key('Escape'); await sleep(300); await key('Escape'); await sleep(700);
   let s1 = await st(); if (s1.title === null || !playing) bad('after playing, Back must leave the video and stay on the title page: ' + JSON.stringify(s1));

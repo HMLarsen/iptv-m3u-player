@@ -51,13 +51,13 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   // ---- watched films: by hand, by reaching 90 %, mark on the cover, filter
   await p.evaluate(() => { stopVideo(); switchTab('movies', true); }); await sleep(500);
   const film = await p.evaluate(() => { const it = getIndex(data.movies.items).visible[3]; openDetail(it); return it.key; }); await sleep(500);
-  check('watched button on a film page', await shown('detail-watched'), await p.evaluate(() => document.getElementById('detail-watched').textContent));
-  await p.evaluate(() => document.getElementById('detail-watched').click()); await sleep(150);
-  check('marked by hand', await p.evaluate(k => !!watched[k] && document.getElementById('detail-watched').textContent === 'Assistido', film));
+  check('watched button on a film page', await shown('sh-watched'), await p.evaluate(() => document.getElementById('sh-watched').textContent));
+  await p.evaluate(() => document.getElementById('sh-watched').click()); await sleep(150);
+  check('marked by hand', await p.evaluate(k => !!watched[k] && document.getElementById('sh-watched').textContent === 'Assistido', film));
   await p.screenshot({ path: __dirname + '/out/extras-watched-detail.jpg', type: 'jpeg', quality: 70 });
-  await p.evaluate(() => document.getElementById('detail-watched').click()); await sleep(150);
+  await p.evaluate(() => document.getElementById('sh-watched').click()); await sleep(150);
   check('unmarked by hand', await p.evaluate(k => !watched[k], film));
-  await p.evaluate(() => document.getElementById('detail-play').click()); await sleep(900);
+  await p.evaluate(() => document.getElementById('sh-play').click()); await sleep(900);
   await p.evaluate(() => { __av.setPos(5500000); }); await sleep(900);
   await p.evaluate(() => { saveResume(); exitFullscreen(); closeDetail && closeDetail(); }); await sleep(400);
   check('marked at 90 %', await p.evaluate(k => !!watched[k], film));

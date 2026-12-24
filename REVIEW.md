@@ -141,6 +141,13 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Films on the page of the series, 24 December 2026 (3.11.0).** Asked by the owner. Films and series now share one page
+(`#show`); the old film page, its styles and its placeholders are gone. Found while looking at the pictures and fixed: six
+buttons ran under the poster (it now ends above them) and the longest synopsis showed a cut line at the reduced size.
+Full UI suite green; nine scripts that touch the page also in Chromium 76; both engines compared over 91 screens at the
+three sizes (no page errors, none over the limit); CodeQL only with the two known results; `npm run perf`: series page
+53 ms with the CPU six times slower, no memory growth. **To confirm on both TVs:** the film page.
+
 **Settings by whole rows, main button of a series, 24 December 2026 (3.10.3).** Headings and options of the settings are now
 rows of one height and the list moves by whole rows (`tests/ui/settings-card.js` goes down and back up at the three sizes
 and fails on a cut row). The main button of a series goes on after the furthest episode watched: marking 1 after 10 sent

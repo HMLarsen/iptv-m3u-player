@@ -36,25 +36,22 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const tab of ['movies']) {
     await p.evaluate(t => { data.infoCache = {}; switchTab(t, true); }, tab); await sleep(800);
     await p.evaluate(t => openDetail(getIndex(data[t].items).visible[7]), tab); await sleep(120);
-    const early = await p.evaluate(() => { const h = id => Math.round(document.getElementById(id).getBoundingClientRect().height); const bg = (id, pseudo) => getComputedStyle(document.getElementById(id), pseudo || null).backgroundImage;
-      return { loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent ? 'text' : h('detail-plot'), plotBg: /gradient/.test(bg('detail-plot')),
-        facts: document.querySelectorAll('#detail-facts .fact.sk').length === 8 && document.querySelectorAll('#detail-facts .fact:not(.sk)').length === 0 && document.querySelectorAll('#detail-chips .sk').length === 3 && document.querySelectorAll('#detail-chips span:not(.sk)').length === 0 && document.getElementById('detail-similar-wrap').classList.contains('sk') && getComputedStyle(document.querySelector('#detail-similar-wrap h3')).color === 'rgba(0, 0, 0, 0)',
-        sim: document.querySelectorAll('#detail-similar .poster.sk').length, simShown: !document.getElementById('detail-similar-wrap').classList.contains('hidden'),
-        focus: document.activeElement.id, moving: (document.getAnimations ? document.getAnimations() : []).filter(a => a.effect && a.effect.target && document.getElementById('detail').contains(a.effect.target)).length }; });
+    const early = await p.evaluate(() => { const el = id => document.getElementById(id), h = id => Math.round(el(id).getBoundingClientRect().height), block = id => !el(id).textContent && h(id) >= 28 && /gradient/.test(getComputedStyle(el(id)).backgroundImage);
+      return { loading: el('detail').classList.contains('loading'), waiting: ['sh-kicker', 'sh-meta', 'sh-plot', 'sh-facts'].filter(block), actTop: el('sh-act').offsetTop, facts: h('sh-facts'),
+        sim: document.querySelectorAll('#sh-more .simcard.sk').length, title: el('sh-title').textContent.length > 0,
+        focus: document.activeElement.id, moving: (document.getAnimations ? document.getAnimations() : []).filter(a => a.effect && a.effect.target && el('show').contains(a.effect.target) && a.effect.target.id !== 'sh-poster-box').length }; });
     console.log(tab, 'loading :', JSON.stringify(early));
-    if (!early.loading || !early.facts || early.sim !== 10 || !early.simShown || early.focus !== 'detail-play') bad(tab + ': placeholders while loading');
-    if (early.plot !== 'text' && (early.plot < 100 || !early.plotBg)) bad(tab + ': synopsis placeholder');
+    if (!early.loading || early.waiting.length !== 4 || early.facts < 200 || early.sim !== 2 || !early.title || early.focus !== 'sh-play') bad(tab + ': placeholders while loading');
     if (early.moving) bad(tab + ': placeholders must not be animated');
     await p.screenshot({ path: __dirname + '/out/skeleton-film-page.jpg', type: 'jpeg', quality: 72 });
     await sleep(600);
-    const mid = await p.evaluate(() => ({ sk: document.querySelectorAll('#detail-similar .poster.sk').length, real: document.querySelectorAll('#detail-similar [data-focusable]').length }));
+    const mid = await p.evaluate(() => ({ sk: document.querySelectorAll('#sh-more .sk').length, real: document.querySelectorAll('#sh-more [data-focusable]').length }));
     if (mid.sk !== 0 || mid.real < 1) bad(tab + ': similar titles must replace their placeholders: ' + JSON.stringify(mid));
     await sleep(1500);
-    const late = await p.evaluate(() => ({ loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent.length, after: getComputedStyle(document.getElementById('detail-facts'), '::after').content }));
+    const late = await p.evaluate(() => ({ loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('sh-plot').textContent.length, facts: document.getElementById('sh-facts').children.length, sk: document.querySelectorAll('#show .sk').length, actTop: document.getElementById('sh-act').offsetTop }));
     console.log(tab, 'loaded  :', JSON.stringify(late));
-    const left = await p.evaluate(() => document.querySelectorAll('#detail .sk').length + (document.getElementById('detail-facts').children.length ? 0 : 100));
-    if (left) bad(tab + ': shaped placeholders must be replaced by the facts: ' + left);
-    if (late.loading || late.after !== 'none') bad(tab + ': placeholders must go when the details arrive');
+    if (late.loading || late.sk || !late.facts || !late.plot) bad(tab + ': placeholders must go when the details arrive');
+    if (late.actTop !== early.actTop) bad(tab + ': the buttons moved when the details arrived');
     await p.evaluate(() => closeDetail()); await sleep(300);
   }
   // ---- another version of the same title: the page stays put (same work), only the file's details change
@@ -63,16 +60,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const has = await p.evaluate(t => { const it = data[t].items.find(i => i.variants && i.variants.length > 1); if (!it) return false; openDetail(it); return true; }, tab);
     if (!has) { bad(tab + ': no title with two versions in the mock'); continue; }
     await sleep(900);
-    const before = await p.evaluate(() => { const sim = document.querySelector('#detail-similar [data-focusable]'); if (sim) sim.__mark = 1; window.__delay = 1200;
-      const st = { plot: document.getElementById('detail-plot').textContent, title: document.getElementById('detail-title').textContent, poster: document.getElementById('detail-poster').src, sims: document.querySelectorAll('#detail-similar [data-focusable]').length, simTop: Math.round(document.getElementById('detail-similar-wrap').getBoundingClientRect().top), back: document.getElementById('detail-backdrop').__url };
-      setVodVariant(ui.detail.item.sel === 0 ? 1 : 0); return st; });
-    await sleep(250);
-    const during = await p.evaluate(() => ({ loading: document.getElementById('detail').classList.contains('loading'), plot: document.getElementById('detail-plot').textContent, sims: document.querySelectorAll('#detail-similar [data-focusable]').length, same: !!(document.querySelector('#detail-similar [data-focusable]') || {}).__mark, sk: document.querySelectorAll('#detail-similar .sk').length, simTop: Math.round(document.getElementById('detail-similar-wrap').getBoundingClientRect().top), facts: getComputedStyle(document.getElementById('detail-facts'), '::after').content, focus: document.activeElement.getAttribute('data-variant') }));
-    await sleep(1500);
-    const after = await p.evaluate(() => ({ any: document.getElementById('detail').className, plot: document.getElementById('detail-plot').textContent, title: document.getElementById('detail-title').textContent, poster: document.getElementById('detail-poster').src, same: !!(document.querySelector('#detail-similar [data-focusable]') || {}).__mark, simTop: Math.round(document.getElementById('detail-similar-wrap').getBoundingClientRect().top), back: document.getElementById('detail-backdrop').__url, sel: ui.detail.item.sel }));
-    console.log(tab, 'version :', JSON.stringify(during), JSON.stringify({ simTop: [before.simTop, after.simTop], sel: after.sel }));
-    if (during.loading || during.sk || !during.same || during.sims !== before.sims || during.plot !== before.plot || during.facts !== 'none' || during.simTop !== before.simTop || during.focus === null) bad(tab + ': choosing another version must not redraw the page or the similar titles');
-    if (/loading/.test(after.any) || !after.same || after.title !== before.title || after.poster !== before.poster || after.back !== before.back || (before.plot && after.plot !== before.plot)) bad(tab + ': after the other version loads, title, picture, synopsis and similar titles are the same');
+    const state = () => p.evaluate(() => { const el = id => document.getElementById(id), sim = document.querySelector('#sh-more [data-focusable]');
+      return { loading: el('detail').classList.contains('loading'), sk: document.querySelectorAll('#show .sk').length, same: !!(sim || {}).__mark, plot: el('sh-plot').textContent, title: el('sh-title').textContent, poster: el('sh-poster').src, facts: el('sh-facts').children.length,
+        simTop: Math.round(el('sh-more-wrap').getBoundingClientRect().top), back: el('detail-backdrop').__url, on: el('sh-vers').querySelectorAll('.on').length, sheet: !el('sh-side').classList.contains('hidden'), focus: document.activeElement.id, sel: ui.detail.item.sel }; });
+    await p.evaluate(() => { const sim = document.querySelector('#sh-more [data-focusable]'); if (sim) sim.__mark = 1; window.__delay = 1200; document.getElementById('sh-ver').focus(); });
+    const before = await state();
+    await p.keyboard.press('Enter'); await sleep(200); const open = await state();
+    await p.keyboard.press(before.sel === 0 ? 'ArrowDown' : 'ArrowUp'); await p.keyboard.press('Enter'); await sleep(250);
+    const during = await state(); await sleep(1500); const after = await state();
+    console.log(tab, 'version :', JSON.stringify(during), 'sel', before.sel, '->', after.sel);
+    if (!open.sheet || during.sheet || during.focus !== 'sh-ver' || after.sel === before.sel || after.on !== 1) bad(tab + ': the button opens the sheet, OK chooses, closes it and goes back to the button');
+    for (const s of [during, after]) if (s.loading || s.sk || !s.same || s.plot !== before.plot || s.title !== before.title || s.poster !== before.poster || s.back !== before.back || s.facts !== before.facts || s.simTop !== before.simTop) bad(tab + ': another version must not redraw the page or the similar titles');
     await p.evaluate(() => { closeDetail(); window.__delay = 1600; }); await sleep(300);
   }
   // provider fails: placeholders go away too
@@ -81,7 +79,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const f1 = await p.evaluate(() => document.getElementById('detail').classList.contains('loading')); await sleep(900);
   const f2 = await p.evaluate(() => document.getElementById('detail').classList.contains('loading'));
   console.log('failure    :', f1, '->', f2); if (!f1 || f2) bad('placeholders must go when the provider fails');
-  const f3 = await p.evaluate(() => document.querySelectorAll('#detail-chips .sk, #detail-facts .sk').length); if (f3) bad('after a failure the page shows what it knows, not placeholders');
+  const f3 = await p.evaluate(() => document.querySelectorAll('#show .sk').length + (document.getElementById('sh-facts').children.length && document.getElementById('sh-meta').textContent ? 0 : 100)); if (f3) bad('after a failure the page shows what it knows, not placeholders');
   // leaving in the middle and opening a cached title leaves nothing behind
   await p.evaluate(() => { window.__fail = false; window.__delay = 1200; closeDetail(); openDetail(getIndex(data.movies.items).visible[3]); }); await sleep(100);
   await p.evaluate(() => { closeDetail(); apiGet = window.__realGet; }); await sleep(1500);

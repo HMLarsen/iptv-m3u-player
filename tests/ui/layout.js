@@ -45,7 +45,7 @@ const OLD = process.argv[2] !== 'new';   // pass "new" to audit without the old 
       if (why) { const k = path(el) + '|' + why.replace(/\d+/g, 'N'); if (!seen[k]) { seen[k] = 1; out.push(path(el) + '  "' + el.textContent.trim().slice(0, 30) + '"  ' + why); } }
     }
     // 4) siblings with text overlapping horizontally on the same line
-    const groups = document.querySelectorAll('.grid, .strip, .sgrid, .list, #tabs, #vod-filter, .detail-top, #detail-chips, .chan, .next-item, .panel-item, .setting, .grid-head, #topbar, .ep');
+    const groups = document.querySelectorAll('.grid, .strip, .sgrid, .list, #tabs, #vod-filter, .chan, .next-item, .panel-item, .setting, .grid-head, #topbar, .ep');
     for (const g of groups) {
       if (!vis(g)) continue;
       const kids = [...g.children].filter(vis);
@@ -69,7 +69,7 @@ const OLD = process.argv[2] !== 'new';   // pass "new" to audit without the old 
     await p.evaluate(() => switchTab('movies', true)); await sleep(1300); await shot(S + 'movies-home');
     await p.evaluate(LONG => { data.movies.items.forEach((it, i) => { if (i % 2 === 0 && it.name.indexOf('Parte 2') === -1) it.name = LONG[i % 5]; }); indexCache = []; ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); }, LONG); await key('ArrowDown'); await key('ArrowRight', 2); await shot(S + 'movies-grid');
     await key('ArrowUp', 3); await shot(S + 'movies-filter');
-    await p.evaluate(() => focusZone('vod-grid')); await key('Enter'); await sleep(1300); await shot(S + 'detail-movie'); await key('ArrowDown', 2); await shot(S + 'detail-movie-similar'); await key('Escape'); await sleep(300);
+    await p.evaluate(() => focusZone('vod-grid')); await key('Enter'); await sleep(1300); await shot(S + 'detail-movie'); await key('ArrowDown', 2); await shot(S + 'detail-movie-similar'); await key('ArrowUp'); await key('ArrowRight'); await key('Enter'); await key('ArrowDown'); await shot(S + 'detail-movie-related'); await key('Escape'); await sleep(300);
     await p.evaluate(() => { switchTab('series', true); }); await sleep(1300); await p.evaluate(() => { ui.vodState.series.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); }); await shot(S + 'series-grid');
     await key('Enter'); await sleep(1300); await shot(S + 'detail-series'); await key('ArrowDown', 2); await shot(S + 'detail-episodes'); await key('Escape'); await sleep(300);
     await p.evaluate(() => { document.getElementById('top-search').focus(); }); await key('Enter'); await sleep(600); await shot(S + 'search-empty'); for (const ch of 'a') await p.keyboard.press(ch); await sleep(500); await key('ArrowRight', 6); await shot(S + 'search-all'); await key('ArrowDown'); await shot(S + 'search-all-2'); await key('Escape'); await key('Escape'); await sleep(200);

@@ -253,7 +253,7 @@ playback:
 - **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
   zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
-- **Titles:** `renderDetailInfo` (fact sheet), `similarTo`, `nextToWatch`,
+- **Titles:** `renderShowFacts` (card of details), `similarTo`, `nextToWatch`,
   `seen` (watched episodes), grid filters in `applyVodFilter`.
 - **Watched films / recent channels / new marks:** `watched` +
   `setWatched` (90 % or by hand), `recent` + `noteRecent` (after
@@ -336,10 +336,9 @@ playback:
   elements: gradient backgrounds on `.cover` (an open clapperboard: a
   board and one slanted band, plain gradients; never an SVG, an image or a repeating gradient on
   an element repeated in a list: they made grid scrolling stutter), and
-  `#detail.loading` rules on `:empty` boxes and `#detail-facts::after`.
+  `#detail.loading` rules on the `:empty` boxes of the title page.
   `loadDetailInfo` sets and clears `.loading` (also on failure).
-  `SIMILAR_SKELETON` fills "Parecidos" until `renderSimilar` runs. Do
-  not put the title text as text of `.cover` again (`.nm` is hidden
+  Do not put the title text as text of `.cover` again (`.nm` is hidden
   unless the cover has no picture; never while one is loading).
 - **Pictures:** an `img[data-auto]` is hidden until its `load` event adds
   the class `ok`, so a missing picture never flashes the browser's
@@ -411,16 +410,11 @@ playback:
   captured `load` listener in `bindImages` removes or hides it for any
   image, and the fullscreen logo shows only after it loaded as a real
   picture.
-- **Title page placeholders:** while the provider answers
-  (`#detail.loading`) `renderDetailSkeleton` draws one shaped, still
-  placeholder (`DETAIL_SKELETON`: three chips, five facts, three rows of
-  pills) over chips, synopsis and facts card, hiding also what is
-  already known, so the page fills in one step. All placeholders use
-  `--sk`. "Você também pode gostar" (was "Parecidos"): heading and
-  covers wait as plain blocks (`.sk`, and `.cover:has(img:not(.ok))`);
-  the clapperboard shows only for a title whose picture is missing.
-  If the provider fails, `renderDetailInfo(item, {})` shows what the
-  list already knew.
+- **Title page placeholders:** while the provider answers (`#detail.loading`) the empty boxes of the page (line
+  above the title, year line, synopsis, seasons, card of details) draw still blocks in CSS, at the size of what will
+  come, and also hide what is already known, so the page fills in one step. A film's card waits for `d.ready`
+  (set by `renderFilm`). Similar titles wait as `.simcard.sk`. All use `--sk`. If the provider fails, `renderFilm()`
+  shows what the list already knew.
 - **App images:** `app/icon.png` (512x512, opaque) is the launcher icon
   (`config.xml`) and the favicon; `app/logo.png` (1024x1024, transparent)
   is the mascot shown in the top bar and on the splash, with
@@ -469,9 +463,6 @@ playback:
   beside the series' last-watched pointer that "Continuar" uses. Its row
   shows a thin bar on the picture and "faltam N min"; opening it resumes
   there. There is no "parou aqui" label any more.
-- **Film page top has one fixed height (`#detail-syn`, `fitSynopsis`):** the cover is 320 x 480 and
-  `.detail-main` is exactly as tall. Title, chips, versions and buttons take what they need; the synopsis takes
-  the rest, cut to the whole lines that fit. Do not give these blocks a height of their own again.
 - **Everything built on a list belongs to that list (3.5.0):** favourites, stopping points, watched marks, recent
   channels, reminders, chosen qualities, last channel and last visit are stored under `base@<LIST_ID>`
   (`listKey`, `LIST_KEYS`). `LIST_ID` is a hash of server + account name (never the password), fixed when the
@@ -559,27 +550,28 @@ playback:
   typed): dismiss it on GitHub, do not "fix" it.
   The full review runs CodeQL itself (steps in `REVIEW.md`); the two
   `xss-through-dom` results on image addresses are known false positives.
-- **Single version:** on a film `renderVersionChips` shows `versionText(item.v)`
-  as a label (`.qchip.only`, not focusable) when a title has one version; a series says it in the
-  tags of its hero (`versionTags`: DUB, LEG, FHD...).
+- **Single version:** a title with one version says what it is in the tags under its name (`versionTags`: DUB, LEG,
+  FHD...) and has no "Versões" button.
 - **OK over a film or episode** with the bar hidden pauses and shows the
   bar; Down shows the bar without pausing. A channel just shows the bar.
 - **Versions of a title:** `setVodVariant` calls `loadDetailInfo(true)`.
   It is the same work, so nothing on the page is cleared: `fillDetail`
   merges the new answer over what is shown, takes only the file fields
-  strictly from the new version, and leaves pictures and "Parecidos"
+  strictly from the new version, and leaves pictures and similar titles
   alone. A series keeps its rows, dimmed (`#show.swap`), until the
   episodes of the other version arrive.
 - **Routes:** `ui.detailTrail` holds the title pages opened one from
   another. Use `openDetailFrom(item)` for that (never `openDetail(item,
   true)` directly); `goBack` calls `backDetail` first; `closeDetail`
   and a fresh `openDetail(item)` clear the trail.
-- **Film page:** `#detail-title` is absolutely positioned across
-  `.detail-cols` (full width beside the poster). The facts card ends with rows of pills: genres, direction,
-  cast (cast always last). Versions appear only in the row above the buttons.
-- **Series page (`#show`, section "series page" of `app.js`, 3.10.0; from the owner's specification and mockups,
-  24 Dec 2026).** Films keep their own page (`#detail-scroll`); both live in `#detail` and share `ui.detail`,
-  `loadDetailInfo`, `fillDetail` and the way back. `isShow()` tells them apart.
+- **Title page (`#show`, section "page of a film or a series" of `app.js`; 3.10.0 for series, from the owner's
+  specification and mockups; 3.11.0 for films, at his request, 24 Dec 2026).** One page for both: `#show.film` marks a
+  film, `isSeries()` tells them apart. There is no other film page: never bring one back.
+  - **A film** (`renderFilm`) has two tabs, "Detalhes" (open at first) and "Relacionados". With no episodes to list,
+    the whole hero stays above the details: synopsis of 4 lines (6 at the reduced size; `.long` = smaller text before
+    cutting) and up to six buttons in one row: watch / go on, from the start, watched, favourite, versions, trailer.
+    The poster ends above the buttons: the row can be as wide as the page. `.slim` = the hero without synopsis,
+    buttons and poster (Relacionados; Detalhes of a series). The card drops its last groups if they do not fit.
   - **The page never scrolls.** Hero, three tabs (`showTab`: `eps`, `info`, `rel`), one pane. Every block of the
     hero has a fixed height: a season with other texts moves nothing. **Tabs open with OK**, like the top bar.
   - **Main button (`nextToWatch`, owner's rule):** it goes on after the **furthest** episode watched,

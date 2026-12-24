@@ -242,10 +242,6 @@ button {
   position: absolute; left: 8px; top: 8px; font-size: 15px; font-weight: 700; color: #fff;
   background: rgba(14, 6, 28, .78); border-radius: var(--r); padding: 2px 8px;
 }
-#detail-versions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 20px; padding: 3px; }
-#detail-versions .vlabel { font-size: 18px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-right: 6px; }
-#detail-versions .qchip { background: rgba(255, 255, 255, .09); }
-#detail-versions .qchip.active { background: var(--accent); }
 .poster .cover .star { position: absolute; right: 8px; top: 6px; color: var(--accent); font-size: 26px; text-shadow: 0 2px 6px #000; }
 .poster .cover .resume { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: rgba(0, 0, 0, .6); }
 .poster .cover .resume i { display: block; height: 100%; background: var(--accent); }
@@ -299,30 +295,14 @@ body.ui-small #hero-plot.long { font-size: 21px; }
 #rails .strip .poster { flex: 0 0 var(--rail-w, 230px); width: var(--rail-w, 230px); }
 .poster:focus .title { color: var(--accent); }
 
-/* ---------- title page: base rules (layout is overridden further down) ---------- */
+/* ---------- layers; the title page itself is further down ---------- */
 .layer { position: fixed; inset: 0; z-index: 5; }
 #detail { background: var(--bg); overflow: hidden; }
-#detail-backdrop {
-  position: absolute; inset: 0; background-size: cover; background-position: center top; opacity: .22;
-}
-#detail::after {
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, var(--bg) 18%, rgba(21, 10, 38, .55) 70%, rgba(21, 10, 38, .35));
-}
-#detail-poster-wrap {
-  width: 380px; height: 570px; flex: 0 0 380px; border-radius: var(--r); overflow: hidden;
-  background: linear-gradient(160deg, #3a2270, #1e0f38); box-shadow: 0 30px 80px rgba(0, 0, 0, .65);
-}
-#detail-poster { width: 100%; height: 100%; object-fit: cover; }
-.detail-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
-#detail-title { font-size: 56px; line-height: 1.1; }
-#detail-plot {
-  font-size: 25px; line-height: 1.45; color: #dcd4f5; margin-top: 18px;
-  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
-}
-#detail-actions { display: flex; gap: 16px; margin-top: 26px; padding: 4px; }
-#detail-actions button, .setup-actions button, #player-menu button { font-size: 25px; padding: 15px 28px; }
-#detail-actions button:focus, .setup-actions button:focus, #player-menu button:focus {
+/* fades in once decoded */
+#detail-backdrop { position: absolute; inset: 0; background-size: cover; background-position: center top; opacity: 0; transition: opacity .25s ease-out; }
+#detail::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg) 40%, rgba(21, 10, 38, 0) 78%), linear-gradient(90deg, var(--bg) 20%, rgba(21, 10, 38, .5) 60%, rgba(21, 10, 38, .12)); }
+.setup-actions button, #player-menu button { font-size: 25px; padding: 15px 28px; }
+.setup-actions button:focus, #player-menu button:focus {
   border-color: var(--accent); background: rgba(255, 215, 94, .2);
 }
 button.primary { background: linear-gradient(145deg, var(--accent), var(--accent-2)); color: #1a1206; font-weight: 700; }
@@ -696,38 +676,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #vod-filter button { font-size: 19px; padding: 8px 13px; border-radius: 999px; background: rgba(170, 130, 255, .12); border: 2px solid transparent; color: var(--text); }
 #vod-filter button.on { background: rgba(255, 215, 94, .2); color: var(--accent); }
 #vod-filter button:focus { border-color: var(--accent); background: var(--accent); color: #1a1206; }
-/* ==== Film page: header with poster and actions, fact sheet and similar titles; the page scrolls with focus ==== */
-/* The backdrop fades in once decoded; the scroller is its own compositor layer, so scrolling never repaints the image under it. */
-#detail-backdrop { opacity: 0; transition: opacity .25s ease-out; }
-#detail-backdrop.on { opacity: .5; }
-#detail-scroll { position: relative; z-index: 1; height: 100%; overflow-y: auto; scrollbar-width: none; padding: 52px 64px 60px; will-change: transform; }
-#detail-poster-wrap { box-shadow: 0 10px 28px rgba(0, 0, 0, .5); }
-#detail-scroll::-webkit-scrollbar { display: none; }
-.detail-top { display: flex; gap: 48px; align-items: flex-start; }
-.detail-top #detail-poster-wrap { flex: 0 0 300px; width: 300px; height: 450px; }
-.detail-top .detail-main { min-height: 450px; }
-#detail-title { font-size: 54px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#detail-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; min-height: 40px; }
-#detail-chips span { font-size: 22px; font-weight: 600; padding: 5px 14px; border-radius: var(--r); background: rgba(170, 130, 255, .18); }
-#detail-chips .star { background: rgba(255, 215, 94, .2); color: var(--accent); }
-#detail-chips .age { border: 2px solid rgba(255, 255, 255, .5); background: none; padding: 3px 12px; }
-#detail-genres { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 12px; font-size: 22px; color: #d9cffa; min-height: 30px; }
-#detail-genres span + span::before { content: "•"; margin-right: 18px; color: var(--muted); }
-#detail-plot { font-size: 23px; line-height: 1.45; color: #e9e2ff; margin-top: 22px; max-width: 1150px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-#detail-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 28px; margin-top: 34px; padding: 24px 28px; border-radius: var(--r); background: rgba(30, 15, 56, .72); }
-#detail-facts:empty { display: none; }
-.fact { min-width: 0; }
-.fact.wide { grid-column: 1 / -1; }
-.fact dt { font-size: 16px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-.fact dd { font-size: 22px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.fact .people { display: flex; flex-wrap: wrap; gap: 8px; -webkit-line-clamp: unset; }
-.fact .people span { font-size: 20px; padding: 5px 14px; border-radius: 999px; background: rgba(170, 130, 255, .16); white-space: nowrap; }
-.detail-h { font-size: 28px; margin: 38px 0 12px; }
-.detail-h span { font-size: 18px; font-weight: 400; color: var(--muted); margin-left: 14px; }
-
-#detail-similar { padding-left: 4px; margin-right: -64px; padding-right: 64px; }
-#detail-similar .poster { flex: 0 0 176px; width: 176px; }
-
 #diag h2 b { font-weight: inherit; }
 /* ---------- screen saver ---------- */
 #saver { position: fixed; inset: 0; z-index: 20; background: #000; }
@@ -801,8 +749,8 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 
 /* ---------- labels beside a larger text ----------
    A smaller label next to a title is centred on the title's line instead of sitting on its baseline. */
-.detail-h, .rail h3, .srow h3 { display: flex; align-items: center; }
-.detail-h span, .rail h3 span, .srow h3 span { line-height: 1; }
+.rail h3, .srow h3 { display: flex; align-items: center; }
+.rail h3 span, .srow h3 span { line-height: 1; }
 /* channel cards (search): the logo covers the initial drawn under it, as in the channel list */
 .chan-card .cover img { background: #2c1a52; }
 
@@ -828,8 +776,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
   content: ""; display: inline-block; width: 9px; height: 9px; margin-left: 9px; border-radius: 50%;
   background: var(--accent); vertical-align: middle;
 }
-#detail-watched.on, #detail-fav.on { color: var(--accent); }
-#detail-watched.on:focus, #detail-fav.on:focus { color: var(--text); }
 
 /* ---------- 3.3: settings in sections, with a card that explains the option under the cursor ---------- */
 .settings-wrap { gap: 40px; }
@@ -987,15 +933,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 /* ---------- 3.4.4 ---------- */
 /* the clock is always on the right, also when there is no channel chip on the left (films and episodes) */
 #player-clock { margin-left: auto; }
-/* the title on the page: same wording pattern for both state buttons */
-/* facts card: small facts in three columns, then labelled rows of pills (genres, direction, cast) */
-#detail-genres { display: none; }
-.fact.row { display: flex; align-items: baseline; gap: 22px; }
-.fact.row dt { flex: 0 0 150px; margin: 0; }
-.fact.row dd { flex: 1; min-width: 0; }
-.fact.row ~ .fact.row { margin-top: -2px; }
-.detail-cols { display: flex; gap: 40px; align-items: stretch; }
-.detail-left { flex: 1; min-width: 0; }
 
 /* fullscreen: the film or series name uses the same top-left chip as a channel, without a logo */
 #player-chan.plain { padding: 10px 20px; }
@@ -1021,9 +958,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 /* the star is as tall as the buttons beside it */
 #player-menu .star { align-self: stretch; display: flex; align-items: center; padding-top: 0; padding-bottom: 0; }
 /* the title runs the full width beside the poster */
-.detail-cols { position: relative; }
-#detail-title { position: absolute; top: 0; left: 348px; right: 0; height: 60px; }
-.detail-top .detail-main { padding-top: 60px; }
 
 /* panel heading: title of what is playing, then a smaller second line (episode or season) */
 #panel-head { flex: 0 0 auto; padding: 0 6px; }
@@ -1039,8 +973,6 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #player-panel.signal #panel-body { gap: 0; }
 #player-panel.signal #panel-head > :last-child { margin-bottom: 8px; }
 /* chips, versions and buttons start at the same left edge (the rows keep their padding for the focus ring) */
-#detail-versions { margin-left: -3px; }
-#detail-actions { margin-left: -4px; }
 
 /* ---- still placeholders (no animation, no extra elements): cheap on the TV ---- */
 /* cover not loaded, or missing: a clapperboard mark on the card; the name stays on the line under it,
@@ -1061,23 +993,9 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 /* a card that says its name (Films and Series, no picture): the mark higher and the name lower, each in a fixed
    place whatever the length of the name (up to 3 lines), so a row of them lines up. Together they are centred. */
 #rails .poster:not(.more) .cover.noimg, #vod-grid .poster .cover.noimg { background-position: 50% 30%, 50% 44%, 0 0; }
-/* the one big poster of the title page can afford the drawn icon */
-#detail-poster-wrap {
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f7cc4' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Cpath d='M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21'/%3E%3C/svg%3E") center / 30% auto no-repeat,
-    linear-gradient(160deg, #3a2270, #1e0f38);
-}
 .poster.sk { flex: 0 0 164px; width: 164px; display: block; }
 .poster.sk .cover { display: block; opacity: .55; }
 .poster.sk .title { display: block; height: 18px; margin-top: 10px; width: 70%; border-radius: var(--r); background: rgba(255, 255, 255, .07); }
-/* title page while the provider answers */
-#detail.loading #detail-plot:empty {
-  height: 136px; width: 88%; border-radius: var(--r); margin-top: 22px;
-  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .08) 0, rgba(255, 255, 255, .08) 20px, transparent 20px, transparent 36px);
-}
-#detail.loading #detail-facts::after {
-  content: ''; display: block; grid-column: 1 / -1; height: 92px; border-radius: var(--r);
-  background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .07) 0, rgba(255, 255, 255, .07) 28px, transparent 28px, transparent 46px);
-}
 
 /* programme guide panel while it loads */
 .sk-rows { height: 300px; border-radius: var(--r); background: repeating-linear-gradient(to bottom, rgba(255, 255, 255, .07) 0, rgba(255, 255, 255, .07) 44px, transparent 44px, transparent 54px); }
@@ -1142,7 +1060,6 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .confirm-btns span.sel { background: var(--accent); color: #1a1206; border-color: #fff; }
 
 /* the only version of a title: shown like a chosen chip, but it is a label, not a button */
-.qchip.only { display: inline-block; cursor: default; }
 /* favourite star on a cover: on a dark badge like the versions one, so it shows over any picture */
 .poster .cover .star {
   right: 8px; top: 8px; z-index: 1; width: 34px; height: 34px; border-radius: var(--r); display: flex; align-items: center; justify-content: center;
@@ -1163,34 +1080,14 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .strip { padding-left: 0; }
 .rail h3 { padding-left: 0; padding-right: 0; }
 #hero { margin-left: 0; margin-right: var(--edge); }
-#detail-similar { padding-left: 0; }
 .s-sec { margin-left: 0; }
 .srow h3 { margin-left: 0; }
 #vsearch-info { margin-left: 0; margin-right: 0; }
 #player-menu { padding-left: 0; padding-right: 0; }   /* buttons start under the title and end under the clock */
 #panel-body { padding-left: 6px; padding-right: 6px; }   /* inside a card: its rows keep the card's inner margin, level with the card's heading */
 
-/* ---------- title page placeholders: one colour, one shape per kind of content ---------- */
+/* every placeholder: one colour */
 :root { --sk: rgba(255, 255, 255, .08); }
-#detail-chips .sk { width: 78px; height: 40px; padding: 0; box-sizing: border-box; background: var(--sk); }
-#detail-chips .sk:nth-child(2) { width: 118px; }
-#detail-chips .sk:nth-child(3) { width: 90px; }
-.fact.sk dt { width: 118px; height: 14px; margin: 3px 0 9px; border-radius: var(--r); background: var(--sk); }
-.fact.sk dd { display: block; width: 62%; height: 22px; margin: 4px 0; border-radius: var(--r); background: var(--sk); }
-.fact.sk:nth-child(3n) dd { width: 78%; }
-.fact.row.sk { align-items: center; }
-.fact.row.sk dt { flex: 0 0 92px; margin: 0 58px 0 0; }
-.fact.row.sk dd { display: flex; width: auto; height: auto; margin: 0; background: none; }
-.fact.sk .people span { width: 118px; height: 37px; padding: 0; box-sizing: border-box; background: var(--sk); }
-.fact.sk .people span:nth-child(2n) { width: 156px; }
-.fact.sk .people span:nth-child(3n) { width: 96px; }
-/* the old striped block under the card is replaced by the shaped placeholder above */
-#detail.loading #detail-facts::after { content: none; }
-/* "Você também pode gostar": the heading and the covers wait as plain blocks, like the rest of the page
-   (a title that really has no cover gets the clapperboard once its picture is known to be missing) */
-#detail-similar-wrap.sk h3 { width: 330px; color: transparent; border-radius: var(--r); background: var(--sk); }   /* same box as the heading, so nothing moves when the text arrives */
-#detail-similar .poster.sk .cover, #detail-similar .cover:has(img:not(.ok)) { background: var(--sk); opacity: 1; }
-#detail-similar .poster.sk .title { background: var(--sk); }
 
 /* ---------- channel sheet while the guide of the focused channel is fetched ----------
    Same blocks, same heights and same places as the loaded card (now-row, title, progress, two lines of
@@ -1228,16 +1125,6 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .hm-chip.star { color: var(--accent); background: rgba(255, 215, 94, .2); }
 .hm-text { flex: 0 1 auto; min-width: 0; margin-left: 6px; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---------- title page: cover and column of one fixed height ----------
-   Cover 320 x 480 and the column beside it exactly as tall. Title, chips, versions and buttons take what they
-   need; the synopsis takes the rest and is cut to whole lines (fitSynopsis), so nothing under it changes place. */
-.detail-top #detail-poster-wrap { flex: 0 0 320px; width: 320px; height: 480px; }
-.detail-top .detail-main { height: 480px; min-height: 0; }
-#detail-title { left: 368px; }
-#detail-syn { flex: 1 1 0; min-height: 0; margin-top: 22px; overflow: hidden; }
-#detail-syn #detail-plot { margin-top: 0; }
-#detail.loading #detail-syn #detail-plot:empty { margin-top: 0; max-height: 100%; }
-
 /* ---------- pairing screen: text and buttons on the left, the code on the right ---------- */
 .pair-card { display: flex; align-items: center; gap: 56px; }
 .pair-text { flex: 1 1 0; min-width: 0; }
@@ -1248,7 +1135,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #pair-qr { display: block; width: 464px; height: 464px; image-rendering: pixelated; }
 #setup.solo { background: #0c0518; }
 
-/* ==================== series page ====================
+/* ==================== page of a film or a series ====================
    Every block of the hero has a fixed height, so a season with other texts moves nothing. Sizes are for the
    normal interface; body.ui-small / body.ui-big change them so that text never gets smaller than 18 px on the
    screen and the list always holds whole rows (EP_ROWS in app.js: 3, 4 and 3 of them).
@@ -1256,11 +1143,10 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #show { position: relative; z-index: 1; height: 100%; padding: 40px 72px 34px; display: flex; flex-direction: column; overflow: hidden; }
 #show.hidden { display: none; }
 /* the wide picture fades into the page on the left and below; without one, a violet glow and the poster */
-#detail.show #detail-backdrop.on { opacity: .85; }
-#detail.show.calm #detail-backdrop.on { opacity: .3; }
-#detail.show::after { background: linear-gradient(0deg, var(--bg) 40%, rgba(21, 10, 38, 0) 78%), linear-gradient(90deg, var(--bg) 20%, rgba(21, 10, 38, .5) 60%, rgba(21, 10, 38, .12)); }
-#detail.show.no-pic { background: radial-gradient(1100px 760px at 84% 4%, #43287e, rgba(67, 40, 126, 0)) var(--bg); }
-#detail.show.no-pic::after { display: none; }
+#detail-backdrop.on { opacity: .85; }
+#detail.calm #detail-backdrop.on { opacity: .3; }
+#detail.no-pic { background: radial-gradient(1100px 760px at 84% 4%, #43287e, rgba(67, 40, 126, 0)) var(--bg); }
+#detail.no-pic::after { display: none; }
 .sh-top { display: flex; align-items: center; height: 38px; flex: 0 0 38px; font-size: 26px; font-weight: 600; }
 #sh-from { flex: 1 1 auto; min-width: 0; max-width: 1100px; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* date and time as in the top bar of the other screens */
@@ -1272,6 +1158,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #sh-title.long { font-size: 52px; }
 #sh-meta { flex: 0 0 40px; height: 40px; margin-top: 2px; display: flex; align-items: center; gap: 26px; font-size: 26px; font-weight: 600; white-space: nowrap; }
 #sh-meta .star { color: var(--accent); }
+#sh-meta .age { font-size: 20px; line-height: 30px; padding: 0 12px; border: 2px solid rgba(205, 193, 240, .55); border-radius: var(--r); }
 #sh-vers { display: flex; align-items: center; gap: 10px; }
 #sh-vers:empty { display: none; }
 #sh-vers b { font-size: 20px; line-height: 30px; padding: 0 12px; border: 2px solid rgba(205, 193, 240, .55); border-radius: 999px; color: #cdc1f0; }
@@ -1279,17 +1166,24 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #sh-vers i { font-style: normal; font-size: 20px; color: #cdc1f0; }
 #sh-plot { flex: 0 0 76px; height: 76px; margin-top: 8px; max-width: 1080px; font-size: 26px; line-height: 38px; color: #e2daf8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #sh-act { flex: 0 0 72px; height: 72px; margin-top: 16px; display: flex; gap: 16px; }
-#sh-act button { height: 72px; padding: 0 32px; font-size: 27px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; background: rgba(60, 46, 92, .92); }
+#sh-act button { flex: 0 0 auto; height: 72px; padding: 0 32px; font-size: 27px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; background: rgba(60, 46, 92, .92); }
 #sh-act #sh-play { min-width: 292px; }   /* as wide as "Assistir T1 E1": the buttons beside it do not move when the episode is known */
 #sh-act button.primary { background: linear-gradient(145deg, var(--accent), var(--accent-2)); }
 #sh-act .primary small { font-size: 22px; font-weight: 600; margin-left: 9px; opacity: .8; }
 #sh-act button:not(.primary):focus { border-color: var(--accent); background: #4a2f8f; }
 #sh-act .on { color: var(--accent); }
+#sh-watched .ico { margin-right: 10px; }
+#sh-watched.done .ico { color: var(--ok); }   /* green = watched */
 /* the season's cover, or the series' when it has no wide picture */
 #sh-poster-box { position: absolute; right: 72px; top: 104px; width: 224px; height: 336px; border-radius: var(--r); overflow: hidden; opacity: 0; box-shadow: 0 12px 34px rgba(0, 0, 0, .55); transition: opacity .2s ease-out; }
 #sh-poster-box.on { opacity: 1; }
 #sh-poster { display: block; width: 100%; height: 100%; object-fit: cover; }
-#show:not(.tab-eps) #sh-poster-box { display: none; }
+#show.slim #sh-poster-box { display: none; }
+/* a film: no episodes, so the hero has room for the synopsis, with the details under it. The poster ends
+   above the buttons: a film can have six of them, as wide as the page. */
+.film #sh-plot { flex-basis: 152px; height: 152px; max-width: 1240px; -webkit-line-clamp: 4; }
+.film #sh-plot.long { font-size: 23px; line-height: 30px; -webkit-line-clamp: 5; }
+.film #sh-poster-box { top: 90px; width: 220px; height: 330px; }
 
 .sh-bar { flex: 0 0 56px; height: 56px; margin-top: 22px; display: flex; align-items: stretch; border-bottom: 2px solid rgba(123, 75, 214, .75); }
 #sh-tabs { display: flex; gap: 14px; margin-left: -18px; }
@@ -1311,8 +1205,9 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .tab-info #sh-info-pane { display: flex; gap: 70px; margin-top: 34px; }
 .tab-rel #sh-rel-pane { display: block; margin-top: 28px; }
 /* Detalhes and Relacionados need the room: the hero keeps the title and its line */
-#show:not(.tab-eps) #sh-plot, #show:not(.tab-eps) #sh-act { display: none; }
-#show:not(.tab-eps) .sh-bar { margin-top: 26px; }
+#show.slim #sh-plot, #show.slim #sh-act { display: none; }
+#show.slim .sh-bar { margin-top: 26px; }
+.film.tab-info #sh-info-pane { margin-top: 22px; }
 
 /* seasons */
 .sh-line { display: flex; align-items: center; height: 58px; margin-bottom: 16px; }
@@ -1383,6 +1278,10 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #detail.loading #sh-kicker:empty { width: 260px; background-image: linear-gradient(var(--sk), var(--sk)); background-size: 100% 20px; background-position: 0 5px; }
 #detail.loading #sh-meta:empty { width: 620px; background-image: linear-gradient(var(--sk), var(--sk)); background-size: 100% 28px; background-position: 0 6px; }
 #detail.loading #sh-plot:empty { background-image: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 24px, transparent 24px, transparent 38px); background-size: 100% 62px; }
+#detail.loading .film #sh-plot:empty { background-size: 100% 138px; }
+/* the card of details: one short line for the three facts, then one per group */
+#detail.loading .film #sh-facts:empty { display: block; height: 340px; background-image: repeating-linear-gradient(to bottom, var(--sk) 0, var(--sk) 24px, transparent 24px, transparent 62px); background-size: calc(100% - 56px) 272px; background-position: 28px 34px; background-repeat: no-repeat; }
+.simcard.sk { height: 246px; background: var(--sk); }
 #detail.loading .sh-line::before { content: ""; width: 282px; height: 58px; border-radius: 999px; background: var(--sk); }
 #sh-eps .ep.sk { border-radius: var(--r); background: var(--sk); }
 /* another version of the same series on its way: its list stays, dimmed */
@@ -1422,6 +1321,8 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .simcard .m { font-size: 21px; line-height: 28px; height: 28px; color: #bfb2e6; }
 .simcard:focus { border-color: var(--accent); background: #37246f; }
 #sh-more .simcard { width: 312px; margin-bottom: 24px; }
+.film #sh-more .pic { height: 176px; }
+.film .simcard.sk { height: 266px; }
 /* Relacionados: two rows of nine, all on screen */
 #sh-rel { display: flex; flex-wrap: wrap; }
 #sh-rel .poster { flex: 0 0 11.11%; padding: 0 9px; margin-bottom: 12px; }
@@ -1504,18 +1405,28 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .ui-small #sh-rel { margin: 0 -14px; }
 .ui-small #sh-rel .poster { padding: 0 14px; }
 /* enlarged: a compact hero (no line above the title, one line of synopsis) */
+.ui-small .film #sh-plot { flex-basis: 228px; height: 228px; -webkit-line-clamp: 6; }
+.ui-small .film #sh-plot.long { line-height: 32px; -webkit-line-clamp: 7; }
+.ui-small .film #sh-poster-box { width: 266px; height: 399px; }
 .ui-big #show { padding: 32px 62px 28px; }
 .ui-big #sh-kicker { display: none; }
 .ui-big #sh-title { flex-basis: 88px; height: 88px; line-height: 88px; max-width: 1180px; }
 .ui-big #sh-plot { flex-basis: 38px; height: 38px; margin-top: 4px; -webkit-line-clamp: 1; max-width: 1080px; }
+.ui-big .film #sh-plot { flex-basis: 152px; height: 152px; -webkit-line-clamp: 4; }
+.ui-big .film #sh-plot.long { -webkit-line-clamp: 5; }
 .ui-big #sh-act { flex-basis: 66px; height: 66px; margin-top: 14px; }
 .ui-big #sh-act button { height: 66px; }
 .ui-big .sh-bar { margin-top: 14px; }
-.ui-big #show:not(.tab-eps) .sh-bar { margin-top: 14px; }
+.ui-big #show.slim .sh-bar { margin-top: 14px; }
 .ui-big .sh-line { height: 54px; margin-bottom: 12px; }
 .ui-big .season { height: 54px; }
 .ui-big .sh-pane { margin-top: 14px; }
 .ui-big #sh-poster-box { right: 62px; top: 80px; width: 166px; height: 249px; }
+.ui-big .film #sh-poster-box { top: 76px; width: 190px; height: 285px; }
+.ui-big .film #sh-act { gap: 12px; }
+.ui-big .film #sh-act button { padding: 0 19px; }
+.ui-big .film #sh-act #sh-play { min-width: 0; }
+.ui-big .film.tab-info #sh-info-pane { margin-top: 16px; }
 .ui-big .tab-info #sh-info-pane { gap: 44px; margin-top: 22px; }
 .ui-big .tab-rel #sh-rel-pane { margin-top: 18px; }
 .ui-big #sh-full { font-size: 25px; line-height: 36px; }
@@ -1531,6 +1442,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .ui-big #sh-more-wrap { flex-basis: 560px; }
 .ui-big #sh-more .simcard { width: 270px; margin-bottom: 16px; }
 .ui-big #sh-more .pic { height: 122px; }
+.ui-big .film #sh-more .pic { height: 152px; }
 .ui-big #sh-rel { margin: 0 -11px; }
 .ui-big .ep.mini .pic { width: 107px; height: 60px; }
 .ui-big #sh-rel .poster { padding: 0 11px; margin-bottom: 4px; }

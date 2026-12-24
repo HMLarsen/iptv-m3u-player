@@ -20,33 +20,34 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await key('ArrowRight', 4); await key('Enter'); await sleep(100); console.log('clear        :', await f(), await p.evaluate(() => ui.vod.list.length));
   // ---- movie page
   await p.evaluate(() => openDetail(data.movies.items.find(i => /Assobiador/.test(i.name)))); await sleep(700);
-  console.log('chips        :', await p.evaluate(() => document.getElementById('detail-chips').innerText.replace(/\n/g, ' | ') + ' || ' + document.getElementById('detail-genres').innerText.replace(/\n/g, ' ')));
-  console.log('facts        :', await p.evaluate(() => [...document.querySelectorAll('#detail-facts .fact')].map(x => x.querySelector('dt').textContent + '=' + x.querySelector('dd').innerText.replace(/\n/g, ',')).join(' ; ')));
+  console.log('chips        :', await p.evaluate(() => document.getElementById('sh-kicker').textContent + ' || ' + document.getElementById('sh-meta').innerText.replace(/\n/g, ' | ')));
+  console.log('facts        :', await p.evaluate(() => [...document.querySelectorAll('#sh-facts .row, #sh-facts .top > div')].map(x => x.querySelector('dt').textContent + '=' + x.querySelector('dd').innerText.replace(/\n/g, ',')).join(' ; ')));
   await p.screenshot({ path: __dirname + '/out/titles-and-filters-25-detail-movie.jpg', type: 'jpeg', quality: 72 });
-  await key('ArrowDown'); console.log('down similar :', await f(), '| n', await p.evaluate(() => document.getElementById('detail-similar').children.length));
+  await key('ArrowDown', 2); console.log('down similar :', await f(), '| n', await p.evaluate(() => document.getElementById('sh-more').children.length));
   await p.screenshot({ path: __dirname + '/out/titles-and-filters-25-detail-similar.jpg', type: 'jpeg', quality: 72 });
-  const simName = await p.evaluate(() => document.activeElement.querySelector('.title').textContent); await key('Enter'); await sleep(600);
+  const simName = await p.evaluate(() => document.activeElement.querySelector('.t').textContent); await key('Enter'); await sleep(600);
   console.log('open similar :', simName, '->', await p.evaluate(() => ui.detail.item.name), await f());
   await key('Escape'); await sleep(300); console.log('back         :', await p.evaluate(() => !!ui.detail), await f());
-  // title page: watched before favourite, cast closes the facts card, versions are not listed twice
+  // title page: watched before favourite, versions listed once (beside the year, the one in use filled)
   const page = await p.evaluate(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     closeDetail(); switchTab('movies', true); await wait(400);
     const it = getIndex(data.movies.items).visible.filter(i => i.variants)[0]; openDetail(it); await wait(900);
-    const btns = [...document.querySelectorAll('#detail-actions button')].filter(isVisible).map(b => b.id);
-    const facts = [...document.querySelectorAll('#detail-facts .fact dt')].map(d => d.textContent);
-    return { btns, facts, versionsRow: document.querySelectorAll('#detail-versions [data-focusable]').length };
+    const btns = [...document.querySelectorAll('#sh-act button')].filter(isVisible).map(b => b.id);
+    const facts = [...document.querySelectorAll('#sh-facts dt')].map(d => d.textContent);
+    const hero = document.getElementById('sh-vers'), facts_ = document.getElementById('sh-facts');
+    return { btns, facts, versions: hero.querySelectorAll('b').length, on: hero.querySelectorAll('.on').length, fits: facts_.getBoundingClientRect().bottom <= facts_.parentNode.getBoundingClientRect().bottom + 1 };
   });
   console.log('title page   :', JSON.stringify(page));
-  if (page.btns.indexOf('detail-watched') === -1 || page.btns.indexOf('detail-fav') !== page.btns.indexOf('detail-watched') + 1 || page.btns[0] !== 'detail-play') console.log('LASTERROR title page: favourite must come right after watched');
-  if (page.facts.includes('Versões') || page.versionsRow < 2) console.log('LASTERROR title page: versions belong only to the row above the buttons');
-  if (page.facts.includes('Elenco') && page.facts[page.facts.length - 1] !== 'Elenco') console.log('LASTERROR title page: cast must close the facts card');
+  if (page.btns.indexOf('sh-watched') === -1 || page.btns.indexOf('sh-fav') !== page.btns.indexOf('sh-watched') + 1 || page.btns[0] !== 'sh-play' || !page.btns.includes('sh-ver')) console.log('LASTERROR title page: favourite must come right after watched');
+  if (page.facts.includes('Versões') || page.versions < 2 || page.on !== 1) console.log('LASTERROR title page: versions belong only to the line under the title');
+  if (!page.fits) console.log('LASTERROR title page: the card of details does not fit');
   // fullscreen: the clock is on the right for a film, an episode and a channel, at the three sizes
   for (const sc of [0, 1, 2]) for (const kind of ['film', 'live']) {
     const c = await p.evaluate(async a => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       settings.uiScale = a[0]; applyUiScale();
-      if (a[1] === 'film') document.getElementById('detail-play').click();
+      if (a[1] === 'film') document.getElementById('sh-play').click();
       else { closeDetail(); switchTab('live', true); const list = getIndex(data.live.items).visible; playItem(list[0], { full: true, list }); }
       await wait(1200); showOverlay('bar'); await wait(200);
       const r = document.getElementById('player-clock').getBoundingClientRect();
@@ -59,20 +60,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   }
   await p.evaluate(() => { settings.uiScale = 0; applyUiScale(); closeDetail(); });
   console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors) + (ui.lastError || '')));
-  // ---- a title with one version only still says what that version is (subtitled, 4K...), as a label that takes no focus
-  const only = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); const out = [];
-    for (const kind of ['movies']) { switchTab(kind, true); await wait(500);
-      const it = data[kind].items.find(x => !x.variants && x.v); if (!it) { out.push({ kind, missing: true }); continue; } const keep = it.v; it.v = Object.assign({}, keep, { audio: 'leg', res: 3 });   // as if the provider had named it "... FHD [L]"
-      openDetail(it); await wait(600); const box = document.getElementById('detail-versions');
-      document.getElementById('detail-play').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 38, which: 38, bubbles: true })); await wait(120);
-      out.push({ kind, shown: !box.classList.contains('hidden') && box.getBoundingClientRect().height > 0, text: box.textContent, focusables: box.querySelectorAll('[data-focusable]').length, focusStays: document.activeElement.id === 'detail-play',
-        left: Math.round(box.firstElementChild.getBoundingClientRect().left - document.getElementById('detail-play').getBoundingClientRect().left) });
-      closeDetail(); it.v = keep; await wait(200);
-      const plain = data[kind].items.find(x => !x.variants && x.v && !x.v.audio && x.v.res === undefined); if (plain) { openDetail(plain); await wait(400); out.push({ kind, plainHidden: document.getElementById('detail-versions').classList.contains('hidden') || !!document.getElementById('detail-versions').textContent }); closeDetail(); await wait(200); } }
-    return out; });
+  // ---- a film with one version only still says what that version is (subtitled, FHD...), and has nothing to choose
+  const only = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); switchTab('movies', true); await wait(500);
+    const it = data.movies.items.find(x => !x.variants && x.v), keep = it.v; it.v = Object.assign({}, keep, { audio: 'leg', res: 3 });   // as if the provider had named it "... FHD [L]"
+    openDetail(it); await wait(600); const out = { text: [...document.querySelectorAll('#sh-vers b')].map(x => x.textContent).join(' '), button: isVisible(document.getElementById('sh-ver')) };
+    closeDetail(); it.v = keep; return out; });
   console.log('one version  :', JSON.stringify(only));
-  for (const o of only) { if (o.missing) continue; if ('shown' in o && (!o.shown || o.text !== 'Legendado · FHD' || o.focusables || !o.focusStays || Math.abs(o.left) > 6)) console.log('TypeError: single version label (' + o.kind + ')'); }
-  if (!only.some(o => o.shown)) console.log('TypeError: no single-version subtitled title found in the mock');
+  if (!/LEG/.test(only.text) || !/FHD/.test(only.text) || only.button) console.log('LASTERROR single version: its label, and no button to choose');
   await b.close();
   if (errs.length) process.exit(1);
 })();

@@ -82,7 +82,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('preview: no fullscreen status, no loading', await p.evaluate(() => document.getElementById('full-status').classList.contains('hidden') && document.getElementById('loading').classList.contains('hidden')));
   // 8) a film still uses the general loading indicator, alone
   await p.evaluate(() => { stopVideo(); __av.prepDelay = 700; switchTab('movies', true); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(600);
-  await p.evaluate(() => document.getElementById('detail-play').click()); await sleep(300);
+  await p.evaluate(() => document.getElementById('sh-play').click()); await sleep(300);
   const film = await centre();
   check('film opening: the loading indicator alone', film.spinners === 1 && film.overlap === 0 && !film.status, JSON.stringify(film));
   await sleep(1300); await p.evaluate(() => { __av.prepDelay = 0; exitFullscreen(); closeDetail(); stopVideo(); });

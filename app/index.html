@@ -219,38 +219,8 @@
   <!-- ================= Title page (movie / series) ================= -->
   <div id="detail" class="layer hidden">
     <div id="detail-backdrop"></div>
-    <div id="detail-scroll">
-      <div class="detail-cols">
-        <div class="detail-left">
-          <div class="detail-top">
-            <div id="detail-poster-wrap"><img id="detail-poster" alt=""></div>
-            <div class="detail-main">
-              <h1 id="detail-title"></h1>
-              <div id="detail-chips"></div>
-              <div id="detail-genres"></div>
-              <div id="detail-versions" class="hidden" data-zone="detail-versions" data-dir="row" data-down="detail-actions"></div>
-              <div id="detail-actions" data-zone="detail-actions" data-dir="row" data-up="detail-versions" data-down="detail-similar">
-                <button id="detail-play" class="primary" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l11-6.5z"/></svg>Assistir</button>
-                <button id="detail-restart" class="hidden" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/></svg>Do início</button>
-                <button id="detail-trailer" class="hidden" data-focusable><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path class="fill" d="M8 5.5v13l11-6.5z"/></svg>Trailer</button>
-                <button id="detail-watched" class="hidden" data-focusable></button>
-                <button id="detail-fav" data-focusable>☆ Favoritar</button>
-              </div>
-              <div id="detail-syn">
-              <p id="detail-plot"></p>
-              </div>
-            </div>
-          </div>
-          <dl id="detail-facts"></dl>
-        </div>
-      </div>
-      <section id="detail-similar-wrap" class="hidden">
-        <h3 class="detail-h">Você também pode gostar</h3>
-        <div id="detail-similar" class="strip" data-zone="detail-similar" data-dir="row" data-up="detail-actions"></div>
-      </section>
-    </div>
-    <!-- series page: hero, tabs and one pane at a time; the page itself never scrolls -->
-    <section id="show" class="hidden">
+    <!-- a film or a series: hero, tabs and one pane at a time; the page itself never scrolls -->
+    <section id="show">
       <div id="sh-poster-box"><img id="sh-poster" alt=""></div>
       <div class="sh-top"><span id="sh-from"></span><span id="sh-date"></span><span id="sh-clock"></span></div>
       <p id="sh-kicker"></p>
@@ -259,6 +229,8 @@
       <p id="sh-plot"></p>
       <div id="sh-act" data-zone="sh-act" data-dir="row" data-down="sh-tabs">
         <button id="sh-play" class="primary" data-focusable></button>
+        <button id="sh-restart" class="hidden" data-focusable>Do início</button>
+        <button id="sh-watched" class="hidden" data-focusable></button>
         <button id="sh-fav" data-focusable></button>
         <button id="sh-ver" class="hidden" data-focusable>Versões</button>
         <button id="sh-trailer" class="hidden" data-focusable>Trailer</button>

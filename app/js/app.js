@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.10.3';
+const VERSION = '3.11.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -3669,57 +3669,23 @@ function setCardAct(btn) {
 
 /* ---------- title page (movie / series) ---------- */
 
-const SIMILAR_SKELETON = new Array(11).join('<span class="poster sk"><span class="cover"></span><span class="title"></span></span>');
 /*
- * Title page while the provider answers: one still placeholder with the shape most titles end up with
- * (three chips; a card with five facts and three rows of pills: genres, direction, cast). Everything in
- * those blocks waits behind it, also what is already known (year, category), so nothing pops in piece by piece.
+ * One page for films and series (`#show`; `film` marks the first). A film has no episodes: its page opens on
+ * "Detalhes", with the whole hero (synopsis and buttons) above it.
  */
-const SK_FACT = '<div class="fact sk"><dt></dt><dd></dd></div>';
-const skPills = n => '<div class="fact wide row sk"><dt></dt><dd class="people">' + new Array(n + 1).join('<span></span>') + '</dd></div>';
-const DETAIL_SKELETON = { chips: '<span class="sk"></span><span class="sk"></span><span class="sk"></span>',
-  facts: new Array(6).join(SK_FACT) + skPills(3) + skPills(1) + skPills(5) };
-function renderDetailSkeleton() {
-  setHtml($('detail-chips'), DETAIL_SKELETON.chips);
-  $('detail-plot').textContent = '';
-  setHtml($('detail-facts'), DETAIL_SKELETON.facts);
-}
+const isSeries = () => !!ui.detail && ui.detail.item.kind === 'series';
 function openDetail(item, keepFrom) {
   if (!keepFrom) ui.detailTrail = [];
   const from = keepFrom && ui.detail ? ui.detail.from : document.activeElement;
   clearTimeout(timers.similar);
-  ui.detail = { item, info: null, seasons: null, season: null, from };
+  ui.detail = { item, info: null, seasons: null, seasonKeys: [], season: null, from, plot: item.plot || '' };
   $('detail').classList.toggle('no-pic', !item.backdrop);
   setBackdrop(item.backdrop);
-  if (item.kind === 'series') {
-    ui.detail.plot = item.plot || '';
-    $('detail').classList.remove('hidden');
-    openShow(item);
-    updateDetailButtons();
-    $('sh-play').focus({ preventScroll: true });
-    timers.similar = setTimeout(() => { if (ui.detail && ui.detail.item === item && !ui.detail.similar) renderShowSimilar(item); }, 350);
-    loadDetailInfo();
-    return;
-  }
-  closeShow();
-  $('detail-title').textContent = item.name;
-  renderDetailInfo(item, {});
-  const poster = $('detail-poster');
-  poster.style.display = item.logo ? '' : 'none';
-  // the grid already downloaded this size, so the poster shows at once
-  poster.onerror = () => { if (item.logo && poster.src !== item.logo) poster.src = item.logo; else poster.style.display = 'none'; };
-  if (item.logo) poster.src = thumbUrl(item.logo);
-  $('detail-actions').__last = null;
   $('detail').classList.remove('hidden');
-  $('detail-scroll').scrollTop = 0;
-  renderVersionChips();
+  openShow(item);
   updateDetailButtons();
-  // placeholders hold the row's place until the similar titles are worked out
-  setHtml($('detail-similar'), SIMILAR_SKELETON); $('detail-similar').__last = null;
-  $('detail-similar-wrap').classList.remove('hidden'); $('detail-similar-wrap').classList.add('sk');
-  timers.similar = setTimeout(() => { if (ui.detail && ui.detail.item === item) renderSimilar(item); }, 350);
-  $('detail-play').focus();
-  fitMarquee('detail-title');
+  $('sh-play').focus({ preventScroll: true });
+  timers.similar = setTimeout(() => { if (ui.detail && ui.detail.item === item && !ui.detail.similar) renderShowSimilar(item); }, 350);
   loadDetailInfo();
 }
 
@@ -3755,49 +3721,6 @@ function fmtDate(value) {
   const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
 }
-// Film page: every field is shown only when the provider sends it.
-function renderDetailInfo(item, info) {
-  const esc = escapeHtml;
-  const year = String(info.releasedate || info.releaseDate || info.release_date || item.year || '').slice(0, 4);
-  const duration = fmtDuration(info.duration);
-  const rating = ratingOf({ rating: info.rating || item.rating });
-  const age = info.age || info.mpaa_rating || info.mpaa || '';
-  const chips = [];
-  if (year && +year > 1800) chips.push('<span>' + esc(year) + '</span>');
-  if (duration) chips.push('<span>' + esc(duration) + '</span>');
-  if (rating) chips.push('<span class="star">★ ' + rating.toFixed(1).replace('.', ',') + '</span>');
-  if (age) chips.push('<span class="age">' + esc(age) + '</span>');
-  setHtml($('detail-chips'), chips.join(''));
-  const genres = String(info.genre || item.genre || '').split(/[,/|]/).map(g => g.trim()).filter(Boolean).slice(0, 6);
-  setHtml($('detail-genres'), '');   // genres are a row of the card below, with cast and direction
-  $('detail-plot').textContent = info.plot || info.description || item.plot || '';
-  fitSynopsis();
-
-  const facts = [];
-  const fact = (label, value) => { if (value) facts.push('<div class="fact"><dt>' + label + '</dt><dd>' + esc(value) + '</dd></div>'); };
-  const cast = String(info.cast || info.actors || item.cast || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, 10);
-  fact('Lançamento', fmtDate(info.releasedate || info.releaseDate || info.release_date));
-  fact('País', info.country);
-
-  const v = info.video && typeof info.video === 'object' ? info.video : {}, a = info.audio && typeof info.audio === 'object' ? info.audio : {};
-  const file = [];
-  if (+v.width && +v.height) file.push(v.width + ' × ' + v.height);
-  if (v.codec_name) file.push(String(v.codec_name).toUpperCase());
-  if (a.codec_name) file.push(String(a.codec_name).toUpperCase() + (+a.channels ? ' ' + (+a.channels === 6 ? '5.1' : (+a.channels === 8 ? '7.1' : (+a.channels === 2 ? 'estéreo' : a.channels + ' canais'))) : ''));
-  if (+info.bitrate) file.push(fmt(+info.bitrate) + ' kbps');
-  fact('Arquivo', file.join('  ·  '));
-  const cats = item.cats ? Object.keys(item.cats) : (item.cat ? [item.cat] : []);
-  fact(cats.length > 1 ? 'Categorias' : 'Categoria', cats.slice(0, 4).map(catPlain).join('  ·  '));
-  if (item.added) { const d = new Date(item.added * 1000); if (d.getFullYear() > 2000) fact('Adicionado em', pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + d.getFullYear()); }
-  // the cast closes the card; versions are not repeated here, they are chosen in the row above the buttons
-  // labelled rows of pills close the card: genres, direction, cast (always last)
-  const pills = (label, list) => { if (list.length) facts.push('<div class="fact wide row"><dt>' + label + '</dt><dd class="people">' + list.map(n => '<span>' + esc(n) + '</span>').join('') + '</dd></div>'); };
-  pills('Gêneros', genres);
-  pills('Direção', String(info.director || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, 4));
-  pills('Elenco', cast);
-  setHtml($('detail-facts'), facts.join(''));
-}
-
 // Similar titles: same category, ranked by shared genre, close year and rating.
 function similarTo(item, max) {
   const kind = item.kind === 'movie' ? 'movies' : 'series';
@@ -3816,28 +3739,6 @@ function similarTo(item, max) {
   scored.sort((x, y) => y.s - x.s);
   return scored.slice(0, max || 14).map(x => x.it);
 }
-function renderSimilar(item) {
-  const list = similarTo(item);
-  ui.detail.similar = list;
-  const box = $('detail-similar');
-  box.__last = null;
-  setHtml(box, list.map(posterHtml).join(''));
-  loadStripCovers(box, 0);
-  $('detail-similar-wrap').classList.toggle('hidden', !list.length); $('detail-similar-wrap').classList.remove('sk');
-  // coming back from a similar title: put the focus on its card again, unless the user already moved
-  const want = ui.detail.focusSim;
-  ui.detail.focusSim = null;
-  if (want && document.activeElement === $('detail-play')) {
-    const cards = box.children;
-    for (let i = 0; i < cards.length; i++) if (cards[i].getAttribute('data-key') === want) { focusEl(cards[i]); break; }
-  }
-}
-
-function detailScrollFor(name) {
-  const sc = $('detail-scroll');
-  if (name === 'detail-actions' || name === 'detail-versions') sc.scrollTop = 0;
-  else if (name === 'detail-similar') { const w = $('detail-similar-wrap'); sc.scrollTop = Math.max(0, w.offsetTop + w.offsetHeight + 30 - sc.clientHeight); }
-}
 
 /*
  * Loads what the provider knows about the title. `switching` = another version of the same title was
@@ -3853,11 +3754,11 @@ function loadDetailInfo(switching) {
   // .loading draws still placeholders (CSS only) where what the provider sends will appear
   $('detail').classList.remove('loading');
   if (show && src.local) { setSeasons(item, src.local); return; }
-  if (!data.source || data.source.type !== 'xtream') { if (show) showFailed('Esta lista não traz os episódios.'); return; }
+  if (!data.source || data.source.type !== 'xtream') { if (show) showFailed('Esta lista não traz os episódios.'); else renderFilm(); return; }
   const cached = data.infoCache[src.key];
   const settle = () => { if (ui.detail && ui.detail.item === item && currentVariant(item) === src) $('detail').classList.remove('loading'); };
   if (!cached && show) showWaiting(switching);
-  else if (!cached && !switching) { $('detail').classList.add('loading'); renderDetailSkeleton(); }
+  else if (!cached && !switching) $('detail').classList.add('loading');
   const task = cached ? Promise.resolve(cached)
     : apiGet(item.kind === 'movie' ? 'get_vod_info' : 'get_series_info',
         (item.kind === 'movie' ? '&vod_id=' : '&series_id=') + encodeURIComponent(src.id));
@@ -3871,26 +3772,10 @@ function loadDetailInfo(switching) {
     // no answer: show what the list already knew about the title instead of the placeholders
     if (!ui.detail || ui.detail.item !== item || currentVariant(item) !== src) return;
     if (show) showFailed('Não consegui carregar os episódios desta série.');
-    else if (!switching) renderDetailInfo(item, {});
+    else if (!switching) renderFilm();
   });
 }
 
-function renderVersionChips() {
-  const box = $('detail-versions');
-  const item = ui.detail && ui.detail.item;
-  box.__last = null;
-  if (item && !item.variants) {
-    // a single version: nothing to choose, but still say what it is (dubbed, subtitled, 4K...) when the name tells
-    const only = versionText(item.v);
-    setHtml(box, only ? '<span class="qchip active only">' + escapeHtml(only) + '</span>' : '');
-    box.classList.toggle('hidden', !only);
-    return;
-  }
-  if (!item) { setHtml(box, ''); box.classList.add('hidden'); return; }
-  setHtml(box, item.variants.map((v, n) => '<button class="qchip' + (n === item.sel ? ' active' : '') + '" data-focusable data-variant="' + n + '">' +
-    escapeHtml(v.label) + '</button>').join(''));
-  box.classList.remove('hidden');
-}
 function setVodVariant(index) {
   const d = ui.detail;
   if (!d || !d.item.variants || !d.item.variants[index]) return;
@@ -3904,11 +3789,7 @@ function setVodVariant(index) {
     if (audio !== settings.vodAudio) { settings.vodAudio = audio; saveSettings(); }
     loadDetailInfo(true);
   }
-  if (item.kind === 'series') { closeSide(true); renderShowVersions(); updateDetailButtons(); return; }
-  renderVersionChips();
-  updateDetailButtons();
-  const again = $('detail-versions').querySelector('[data-variant="' + index + '"]');
-  if (again) again.focus();
+  closeSide(true); renderShowVersions(); updateDetailButtons();
 }
 
 function fillDetail(item, res, switching) {
@@ -3921,16 +3802,15 @@ function fillDetail(item, res, switching) {
   }
   ui.detail.info = info;
   ui.detail.trailer = youtubeId(info.youtube_trailer) || currentVariant(item).trailer || '';
-  const show = item.kind === 'series';
+  ui.detail.plot = info.plot || info.description || item.plot || '';
   if (!switching) {   // pictures belong to the work, not to the version
     const backdrop = Array.isArray(info.backdrop_path) ? info.backdrop_path[0] : info.backdrop_path;
     if (backdrop) { setBackdrop(backdrop); $('detail').classList.remove('no-pic'); }
     const cover = info.movie_image || info.cover_big || info.cover;
-    if (cover && !item.logo && !show) { $('detail-poster').style.display = ''; $('detail-poster').src = cover; }
+    if (cover && !item.logo && item.kind === 'movie') setShowPoster(cover);
   }
-  if (!show) { updateDetailButtons(); renderDetailInfo(item, info); }
+  if (item.kind === 'movie') renderFilm();
   else {
-    ui.detail.plot = info.plot || info.description || item.plot || '';
     ui.seriesFields = seriesFields(item.name, res);
     const seasons = {};
     const episodes = res.episodes || {};
@@ -3958,14 +3838,6 @@ function fillDetail(item, res, switching) {
   }
 }
 
-/*
- * The cover and the column beside it have one fixed height, so nothing under them ever moves. The synopsis
- * gets what is left of that height and is cut to the whole lines that fit.
- */
-function fitSynopsis() {
-  const room = $('detail-syn').clientHeight, plot = $('detail-plot');
-  if (room) plot.style.webkitLineClamp = String(Math.max(1, Math.floor(room / (parseFloat(getComputedStyle(plot).lineHeight) || 32))));
-}
 /*
  * Whole-row lists (categories, the episodes and seasons over the video, the side sheet of a series) show a
  * whole number of rows of one fixed height and scroll one whole row at a time, like the channel list: never
@@ -4030,24 +3902,6 @@ function winMarks(box) {
   const w = box.__win;
   if (w) setMarks(box, w.top > 0, (w.top + w.rows) * w.cols < w.list.length);
 }
-function updateDetailButtons() {
-  const d = ui.detail;
-  if (!d) return;
-  const item = d.item, r = resumeOf(item);
-  if (item.kind === 'series') { updateShowButtons(); return; }
-  const has = r && r.pos > 15000;
-  setHtml($('detail-play'), ic('play', true) + (has ? 'Continuar de ' + formatDuration(r.pos) : 'Assistir'));
-  $('detail-restart').classList.toggle('hidden', !has);
-  // same wording pattern as the watched button: the state when it is on, the action when it is off
-  $('detail-fav').textContent = isFav(item) ? '★ Favorito' : '☆ Favoritar';
-  $('detail-fav').classList.toggle('on', isFav(item));
-  const mark = $('detail-watched');
-  mark.classList.remove('hidden');
-  mark.classList.toggle('on', isWatched(item));
-  setHtml(mark, ic('check', true) + (isWatched(item) ? 'Assistido' : 'Marcar como assistido'));
-  const trailer = d.trailer || currentVariant(item).trailer || '';
-  $('detail-trailer').classList.toggle('hidden', !trailer);
-}
 
 /* ---------- trailer (YouTube) ---------- */
 
@@ -4097,10 +3951,13 @@ function backDetail() {
   const prev = ui.detailTrail.pop();
   if (!prev) return false;
   openDetail(prev.item, true);
-  if (isShow()) {   // back on the tab and the card that led there
-    renderShowSimilar(prev.item);
-    if (prev.tab && prev.tab !== 'eps') { showTab(prev.tab); focusEl($(prev.tab === 'info' ? 'sh-more' : 'sh-rel').querySelector('[data-key="' + cssEscape(prev.to) + '"]') || $('sh-tabs').querySelector('.active')); }
-  } else ui.detail.focusSim = prev.to;
+  // back on the tab and the card that led there
+  renderShowSimilar(prev.item);
+  if (prev.tab && prev.tab !== 'eps') {
+    showTab(prev.tab);
+    const card = $(prev.tab === 'info' ? 'sh-more' : 'sh-rel').querySelector('[data-key="' + cssEscape(prev.to) + '"]');
+    focusEl(card || (prev.tab === 'info' && !isSeries() ? $('sh-play') : $('sh-tabs').querySelector('.active')));
+  }
   return true;
 }
 function closeDetail() {
@@ -4177,7 +4034,7 @@ function playFromDetail(fromStart) {
     playItem(item, { full: true, startMs: (!fromStart && r && r.pos > 15000) ? r.pos : 0 });
     return;
   }
-  if (!d.seasons || !d.seasonKeys.length) { toast(isShow() && !$('sh-note').classList.contains('hidden') ? 'Sem episódios para tocar' : 'Os episódios ainda estão carregando…'); return; }
+  if (!d.seasons || !d.seasonKeys.length) { toast(!$('sh-note').classList.contains('hidden') ? 'Sem episódios para tocar' : 'Os episódios ainda estão carregando…'); return; }
   const t = nextToWatch(d);
   playEpisode(t.season, t.index, fromStart ? 0 : t.pos);
 }
@@ -4191,12 +4048,11 @@ function nextEpisodeOf(ep) {
   return null;
 }
 
-/* ---------- series page ----------
- * Hero (whose series, season and next episode), three tabs and one pane at a time: Episódios, Detalhes,
+/* ---------- page of a film or a series ----------
+ * Hero (title, season or film, main button), tabs and one pane at a time: Episódios (series), Detalhes,
  * Relacionados. The page never scrolls; the only thing that moves is the list with the focus. Tabs open with
  * OK, like the top bar. Heights are fixed (style.css), so a season with other texts moves nothing.
  */
-const isShow = () => !!ui.detail && ui.detail.item.kind === 'series';
 const SHOW_SIMILAR = 18;   // Relacionados: two rows of nine, all on screen
 function seasonName(k) { return +k === 0 ? 'Especiais' : 'Temporada ' + k; }
 const plural = (n, one, many) => fmt(n) + ' ' + (n === 1 ? one : many);
@@ -4226,23 +4082,30 @@ function cleanEpisodeTitle(title) {
 const episodeName = (e, index) => e.title || 'Episódio ' + (e.num || index + 1);
 
 function openShow(item) {
-  $('detail').classList.add('show');
-  $('detail-scroll').classList.add('hidden'); $('show').classList.remove('hidden');
+  const film = item.kind === 'movie';
+  $('show').classList.toggle('film', film);
   const trail = ui.detailTrail[ui.detailTrail.length - 1];
-  $('sh-from').textContent = '‹ ' + (trail ? trail.item.name : (ui.search ? 'Busca' : 'Séries'));
+  $('sh-from').textContent = '‹ ' + (trail ? trail.item.name : (ui.search ? 'Busca' : (film ? 'Filmes' : 'Séries')));
   $('sh-date').textContent = $('clock-date').textContent; $('sh-clock').textContent = formatClock(new Date());
   const title = $('sh-title');
   title.textContent = item.name; title.classList.remove('long');
   if (title.scrollWidth > title.clientWidth) title.classList.add('long');
-  $('sh-seasons').__last = null;
-  setShowPoster('');
+  $('sh-seasons').__last = $('sh-act').__last = null;
+  // nothing of the title that was here before
+  ['sh-kicker', 'sh-meta', 'sh-plot', 'sh-full', 'sh-facts'].forEach(id => { $(id).textContent = ''; });
+  $('sh-plot').classList.remove('long'); $('sh-note').classList.add('hidden');
+  setHtml(epBox(), ''); epBox().__of = null; clearPills(); setHtml($('sh-rel'), '');
+  setHtml($('sh-more'), new Array(film ? 3 : 5).join('<span class="simcard sk"></span>')); $('sh-more-wrap').classList.remove('hidden');   // still blocks until the similar titles are worked out
+  setShowPoster('');   // never the picture of the title that was here before
+  if (film) setShowPoster(item.logo);
   $('sh-tabs').querySelector('[data-tab="rel"]').classList.remove('hidden');
-  closeSide(); showTab('eps');
+  $('sh-tabs').querySelector('[data-tab="eps"]').classList.toggle('hidden', film);
+  closeSide(); showTab(film ? 'info' : 'eps');
 }
 function closeShow() {
   clearTimeout(timers.epPics);
   closeSide();
-  $('detail').classList.remove('show', 'loading', 'calm'); $('show').classList.add('hidden'); $('detail-scroll').classList.remove('hidden');
+  $('detail').classList.remove('loading', 'calm');
   setHtml(epBox(), ''); setHtml(pillBox(), ''); setHtml($('sh-more'), ''); setHtml($('sh-rel'), '');
   epPics.clear();
   setShowPoster('');
@@ -4253,10 +4116,13 @@ const pillBox = () => $('sh-seasons').firstElementChild;
 function showTab(name) {
   const d = ui.detail, page = $('show'), tabs = $('sh-tabs').children;
   d.tab = name;
-  $('detail').classList.toggle('calm', name !== 'eps');   // text over the picture: it steps back
+  // Detalhes and Relacionados need the room: the hero keeps only the title and its line, and the picture behind
+  // steps back. The details of a film fit under the whole hero.
+  const slim = name === 'rel' || (name === 'info' && isSeries());
+  page.classList.toggle('slim', slim); $('detail').classList.toggle('calm', slim);
   ['eps', 'info', 'rel'].forEach(t => { page.classList.toggle('tab-' + t, t === name); });
   for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === name);
-  if (name === 'info') renderShowFacts();
+  if (name === 'info' && (d.ready || isSeries())) renderShowFacts();   // a film's card waits whole for the provider
   if (name !== 'eps') loadShowCards(name);
   if (d.seasons && d.seasonKeys.length) renderShowSeasonText();   // the other tabs speak of the whole series
   showExits();
@@ -4265,8 +4131,8 @@ function showTab(name) {
 function showExits() {
   const d = ui.detail, many = d.seasonKeys && d.seasonKeys.length > 1;
   $('sh-tabs').setAttribute('data-down', d.tab === 'info' ? 'sh-more' : (d.tab === 'rel' ? 'sh-rel' : ($('sh-note').classList.contains('hidden') ? (many ? 'sh-seasons' : 'sh-eps') : 'sh-retry')));
-  // Detalhes and Relacionados hide the buttons: nothing above the tabs
-  if (d.tab === 'eps') $('sh-tabs').setAttribute('data-up', 'sh-act'); else $('sh-tabs').removeAttribute('data-up');
+  // without the buttons there is nothing above the tabs
+  if (!$('show').classList.contains('slim')) $('sh-tabs').setAttribute('data-up', 'sh-act'); else $('sh-tabs').removeAttribute('data-up');
 }
 
 /* Hero: line under the title, buttons, and what follows the season (picture, synopsis, line above the title). */
@@ -4284,10 +4150,15 @@ function renderShowMeta() {
   if (year) bits.push('<span>' + year + '</span>');
   if (rating) bits.push('<span class="star">★ ' + rating.toFixed(1).replace('.', ',') + '</span>');
   if (count) bits.push('<span>' + count + '</span>');
+  if (item.kind === 'movie') {
+    const age = info.age || info.mpaa_rating || info.mpaa || '';
+    if (fmtDuration(info.duration)) bits.push('<span>' + escapeHtml(fmtDuration(info.duration)) + '</span>');
+    if (age) bits.push('<span class="age">' + escapeHtml(/^\d+$/.test(age) ? age + ' anos' : age) + '</span>');
+  }
   setHtml($('sh-meta'), bits.join('') + '<span id="sh-vers"></span>');
   renderShowVersions();
 }
-// Every version of the series, the one in use filled; with a single version, just what it is (DUB, FHD...).
+// Every version of the title, the one in use filled; with a single version, just what it is (DUB, FHD...).
 const VERSIONS_SHOWN = 5;
 function renderShowVersions() {
   const item = ui.detail.item, box = $('sh-vers');
@@ -4313,32 +4184,56 @@ function renderShowSeasonText() {
   const at = d.seasonKeys.indexOf(d.season);
   d.near = [d.seasonKeys[at - 1], d.seasonKeys[at + 1]].map(k => webUrl(((d.seasonAbout || {})[k] || {}).cover)).filter(Boolean).map(src => { const img = new Image(); img.src = thumbUrl(src); return img; });
 }
-// The picture on the right (a season's cover, or the series' when it has no wide picture). The one on screen
+// Everything the hero and the card say about a film. A field nobody sent is not there.
+function renderFilm() {
+  const d = ui.detail, plot = $('sh-plot');
+  $('detail').classList.remove('loading');
+  $('sh-kicker').textContent = ['Filme'].concat(showGenres(d, 3)).join(' · ');
+  renderShowMeta();
+  plot.textContent = d.plot; plot.classList.remove('long');
+  if (plot.scrollHeight > plot.clientHeight + 2) plot.classList.add('long');   // smaller text before cutting it
+  updateDetailButtons();
+  d.ready = true;
+  if (d.tab === 'info') renderShowFacts();
+}
+// The picture on the right (the poster of a film, a season's cover, or the series' when it has no wide picture). The one on screen
 // stays until the next is ready: it never blinks and never shows an empty frame.
 function setShowPoster(url) {
   const box = $('sh-poster-box'), img = $('sh-poster');
-  url = webUrl(url); url = url ? thumbUrl(url) : '';
+  const full = webUrl(url); url = full ? thumbUrl(full) : '';
   if (box.__url === url) return;
   box.__url = url;
   if (!url) { box.classList.remove('on'); return; }
   const pre = new Image();
   pre.onload = () => { if (box.__url === url) { if (logoGone(pre) && isImgurHost(url)) box.classList.remove('on'); else { img.src = url; box.classList.add('on'); } } };
-  pre.onerror = () => { if (box.__url === url) box.classList.remove('on'); };
+  pre.onerror = () => {
+    if (box.__url !== url) return;
+    if (url !== full) box.__url = url = pre.src = full;   // no smaller size of it: the original
+    else box.classList.remove('on');
+  };
   pre.src = url;
 }
-function updateShowButtons() {
-  const d = ui.detail, item = d.item, t = d.seasons && d.seasonKeys.length ? nextToWatch(d) : null, r = resume.series[item.key];
+function updateDetailButtons() {
+  const d = ui.detail;
+  if (!d) return;
+  const item = d.item, film = item.kind === 'movie', r = resumeOf(item), t = d.seasons && d.seasonKeys.length ? nextToWatch(d) : null;
   let label = 'Assistir', where = t ? ' T' + t.season + ' E' + t.num : '', more = '';
-  if (t && t.resume) { label = 'Continuar'; more = t.dur > t.pos ? minutesLeft(t.dur - t.pos) : ''; }
+  if (film && r && r.pos > 15000) { label = 'Continuar'; more = r.dur > r.pos ? minutesLeft(r.dur - r.pos) : ''; }
+  else if (t && t.resume) { label = 'Continuar'; more = t.dur > t.pos ? minutesLeft(t.dur - t.pos) : ''; }
   else if (t && t.again) label = 'Rever';
-  else if (!t && r && r.pos > 15000 && !isSeen(item.key, r.ep)) { label = 'Continuar'; where = ' T' + r.season + ' E' + r.num; }   // known before the provider answers
+  else if (!film && !t && r && r.pos > 15000 && !isSeen(item.key, r.ep)) { label = 'Continuar'; where = ' T' + r.season + ' E' + r.num; }   // known before the provider answers
   setHtml($('sh-play'), ic('play', true) + label + escapeHtml(where) + (more ? '<small>· ' + more + '</small>' : ''));
-  $('sh-fav').textContent = isFav(item) ? '★ Favoritada' : '☆ Favoritar';
+  $('sh-restart').classList.toggle('hidden', !(film && label === 'Continuar'));
+  // the state when it is on, the action when it is off
+  $('sh-fav').textContent = isFav(item) ? (film ? '★ Favorito' : '★ Favoritada') : '☆ Favoritar';
   $('sh-fav').classList.toggle('on', isFav(item));
+  const mark = $('sh-watched'), done = film && isWatched(item);
+  mark.classList.toggle('hidden', !film); mark.classList.toggle('done', done);
+  setHtml(mark, ic('check', true) + (done ? 'Assistido' : 'Marcar assistido'));
   $('sh-ver').classList.toggle('hidden', !item.variants);
   $('sh-trailer').classList.toggle('hidden', !(d.trailer || currentVariant(item).trailer));
 }
-const minutesLeft = ms => { const n = Math.max(1, Math.ceil(ms / 60000)); return n === 1 ? 'falta 1 min' : 'faltam ' + n + ' min'; };
+const minutesLeft = ms => { const n = Math.max(1, Math.ceil(ms / 60000)); return n === 1 ? 'falta 1 min' : 'faltam ' + (n < 60 ? n + ' min' : Math.floor(n / 60) + 'h' + (n % 60 ? ' ' + n % 60 + 'min' : '')); };
 
 /* Seasons: pills, and from SEASON_PILLS + 1 on also a button that opens all of them in the side sheet. */
 const SEASON_PILLS = 4;
@@ -4361,7 +4256,7 @@ function setSeasons(item, seasons) {
   setSeason(next.season, next.index);
   const last = pillBox().lastElementChild;
   if (wide && last.offsetLeft + last.offsetWidth > $('sh-seasons').clientWidth) { $('sh-hint').classList.add('hidden'); pillSnap(pillBox().querySelector('.active')); }   // the pills need its room
-  updateShowButtons(); showExits();
+  updateDetailButtons(); showExits();
   if (d.tab === 'info') renderShowFacts();
 }
 // A season whose episodes were all watched (and that has episodes) gets a tick on its pill.
@@ -4528,7 +4423,7 @@ function epPicturesSoon(box, inView) {
 // After watching or marking: everything that shows it, without drawing the list again.
 function refreshShow() {
   if (!ui.detail.seasons || !ui.detail.seasonKeys.length) return;
-  renderShowMarks(); drawEps(); updateShowButtons();
+  renderShowMarks(); drawEps(); updateDetailButtons();
 }
 function markEpisode(index) {
   const d = ui.detail, e = d.seasons[d.season][index], on = !isSeen(d.item.key, e.id);
@@ -4568,9 +4463,18 @@ function showFailed(text) {
   d.plot = d.plot || d.item.plot || '';
   $('sh-kicker').textContent = ['Série'].concat(showGenres(d, 2)).join(' · '); $('sh-plot').textContent = d.plot;
   if (!d.item.backdrop) setShowPoster(d.item.logo);
-  renderShowMeta(); updateShowButtons(); showExits();
+  renderShowMeta(); updateDetailButtons(); showExits();
 }
 
+// Picture size, codecs and bit rate of the file, as the provider describes it.
+function fileFacts(info) {
+  const v = info.video && typeof info.video === 'object' ? info.video : {}, a = info.audio && typeof info.audio === 'object' ? info.audio : {}, out = [];
+  if (+v.width && +v.height) out.push(v.width + ' × ' + v.height);
+  if (v.codec_name) out.push(String(v.codec_name).toUpperCase());
+  if (a.codec_name) out.push(String(a.codec_name).toUpperCase() + (+a.channels ? ' ' + (+a.channels === 6 ? '5.1' : (+a.channels === 8 ? '7.1' : (+a.channels === 2 ? 'estéreo' : a.channels + ' canais'))) : ''));
+  if (+info.bitrate) out.push(fmt(+info.bitrate) + ' kbps');
+  return out;
+}
 /* Detalhes: the whole synopsis and what the list and the provider know. A field nobody filled is not there. */
 function renderShowFacts() {
   const d = ui.detail, item = d.item, info = d.info || {}, top = [], rows = [];
@@ -4578,16 +4482,23 @@ function renderShowFacts() {
   const fact = (label, value) => { if (value) top.push('<div><dt>' + label + '</dt><dd>' + escapeHtml(value) + '</dd></div>'); };
   const row = (label, list, on) => { if (list.length) rows.push('<div class="row"><dt>' + label + '</dt><dd>' + list.map((n, i) => '<span' + (i === on ? ' class="on"' : '') + '>' + escapeHtml(n) + '</span>').join('') + '</dd></div>'); };
   const names = (value, max) => String(value || '').split(',').map(n => n.trim()).filter(Boolean).slice(0, max);
+  const film = item.kind === 'movie';
   fact('Lançamento', fmtDay(info.releasedate || info.releaseDate || info.release_date || item.year));
-  fact('Temporadas', showCount(d));
-  if (item.added) { const at = new Date(item.added * 1000); if (at.getFullYear() > 2000) fact('Atualizada em', at.getDate() + ' de ' + MONTHS[at.getMonth()] + ' de ' + at.getFullYear()); }
+  if (film) fact('País', info.country); else fact('Temporadas', showCount(d));
+  if (item.added) { const at = new Date(item.added * 1000); if (at.getFullYear() > 2000) fact(film ? 'Adicionado em' : 'Atualizada em', at.getDate() + ' de ' + MONTHS[at.getMonth()] + ' de ' + at.getFullYear()); }
   row('Elenco', names(info.cast || info.actors || item.cast, 10));
   row('Gêneros', showGenres(d, 6));
   row('Direção', names(info.director, 4));
-  row('Versões', (item.variants ? item.variants.map(v => v.label) : [versionText(item.v)]).filter(Boolean), item.variants ? item.sel : -1);
+  if (!film) row('Versões', (item.variants ? item.variants.map(v => v.label) : [versionText(item.v)]).filter(Boolean), item.variants ? item.sel : -1);
   const cats = item.cats ? Object.keys(item.cats) : (item.cat ? [item.cat] : []);
   row(cats.length > 1 ? 'Categorias' : 'Categoria', cats.slice(0, 6).map(catPlain));
+  if (film) row('Arquivo', fileFacts(info));
   setHtml($('sh-facts'), (top.length ? '<div class="top">' + top.join('') + '</div>' : '') + rows.join(''));
+  if (film) {   // its synopsis is in the hero; what the screen cannot hold goes, from the last group
+    const card = $('sh-facts');
+    while (card.lastElementChild && card.offsetHeight > card.parentNode.clientHeight) card.removeChild(card.lastElementChild);
+    return;
+  }
   // the synopsis takes the room the facts leave: smaller text when long, cut on a whole line only as a last resort
   const plot = $('sh-full'), room = plot.parentNode.clientHeight - $('sh-facts').offsetHeight - 26;   // 26: the space between them, in CSS
   plot.textContent = d.plot || ''; plot.classList.remove('long'); plot.style.webkitLineClamp = '';
@@ -4603,11 +4514,12 @@ function simCard(item) {
 function renderShowSimilar(item) {
   const d = ui.detail, list = similarTo(item, SHOW_SIMILAR);
   d.similar = list;
-  setHtml($('sh-more'), list.slice(0, 4).map(simCard).join('')); setHtml($('sh-rel'), list.map(posterHtml).join(''));
+  setHtml($('sh-more'), list.slice(0, item.kind === 'movie' ? 2 : 4).map(simCard).join(''));   // under a film's hero one row fits
+  setHtml($('sh-rel'), list.map(posterHtml).join(''));
   $('sh-more').__last = $('sh-rel').__last = null;
   $('sh-more-wrap').classList.toggle('hidden', !list.length);
   $('sh-tabs').querySelector('[data-tab="rel"]').classList.toggle('hidden', !list.length);
-  if (!list.length && d.tab === 'rel') showTab('eps');
+  if (!list.length && d.tab === 'rel') showTab(isSeries() ? 'eps' : 'info');
   if (d.tab !== 'eps') loadShowCards(d.tab);
 }
 function loadShowCards(tab) {   // pictures only once the tab is on screen
@@ -5663,9 +5575,10 @@ function leaveFullscreenUi() {
   setLoading(false);
   document.body.classList.remove('fullscreen');
   if (ui.detail) {
-    if (isShow()) { showAfterPlayer(); return; }
+    if (isSeries()) { showAfterPlayer(); return; }
     updateDetailButtons();
-    $('detail-play').focus();
+    if (ui.detail.tab === 'rel') showTab('info');
+    $('sh-play').focus({ preventScroll: true });
     return;
   }
   if (ui.tab === 'live') {
@@ -6220,7 +6133,7 @@ function move(dir) {
   const current = document.activeElement;
   const zone = zoneOf(current);
   if (!zone) { focusDefault(); return; }
-  if (isShow() && !player.full && moveShow(dir, zone)) return;
+  if (isSeries() && !player.full && moveShow(dir, zone)) return;
   const items = zoneItems(zone);
   const i = Array.prototype.indexOf.call(items, current);
   if (i === -1) { focusEl(items[0]); return; }
@@ -6246,7 +6159,7 @@ function move(dir) {
 function focusDefault() {
   if (!$('setup').classList.contains('hidden')) { $('btn-pair-check').focus(); return; }
   if (player.full) { if (ui.overlay === 'menu') focusMenu(''); return; }
-  if (ui.detail) { $(isShow() ? 'sh-play' : 'detail-play').focus(); return; }
+  if (ui.detail) { $('sh-play').focus(); return; }
   if (!focusZone('@main')) focusZone('tabs');
 }
 
@@ -6329,7 +6242,6 @@ function fitMarquee(id) { const el = $(id); if (el && el.offsetParent !== null &
 function onFocusIn(event) {
   const el = event.target;
   startMarquee(el);
-  if (ui.detail && !player.full) { const dz = zoneOf(el); if (dz) detailScrollFor(zoneName(dz)); }
   const zone = zoneOf(el);
   if (!zone) return;
   zone.__last = el;
@@ -6388,11 +6300,6 @@ function activate(el, fromMouse) {
     else playItem(item, { full: false, list: ui.live.list });
     return;
   }
-  if (name === 'detail-similar') {
-    const sim = (ui.detail.similar || []).filter(x => x.key === el.getAttribute('data-key'))[0];
-    if (sim) openDetailFrom(sim);
-    return;
-  }
   if (name === 'vod-filter') { cycleFilter(el.getAttribute('data-f')); return; }
   if (name === 'live-next') {
     const prog = (ui.liveUpcoming || [])[+el.getAttribute('data-i')];
@@ -6430,7 +6337,6 @@ function activate(el, fromMouse) {
     if (vod) openDetail(vod);
     return;
   }
-  if (name === 'detail-versions') { setVodVariant(+el.getAttribute('data-variant')); return; }
   if (name.indexOf('sh-') === 0 && zone !== $('sh-act')) { activateShow(name, el); return; }
   if (name === 'un-act') { endCardAction(el.getAttribute('data-act')); return; }
   if (name === 'un-sim') { const sim = (ui.next.list || [])[+el.getAttribute('data-i')]; if (sim) leaveEndCard(sim); return; }
@@ -6497,13 +6403,12 @@ function longPress(el) {
   const zone = zoneOf(el);
   const name = zone ? zoneName(zone) : '';
   if (name === 'live-chans') toggleFav(liveByKey(el.getAttribute('data-key')));
-  else if (isShow() && !player.full && ui.detail.seasons && (name === 'sh-seasons' || (name === 'sh-side' && el.hasAttribute('data-season')))) {
+  else if (isSeries() && !player.full && ui.detail.seasons && (name === 'sh-seasons' || (name === 'sh-side' && el.hasAttribute('data-season')))) {
     markSeason(el.getAttribute('data-season'));
     if (name === 'sh-side') patchSide(el);
   }
   else if (name === 'sh-eps' && ui.detail.seasons) markEpisode(+el.getAttribute('data-ep'));
   else if (name === 'sh-more' || name === 'sh-rel') toggleFav(similarByKey(el));
-  else if (name === 'detail-similar') toggleFav((ui.detail.similar || []).filter(x => x.key === el.getAttribute('data-key'))[0]);
   else if (name.indexOf('sr-') === 0) toggleFav(searchItemOf(el));
   else if (name === 'vod-grid' || name.indexOf('rail-') === 0) toggleFav(vodByKey(el.getAttribute('data-key')));
 }
@@ -7390,7 +7295,7 @@ function openChannelPanel() {
 }
 function goBack() {
   if (ui.detail) {
-    if (isShow() && backShow()) return;
+    if (backShow()) return;
     if (!backDetail()) closeDetail();
     return;
   }
@@ -7581,19 +7486,16 @@ function bindUi() {
   $('btn-reload').addEventListener('click', remoteReload);
   $('btn-setup').addEventListener('click', showSetup);
 
-  $('detail-play').addEventListener('click', () => { playFromDetail(false); });
-  $('detail-restart').addEventListener('click', () => { playFromDetail(true); });
-  $('detail-fav').addEventListener('click', () => { if (ui.detail) toggleFav(ui.detail.item); });
-  $('detail-watched').addEventListener('click', () => {
+  $('sh-play').addEventListener('click', () => { playFromDetail(false); });
+  $('sh-fav').addEventListener('click', () => { if (ui.detail) toggleFav(ui.detail.item); });
+  $('sh-restart').addEventListener('click', () => { playFromDetail(true); });
+  $('sh-watched').addEventListener('click', () => {
     if (!ui.detail) return;
     const item = ui.detail.item, on = !isWatched(item);
     setWatched(item, on);
     updateDetailButtons();
-    toast(on ? 'Marcado como assistido.' : 'Marcado como não assistido.');
+    toast(on ? 'Marcado como assistido' : 'Marcado como não assistido');
   });
-  $('detail-trailer').addEventListener('click', openTrailer);
-  $('sh-play').addEventListener('click', () => { playFromDetail(false); });
-  $('sh-fav').addEventListener('click', () => { if (ui.detail) toggleFav(ui.detail.item); });
   $('sh-ver').addEventListener('click', () => { openSide('versions'); });
   $('sh-trailer').addEventListener('click', openTrailer);
   $('set-trailer').addEventListener('click', () => {
@@ -7652,7 +7554,7 @@ function tick() {
   if ($('clock-date').textContent !== day) $('clock-date').textContent = day;
   if ($('clock-time').textContent !== now) $('clock-time').textContent = now;
   if (ui.overlay !== 'none') $('player-clock').textContent = now;
-  if (isShow() && $('sh-clock').textContent !== now) { $('sh-clock').textContent = now; $('sh-date').textContent = day; }
+  if (ui.detail && $('sh-clock').textContent !== now) { $('sh-clock').textContent = now; $('sh-date').textContent = day; }
   checkReminders(date.getTime());
 
   if ((!player.item || player.ended) && !ui.reminder && $('setup').classList.contains('hidden') && date.getTime() - (ui.lastKey || splashAt) > SAVER_AFTER) showSaver(date, now, day);

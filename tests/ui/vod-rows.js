@@ -70,7 +70,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   // 1. the reported case: favourites page open, a title favourited from the search → it is there when the search closes
   await p.evaluate(k => { favs.movie[k] = 1; ui.vodState.movies.cat = CAT_FAV; switchTab('movies', true); }, keys[0]); await sleep(400);
   await p.evaluate(k => { openSearch('movies'); ui.vod.kind = 'movies'; openDetail(vodByKey(k)); }, keys[1]); await sleep(500);
-  await p.evaluate(() => document.getElementById('detail-fav').focus()); await key('Enter'); await sleep(200);
+  await p.evaluate(() => document.getElementById('sh-fav').focus()); await key('Enter'); await sleep(200);
   await key('Escape'); await sleep(300); await key('Escape', 2); await sleep(400);
   let s = await state();
   check('favourite added from the search: in the favourites page when the search closes', s.cat && s.list && s.list.includes(keys[1]) && s.list.includes(keys[0]) && s.dom.includes(keys[1]) && s.count === '2', s);
@@ -78,7 +78,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   // 2. favourite added on a title page opened from another category: the favourites row of "Início" shows it, the selection stays
   await p.evaluate(() => { ui.vodState.movies.cat = CAT_HOME; renderCats('vod'); renderVod(false); focusVodContent(); }); await sleep(300);
   await key('ArrowDown'); await key('ArrowRight', 3); const before = await state();
-  await key('Enter'); await sleep(500); await p.evaluate(() => document.getElementById('detail-fav').focus()); await key('Enter'); await sleep(150); await key('Escape'); await sleep(500);
+  await key('Enter'); await sleep(500); await p.evaluate(() => document.getElementById('sh-fav').focus()); await key('Enter'); await sleep(150); await key('Escape'); await sleep(500);
   s = await state();
   check('favourite added on a title page: the "Meus favoritos" row has it, the selection is back on the same title', s.dom.includes(before.focus) && s.dom.length === 3 && s.focus === before.focus && s.zone === before.zone && s.count === '3', { before, s });
 

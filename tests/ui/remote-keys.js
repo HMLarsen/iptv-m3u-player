@@ -72,8 +72,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     key(13); await wait(800); key(13, 'keyup'); await wait(150); await tap(37); await tap(39); out.yesSel = yes.classList.contains('sel'); await tap(13); out.yesRemoves = !open() && !isFav(target);
     // title page button and fullscreen star
     switchTab('movies', true); await wait(600); const film = getIndex(data.movies.items).visible[4]; openDetail(film); await wait(700); if (!isFav(film)) toggleFav(film);
-    document.getElementById('detail-fav').focus(); await tap(13); out.pageAsks = open() && isFav(film); await tap(37); await tap(13); out.pageNo = !open() && isFav(film);
-    document.getElementById('detail-play').click(); await wait(1300); showOverlay('menu'); await wait(300); document.querySelector('#player-menu [data-action="fav"]').focus(); await tap(13);
+    document.getElementById('sh-fav').focus(); await tap(13); out.pageAsks = open() && isFav(film); await tap(37); await tap(13); out.pageNo = !open() && isFav(film);
+    document.getElementById('sh-play').click(); await wait(1300); showOverlay('menu'); await wait(300); document.querySelector('#player-menu [data-action="fav"]').focus(); await tap(13);
     out.fullAsks = open() && isFav(film) && !player.paused; await tap(40); out.keysHeld = open() && ui.overlay === 'menu' && !!player.item; await tap(13); out.fullYes = !open() && !isFav(film) && !!player.item;
     exitFullscreen(); stopVideo(); closeDetail(); return out; });
   console.log('favourite:', JSON.stringify(fav));

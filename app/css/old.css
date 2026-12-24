@@ -14,10 +14,7 @@
 .no-fgap .now-row > :not(:last-child) { margin-right: 14px; }
 .no-fgap #info-next-list li > :not(:last-child) { margin-right: 16px; }
 .no-fgap .grid-head > :not(:last-child) { margin-right: 20px; }
-.no-fgap #detail-versions > * { margin-right: 10px; margin-bottom: 10px; }
-.no-fgap #detail-versions { margin-bottom: calc(-1 * 10px); }
 .no-fgap .strip > :not(:last-child) { margin-right: 16px; }
-.no-fgap #detail-actions > :not(:last-child) { margin-right: 16px; }
 .no-fgap .settings-wrap > :not(:last-child) { margin-right: 60px; }
 .no-fgap #hints > :not(:last-child) { margin-right: 34px; }
 .no-fgap #player-info > :not(:last-child) { margin-right: 24px; }
@@ -48,11 +45,6 @@
 .no-fgap .rem-btns > :not(:last-child) { margin-right: 12px; }
 .no-fgap #top-search > :not(:last-child) { margin-right: 10px; }
 .no-fgap #vod-filter > :not(:last-child) { margin-right: 8px; }
-.no-fgap .detail-top > :not(:last-child) { margin-right: 48px; }
-.no-fgap #detail-chips > * { margin-right: 10px; margin-bottom: 10px; }
-.no-fgap #detail-chips { margin-bottom: calc(-1 * 10px); }
-.no-fgap .fact .people > * { margin-right: 8px; margin-bottom: 8px; }
-.no-fgap .fact .people { margin-bottom: calc(-1 * 8px); }
 .no-fgap #saver-box > :not(:last-child) { margin-bottom: 4px; }
 .no-fgap .info-sub > :not(:last-child) { margin-right: 18px; }
 .no-fgap #info-quals > :not(:last-child) { margin-right: 8px; }
@@ -77,8 +69,6 @@
 .no-fgap .sc-keys > :not(:last-child) { margin-bottom: 16px; }
 .no-fgap .sc-keys li > :not(:last-child) { margin-right: 18px; }
 .no-fgap #player-menu > :not(:last-child) { margin-right: 12px; }
-.no-fgap .fact.row > :not(:last-child) { margin-right: 22px; }
-.no-fgap .detail-cols > :not(:last-child) { margin-right: 40px; }
 .no-fgap .ab-meta > :not(:last-child) { margin-right: 10px; }
 .no-fgap .ab-row > :not(:last-child) { margin-right: 14px; }
 .no-fgap .ab-pills > :not(:last-child) { margin-right: 7px; }
@@ -102,6 +92,7 @@
 .no-fgap #sh-side-list > :not(:last-child) { margin-bottom: 8px; }
 .no-fgap #un-act > :not(:last-child) { margin-right: 16px; }
 .no-fgap #un-sim > :not(:last-child) { margin-right: 16px; }
+.no-fgap .ui-big .film #sh-act > :not(:last-child) { margin-right: 12px; }
 /* inset */
 .no-inset #app { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset .chan .logo img { top: 0; right: 0; bottom: 0; left: 0; }
@@ -134,7 +125,6 @@
 .no-ar #vod-grid .poster .cover::before { display: none; }   /* there the row height sets it (aspect-ratio: auto) */
 .no-ar .d-grid i::before { content: ""; display: block; padding-top: 150%; }
 /* :has() (Chromium 105): a selector list with it is dropped whole, so its other half is repeated here */
-.no-has #detail-similar .poster.sk .cover { background: var(--sk); opacity: 1; }
 /* the settings card's pictures: their height comes from compat.js; what is inside is sized as a share of
    their width (16:9 box, so a 4:3 picture is 75% wide and a circle 46% as tall is 25.9% of the width) */
 .no-ar .d-pic.fit i { width: 75%; }

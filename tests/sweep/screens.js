@@ -57,7 +57,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { const f = vodFilter('movies'); f.sort = 1; f.year = 2; f.unseen = 1; renderVod(false); focusZone('vod-filter'); }); await shot('films-filters-on');
   await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page');
   await key('ArrowDown', 2); await shot('film-page-similar');
-  await ev(() => document.getElementById('detail-play').click()); await sleep(1200); await ev(() => { __av.setPos(1500000); showOverlay('bar'); }); await shot('film-overlay');
+  await ev(() => document.getElementById('sh-play').click()); await sleep(1200); await ev(() => { __av.setPos(1500000); showOverlay('bar'); }); await shot('film-overlay');
   await key('ArrowRight', 4); await shot('film-seeking'); await key('Enter'); await sleep(300); await ev(() => showOverlay('menu')); await shot('film-menu');
   await ev(() => menuAction('about')); await shot('film-panel-about'); await key('Escape'); await ev(() => menuAction('subs')); await shot('film-panel-subtitles'); await key('Escape');
   await ev(() => menuAction('pause')); await shot('film-paused'); await ev(() => { menuAction('pause'); hideOverlay(); });
@@ -67,12 +67,12 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => switchTab('series', true)); await sleep(900); await shot('series-home');
   // the page of a series: in progress, episodes, another season (its own cover and text), the two other tabs
   const series = async name => { await ev(n => { if (ui.detail) closeDetail(); switchTab('series', true); openDetail(data.series.items.find(x => x.name.indexOf(n) === 0)); }, name); await p.waitForFunction(() => (ui.detail.seasons && ui.detail.seasonKeys.length) || !$('sh-note').classList.contains('hidden')); await sleep(700); };
-  await series('Série C'); await ev(() => { const d = ui.detail, k = d.item.key, e = d.seasons[1]; setSeen(k, e[0].id, true); setSeen(k, e[1].id, true); resume.series[k] = { ep: e[2].id, season: '1', num: 3, pos: 1800000, dur: 2520000, t: Date.now() + 5000, p: { [e[2].id]: [1800, 2520] } }; setSeason('1'); updateShowButtons(); }); await shot('series-page');
+  await series('Série C'); await ev(() => { const d = ui.detail, k = d.item.key, e = d.seasons[1]; setSeen(k, e[0].id, true); setSeen(k, e[1].id, true); resume.series[k] = { ep: e[2].id, season: '1', num: 3, pos: 1800000, dur: 2520000, t: Date.now() + 5000, p: { [e[2].id]: [1800, 2520] } }; setSeason('1'); updateDetailButtons(); }); await shot('series-page');
   await key('ArrowDown', 2); await shot('series-seasons'); await key('ArrowDown', 3); await shot('series-episodes');
   await key('Escape'); await key('ArrowRight'); await key('Enter'); await shot('series-season-2');
   await key('Escape'); await key('ArrowUp'); await key('ArrowRight'); await key('Enter'); await key('ArrowDown'); await shot('series-details'); await key('ArrowUp'); await key('ArrowRight'); await key('Enter'); await key('ArrowDown'); await shot('series-related');
   // many seasons and their sheet; a season of 40 episodes; a poor list; spoilers hidden; versions; no answer; waiting
-  await series('Série T'); await ev(() => { const d = ui.detail, k = d.item.key; d.seasons[1].concat(d.seasons[2].slice(0, 3)).forEach(e => setSeen(k, e.id, true)); setSeason('2'); updateShowButtons(); }); await shot('series-many-seasons');
+  await series('Série T'); await ev(() => { const d = ui.detail, k = d.item.key; d.seasons[1].concat(d.seasons[2].slice(0, 3)).forEach(e => setSeen(k, e.id, true)); setSeason('2'); updateDetailButtons(); }); await shot('series-many-seasons');
   await key('ArrowDown', 2); await key('Enter'); await shot('series-sheet'); await key('ArrowDown', 7); await shot('series-sheet-lower'); await key('Escape', 2);
   await series('Série U'); await key('ArrowDown', 22); await shot('series-forty-episodes'); await key('Escape'); await key('ArrowRight'); await key('Enter'); await shot('series-details-long');
   await series('Série V'); await key('ArrowDown', 3); await shot('series-only-names');
