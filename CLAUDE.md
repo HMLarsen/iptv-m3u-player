@@ -275,6 +275,8 @@ playback:
     - `getUserMedia` / `webapis.microphone` are for microphones plugged into the TV, not the remote's;
     - the phone (SmartThings' keyboard, or a page of our own) works around it, but it is not quicker than typing.
   - `words()` is the one way text is compared in a search: no case, accents or punctuation.
+- **"Novidades"** (`CAT_NEW`) is the one name of what the provider added last: category, row of "Início", heading of the
+  list and empty search ("Novidades em filmes"). Never "Adicionados recentemente" again (owner's request, 28 Dec 2026).
 - **"Assistir depois" (`later`, `LS_LATER`, `CAT_LATER`, `toggleLater`, 3.15.0; owner's request, 28 Dec 2026):** films and
   series only, stored as key → time added, per list and in the backup. Its place is after "Continuar" and before
   "Favoritos", in the categories and in "Início" (`vodRails`): started, waiting, loved. Newest first. It is a list like
@@ -504,8 +506,7 @@ playback:
 - **New episodes (`epNew`, `EP_NEW` = 7 days):** an episode the provider
   added in the last week and not watched yet gets a green "novo" tag; its
   season too (`.fresh`). Watching it removes both. A series' `added`
-  is the provider's `last_modified`, so the series rail "Atualizadas
-  recentemente" and the "Novo" tag on covers already follow new episodes.
+  is the provider's `last_modified`, so the series rail "Novidades" and the "Novo" tag on covers already follow new episodes.
 - **Series sampler (`surveySeries`, Ajustes → "Analisar dados das
   séries"):** asks `get_series_info` for 30 series, one at a time, and
   reports in "Dados do provedor" how often optional fields come filled

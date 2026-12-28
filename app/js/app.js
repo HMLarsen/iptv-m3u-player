@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.15.0';
+const VERSION = '3.15.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -148,7 +148,7 @@ function ic(name, lead) {
 }
 const CAT_CONT = '▶ Continuar assistindo';
 const CAT_LATER = '🔖 Assistir depois';
-const CAT_NEW = '🆕 Adicionados recentemente';
+const CAT_NEW = '🆕 Novidades';   // the one name of what the provider added last, everywhere
 const CAT_ADULT = '🔒 Adultos';
 const CAT_HOME = '🏠 Início';
 const CAT_RECENT = '🕘 Recentes';
@@ -175,8 +175,8 @@ function genreNames(item, info, max) {
 }
 function catText(name) { return CAT_ICONS[name] ? name.replace(/^\S+\s+/, '') : catPlain(name); }
 function catHtml(name) { return CAT_ICONS[name] ? ic(CAT_ICONS[name], true) + escapeHtml(catText(name)) : escapeHtml(catPlain(name)); }
-// In the side column the two longest names would be cut: a shorter one there, the full one as heading of the list.
-function catMenu(name) { return name === CAT_CONT ? ic('play', true) + 'Continuar' : (name === CAT_NEW ? ic('recent', true) + 'Novidades' : catHtml(name)); }
+// In the side column the longest name would be cut: a shorter one there, the full one as heading of the list.
+function catMenu(name) { return name === CAT_CONT ? ic('play', true) + 'Continuar' : catHtml(name); }
 const LS_SEED = 'mugarIptv.seedFavs';     // once per TV, whatever the list: the starter favourites are found by name
 const LS_SEEN = listKey('mugarIptv.seen');
 const LS_REMIND = listKey('mugarIptv.reminders');
@@ -3036,7 +3036,7 @@ function vodRows() { return uiScale() < 1 ? 2 : 1; }
 // The name a category goes by over its row of titles ("Início" and the category pages use the same).
 function vodCatTitle(cat, kind) {
   if (cat === CAT_FAV) return 'Meus favoritos';
-  if (cat === CAT_NEW) return kind === 'series' ? 'Atualizadas recentemente' : 'Adicionados recentemente';
+  if (cat === CAT_NEW) return 'Novidades';
   if (cat === CAT_CONT) return 'Continuar assistindo';
   if (cat === CAT_LATER) return 'Assistir depois';
   if (cat === CAT_ALL) return kind === 'series' ? 'Todas as séries' : 'Todos os filmes';
@@ -6889,7 +6889,7 @@ function renderSearch() {
     } else {
       if (!data[kind].loaded) return;
       list = filterItems(data[kind].items, q ? CAT_ALL : CAT_NEW, q, kind);
-      if (!q) label = kind === 'movies' ? 'Filmes adicionados recentemente' : 'Séries adicionadas recentemente';
+      if (!q) label = kind === 'movies' ? 'Novidades em filmes' : 'Novidades em séries';
     }
     if (kind === 'live' && q) {
       // channels found by their name, then channels found by what they are showing: two sections, never mixed

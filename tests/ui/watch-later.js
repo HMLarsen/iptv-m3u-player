@@ -30,6 +30,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('its place: under "Continuar", over "Favoritos", with the count', (await cats()).slice(0, 3).join() === 'Início:,Assistir depois:1,★ Favoritos:0', await cats());
   await p.evaluate(() => { const v = getIndex(data.movies.items).visible; resume.movie[v[50].key] = { pos: 3e6, dur: 6e6, t: Date.now() }; listsChanged('movies'); }); await sleep(200); check('and after "Continuar" when there is one', (await cats()).slice(0, 4).map(x => x.split(':')[0]).join() === 'Início,Continuar assistindo,Assistir depois,★ Favoritos', await cats());
 
+  // ---- the newest titles have one name everywhere
+  const names = []; for (const kind of ['movies', 'series']) { await cat(kind, 'CAT_HOME'); names.push(await p.evaluate(() => ui.rails.map(r => r.title).filter(t => /recente|Novidades/i.test(t)).join() + '/' + [...document.querySelectorAll('#vod-cats .c-name')].map(e => e.textContent.trim()).filter(t => /recente|Novidades/i.test(t)).join())); await cat(kind, 'CAT_NEW'); names.push(await p.evaluate(() => $('vod-title').textContent)); }
+  await p.evaluate(() => openSearch('all')); await sleep(400); names.push(await p.evaluate(() => $('sres').textContent.match(/Novidades em (filmes|séries)|recentemente/g).join())); await p.evaluate(() => closeSearch());
+  check('"Novidades" in the category, in "Início", over the list and in the search', names.join('|') === 'Novidades/Novidades|Novidades|Novidades/Novidades|Novidades|Novidades em filmes,Novidades em séries', names);
+
   // ---- order, home, taking out inside the list
   await p.evaluate(() => { const v = getIndex(data.movies.items).visible, now = Math.floor(Date.now() / 1000); [10, 11, 12].forEach((i, n) => { later.movie[v[i].key] = now + 10 + n; }); }); await cat('movies', 'CAT_HOME');
   const rails = () => p.evaluate(() => ui.rails.map(r => r.title)); check('"Início": the row after "Continuar assistindo", before the favourites', (await rails()).slice(0, 2).join() === 'Continuar assistindo,Assistir depois', await rails());
