@@ -1,5 +1,5 @@
-// The left side of the search: actions as drawings, letters, numbers apart, last searches and suggestions, and speaking
-// through the TV's own keyboard. General search and the three scoped ones, at the three interface sizes.
+// The left side of the search: actions as drawings, letters, numbers apart, last searches and suggestions.
+// General search and the three scoped ones, at the three interface sizes.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,13 +30,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const keys = await p.evaluate(() => { const q = s => [...document.querySelectorAll(s)], box = e => e.getBoundingClientRect(); const a = q('#sact button'), l = q('#skeys button'), n = q('#snums button');
     return { acts: a.map(x => x.getAttribute('data-k') + '/' + x.getAttribute('aria-label')).join(), drawn: a.every(x => x.textContent.trim() === '' && x.querySelector('svg').getBoundingClientRect().width >= 38), letters: l.map(x => x.textContent).join(''), nums: n.map(x => x.textContent).join(''),
       apart: box(n[0]).top - box(l[25]).bottom > 2 * (box(l[7]).top - box(l[0]).bottom), edges: [a, l.slice(0, 7), n].map(r => [Math.round(box(r[0]).left), Math.round(box(r[r.length - 1]).right)].join('-')) }; });
-  check('actions are drawings only, with a name for each', keys.acts === 'mic/Falar,space/Espaço,del/Apagar letra,clear/Limpar tudo' && keys.drawn, keys);
+  check('actions are drawings only, with a name for each', keys.acts === 'space/Espaço,del/Apagar letra,clear/Limpar tudo' && keys.drawn, keys);
   check('letters, and the numbers apart under them, on the same edges', keys.letters === 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' && keys.nums === '1234567890' && keys.apart && new Set(keys.edges).size === 1, keys);
   check('opens on the first letter', await at() === 'skeys:a');
-  await key('ArrowUp'); check('Up from a letter: the action over it, and its name is written', await at() === 'sact:mic' && await p.evaluate(() => $('skey-name').textContent) === 'Falar', await at());
-  await key('ArrowRight', 3); check('to the last action', await at() === 'sact:clear'); await key('ArrowDown'); check('Down: the letter under it', ['skeys:f', 'skeys:g'].includes(await at()), await at()); check('the name goes away', await p.evaluate(() => $('skey-name').textContent) === '');
+  await key('ArrowUp'); check('Up from a letter: the action over it, and its name is written', await at() === 'sact:space' && await p.evaluate(() => $('skey-name').textContent) === 'Espaço', await at());
+  await key('ArrowRight', 2); check('to the last action', await at() === 'sact:clear'); await key('ArrowDown'); check('Down: the letter under it', ['skeys:f', 'skeys:g'].includes(await at()), await at()); check('the name goes away', await p.evaluate(() => $('skey-name').textContent) === '');
   await p.evaluate(() => $('skeys').children[25].focus()); await key('ArrowDown'); check('from Z down: the number under it', ['snums:6', 'snums:7', 'snums:8'].includes(await at()), await at()); await key('ArrowUp'); check('and back up to the last row', /skeys:[vwxyz]/.test(await at()), await at());
-  await type('abc'); await p.evaluate(() => $('sact').children[2].focus()); await key('Enter'); check('erase takes one letter', (await side()).q === 'ab');
+  await type('abc'); await p.evaluate(() => $('sact').children[1].focus()); await key('Enter'); check('erase takes one letter', (await side()).q === 'ab');
   await p.keyboard.down('Enter'); await sleep(800); await p.keyboard.up('Enter'); await sleep(200); check('held: takes everything', (await side()).q === '');
 
   // ---- suggestions
@@ -68,17 +68,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await open('all'); await p.evaluate(() => { $('ssug').children[0].focus(); }); await p.keyboard.down('Enter'); await sleep(800); await p.keyboard.up('Enter'); await sleep(300); s = await side(); check('holding OK removes one, the focus stays in the list', s.dom.join() === 'Homem-Aranha' && /^ssug:/.test(await at()) && await p.evaluate(() => searches.length === 1 && JSON.parse(localStorage.getItem(LS_SEARCHES)).length === 1), [s, await at()]);
   await key('Enter'); await sleep(400); check('OK on one searches it again', (await side()).q === 'Homem-Aranha' && /^sr-/.test(await at()), await at());
   await p.evaluate(() => { for (let i = 0; i < 40; i++) noteSearch('Busca ' + i, 'live'); }); check('capped, per list, in the backup', await p.evaluate(() => searches.length === SEARCHES_KEPT && LIST_KEYS.includes('mugarIptv.searches') && !!backupValues()[LS_SEARCHES] && backupApply(backupText({ [LS_SEARCHES]: '[]' })) && !backupApply(backupText({ [LS_SEARCHES]: '{}' })))); await p.evaluate(() => { searches = []; saveJson(LS_SEARCHES, searches); });
-
-  // ---- speaking: a real field, the TV's keyboard writes in it
-  const say = text => p.evaluate(t => { const i = $('svoice'); i.value = t; i.dispatchEvent(new Event('input', { bubbles: true })); }, text);
-  const voice = () => p.evaluate(() => ({ on: $('vsearch').classList.contains('voice'), field: document.activeElement.id === 'svoice' && !document.activeElement.readOnly, tip: $('voice-tip').offsetHeight > 0 && $('voice-tip').textContent.trim().replace(/\s+/g, ' ') }));
-  await open('all'); await key('ArrowUp'); await key('Enter'); await sleep(200); let v = await voice(); check('the microphone key opens a real field and says what to do', v.on && v.field && /Segure o botão do microfone/.test(v.tip), v);
-  await say('Homem Aranha.'); await sleep(500); s = await side(); check('what is said is searched as it comes', s.q === 'Homem Aranha' && /^3 resultados/.test(s.info), s); check('the field waits a moment', (await voice()).on);
-  await sleep(1500); v = await voice(); check('then closes by itself, on the results', !v.on && /^sr-movies:/.test(await at()) && await p.evaluate(() => $('svoice').readOnly && $('vsearch-query').textContent === 'Homem Aranha'), [v, await at()]);
-  await p.evaluate(() => { $('sact').children[0].focus(); }); await key('Enter'); await sleep(200); for (const t of ['z', 'zu', 'zum']) { await say(t); await sleep(60); } await sleep(1900); check('typed there letter by letter: it stays open', (await voice()).on && (await side()).q === 'zum');
-  await p.evaluate(() => { const e = new Event('keydown', { bubbles: true, cancelable: true }); e.keyCode = KEY.IME_DONE; document.dispatchEvent(e); }); await sleep(300); check('"Done" of the TV keyboard closes it', !(await voice()).on && /^sr-/.test(await at()), await at());
-  await p.evaluate(() => { $('sact').children[0].focus(); }); await key('Enter'); await sleep(200); await key('Escape'); await sleep(300); s = await side(); check('Back with nothing said: what was typed is still there, on the microphone key', !(await voice()).on && s.q === 'zum' && await at() === 'sact:mic' && await p.evaluate(() => !!ui.search), [s.q, await at()]);
-  await key('Enter'); await sleep(200); await p.evaluate(() => closeSearch()); await sleep(200); check('closing the search closes the field', !(await voice()).on && await p.evaluate(() => $('svoice').readOnly && !ui.search && !timers.voice || !ui.search));
 
   // ---- everything whole at the three sizes, in the four searches
   for (const sc of [0, 1, 2]) { await p.evaluate(x => { settings.uiScale = x; applyUiScale(); }, sc);

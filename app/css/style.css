@@ -463,7 +463,7 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #skey-name { font-size: 24px; font-weight: 600; color: var(--accent); }
 .vs-field { position: relative; flex: 0 0 72px; height: 72px; }
 .vs-field > .ico { position: absolute; z-index: 1; left: 20px; top: 20px; width: 32px; height: 32px; color: var(--muted); }
-#vsearch-query, #svoice {
+#vsearch-query {
   width: 100%; height: 72px; line-height: 68px; padding: 0 20px 0 66px; border-radius: var(--r); font-size: 32px; font-weight: 600; font-family: inherit; color: var(--text);
   background: rgba(255, 255, 255, .07); border: 2px solid rgba(167, 139, 250, .35);
 }
@@ -472,20 +472,8 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 /* empty: the cursor sits where typing starts, before the placeholder */
 #vsearch-query.empty::before { content: "▏"; color: var(--accent); }
 #vsearch-query.empty::after { content: "Digite o nome…"; color: var(--muted); font-weight: 400; }
-/* speaking: a real field in the place of the drawn one, so the TV opens its own keyboard */
-#svoice { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; outline: 0; }
-.voice #svoice { opacity: 1; background: #2a1652; border-color: var(--accent); }
-.voice #vsearch-query { visibility: hidden; }
-#svoice::placeholder { color: var(--muted); font-weight: 400; }
-#voice-tip { display: none; }
-.voice .vs-main { padding-top: 190px; }   /* the instruction takes the top; the results wait under it */
-.voice #voice-tip { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; align-items: center; min-height: 176px; padding: 28px 36px; border-radius: var(--r); background: linear-gradient(120deg, #3a1f78, #23124a); border: 2px solid rgba(167, 139, 250, .45); }
-#voice-tip .ico { flex: 0 0 84px; width: 84px; height: 84px; margin-right: 32px; color: var(--accent); }
-#voice-tip b { display: block; font-size: 34px; line-height: 44px; }
-.ui-big #voice-tip b { font-size: 30px; }
-#voice-tip span { display: block; margin-top: 6px; font-size: 24px; line-height: 34px; color: #d5caf5; }
 /* three groups of keys: actions (drawings), letters, numbers (lower and lighter, apart from the letters) */
-#sact { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 16px 0 8px; }
+#sact { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 8px; }
 #skeys { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
 #snums { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 18px; }
 #sact button, #skeys button, #snums button {
@@ -494,7 +482,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
   border: 2px solid transparent; color: var(--text);
 }
 #sact .ico { width: 40px; height: 40px; }
-#sact button[data-k="mic"] { background: linear-gradient(145deg, #7a49e0, #5630b4); }
 #snums button { height: 54px; font-size: 27px; font-weight: 500; color: #d5caf5; }
 #sact button:focus, #skeys button:focus, #snums button:focus { background: var(--accent); color: #1a1030; border-color: var(--accent); }
 /* last searches, or suggestions: a heading that runs into a line, then whole rows */
@@ -564,9 +551,8 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 /* logo.png is the mascot on a transparent square with some air around it: no box, no rounded corners, never cropped.
    64 px (was 56) because the drawing fills about 80 % of its canvas; the top bar keeps its height. */
 img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; display: block; object-fit: contain; }
-#sact button:not([data-k="mic"]):not(:focus), #skeys button:not(:focus) { background: rgba(170, 130, 255, .14); }
+#sact button:not(:focus), #skeys button:not(:focus) { background: rgba(170, 130, 255, .14); }
 #snums button:not(:focus) { background: rgba(170, 130, 255, .07); }
-#sact button[data-k="mic"]:focus { background: var(--accent); }
 
 /* ---------- splash ---------- */
 #splash {

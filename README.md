@@ -118,8 +118,8 @@ arrows, OK and Back; there are no colour-button functions.
 - Auto-play of the next episode, trailer in
   the TV's YouTube app when the provider supplies one.
 - **The card learns when the credits start:** skip to the next episode by
-  hand during the credits once, and from then on the card comes at that
-  point in every episode of the season (and in the seasons that have no
+  hand during the credits once, and from then on the card comes 5 seconds
+  before that point in every episode of the season (and in the seasons that have no
   time of their own). The video still runs to its end unless you answer.
   Sending the early card away in two episodes in a row undoes it.
 - **Card over the last 25 seconds:** the next episode (or season) with
@@ -180,9 +180,7 @@ arrows, OK and Back; there are no colour-button functions.
   type (channel, film or series, each with its icon; only the section's
   own when searching inside one), and your last searches when nothing is
   typed (hold OK to remove one). Capitals, accents, the cedilla and
-  hyphens make no difference. The microphone key opens the TV's own
-  keyboard: hold the microphone button of the remote, say the title and
-  let go; the results come by themselves.
+  hyphens make no difference.
 - Favourites per TV: long-press OK on any channel, movie or series.
 - Adult content is kept out of everything and only shown in a category
   protected by an access code, which can be changed in settings.
@@ -425,6 +423,8 @@ in `app/config.xml` and `version` in `package.json` (and the lock file).
   and someone else is watching with it, the provider drops one of the two;
   the app cannot fix that.
 - Search by programme only covers channels whose guide is already in memory.
+- No search by voice: the remote's microphone belongs to the TV's assistant
+  (Alexa, Bixby) and never reaches an app like this one.
 - Movies carry no genre in the provider list, so the genre filter is
   series-only and "similar titles" is weaker for movies.
 - Trailers cannot play inside the app: YouTube's embedded player refuses

@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.14.0';
+const VERSION = '3.14.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -132,7 +132,6 @@ const ICONS = {
   restart: '<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
   space: '<path d="M4 10v5.5h16V10"/>',
   del: '<path d="M9 5.5h11.5v13H9L3.5 12z"/><path d="m12.2 9.5 5 5M17.2 9.5l-5 5"/>',
   trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l.9 12.5h8.2L17 7M10.6 10.8v5.4M13.4 10.8v5.4"/>',
@@ -197,6 +196,7 @@ let QUICK_END = 8000;          // a live stream that ends sooner than this after
 const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end, until the app learns better (see creditsLead)
 // Asking for the next episode this near the end means "the credits are running"; any earlier it teaches nothing.
 const CREDITS_PART = 0.15, CREDITS_MAX = 6 * 60 * 1000;
+const CREDITS_EARLY = 5000;   // the card comes this long before the point learned, ahead of the hand that would ask again
 // What a backup carries. Never the list address (it holds the provider login) nor the access code.
 const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETTINGS,
   LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEARCHES, LS_SEED];   // what marks the backup as stale when written
@@ -5191,11 +5191,14 @@ function upNextOf(item) {
  */
 let credits = loadJson(LS_CREDITS, {});
 if (!credits || typeof credits !== 'object' || Array.isArray(credits)) credits = {};
+// The point learned (seconds left), exactly as it was asked; the usual one when there is none.
+function creditsLearned(item) {
+  const rec = credits[item.series.key], s = rec && rec.s;
+  return (s && (s[item.season] || s[rec.l])) || NEXT_LEAD / 1000;
+}
 function creditsLead(item) {
-  const rec = item.kind === 'episode' && credits[item.series.key], s = rec && rec.s;
-  if (!s) return NEXT_LEAD;
-  const left = (s[item.season] || s[rec.l] || 0) * 1000;
-  return Math.max(NEXT_LEAD, Math.min(left, CREDITS_MAX, player.dur * CREDITS_PART)) || NEXT_LEAD;
+  const left = creditsLearned(item) * 1000;
+  return left > NEXT_LEAD ? Math.max(NEXT_LEAD, Math.min(left + CREDITS_EARLY, CREDITS_MAX, player.dur * CREDITS_PART)) : NEXT_LEAD;
 }
 function saveCredits(seriesKey, rec) {
   rec.t = Date.now(); credits[seriesKey] = rec;
@@ -5210,7 +5213,7 @@ function askedNext(item) {
   if (!player.started || player.failed || !(player.dur > 5 * 60 * 1000) || left > Math.min(player.dur * CREDITS_PART, CREDITS_MAX)) return;
   if (left > lead || ui.nextOff) {
     const secs = Math.round(Math.max(NEXT_LEAD, left) / 1000), rec = credits[item.series.key] || { s: {} };
-    if (rec.no || secs !== Math.round(lead / 1000)) { rec.s[item.season] = secs; rec.l = item.season; delete rec.no; saveCredits(item.series.key, rec); }
+    if (rec.no || secs !== creditsLearned(item)) { rec.s[item.season] = secs; rec.l = item.season; delete rec.no; saveCredits(item.series.key, rec); }
   }
   episodeDone(item);
 }
@@ -6560,8 +6563,8 @@ function showOverlayKeepAlive() { if (ui.overlay === 'menu') showOverlay('menu')
 
 const SEARCH_PADS = ['sact', 'skeys', 'snums'], SEARCH_SIDE = SEARCH_PADS.concat('ssug');
 // The keys with a drawing say their name beside the heading while they have the focus.
-const KEY_NAMES = { mic: 'Falar', space: 'Espaço', del: 'Apagar letra', clear: 'Limpar tudo' };
-const KEY_ICONS = { mic: 'mic', space: 'space', del: 'del', clear: 'trash' };
+const KEY_NAMES = { space: 'Espaço', del: 'Apagar letra', clear: 'Limpar tudo' };
+const KEY_ICONS = { space: 'space', del: 'del', clear: 'trash' };
 const SUG_PITCH = 60, SEARCHES_KEPT = 20;
 const SEARCH_KINDS = { live: 'Canais', movies: 'Filmes', series: 'Séries' };
 const SR_BATCH = 16, SR_MAX = 120;
@@ -6612,7 +6615,6 @@ function prefetchFavEpg() {
   step();
 }
 function closeSearch() {
-  endVoice();
   clearTimeout(timers.search);
   const scope = ui.search ? ui.search.scope : '';
   ui.search = null;
@@ -6638,7 +6640,6 @@ function searchBack() {
 function searchKey(k) {
   const st = ui.search;
   if (!st || !k) return;
-  if (k === 'mic') { startVoice(); return; }
   if (k === 'del') st.query = st.query.slice(0, -1);
   else if (k === 'clear') st.query = '';
   else if (k === 'space') { if (st.query && st.query.slice(-1) !== ' ') st.query += ' '; }
@@ -6655,44 +6656,6 @@ function searchSoon() {
 function focusResults(kind) {
   const rows = ui.search.rows;
   return (!!kind && rows.some(r => r.id === kind) && focusZone('sr-' + kind)) || (!!rows[0] && focusZone('sr-' + rows[0].id));
-}
-
-/*
- * Speaking a title. The app cannot open the microphone by itself: Samsung gives the remote's microphone only to the
- * TV's assistant and to the TV's own keyboard, which writes what is said while its microphone button is held (in the
- * manuals of the 2021 and of the later TVs). So the microphone key puts the focus in a real field, the TV opens that
- * keyboard, and what it writes is searched as it comes. A whole word arriving at once was spoken: a moment later the
- * field closes by itself and the results take the focus.
- */
-let VOICE_DONE = 1500;
-function startVoice() {
-  const input = $('svoice'), st = ui.search;
-  st.before = st.query; st.heard = 0; st.spoke = false;
-  input.value = ''; input.readOnly = false;
-  $('vsearch').classList.add('voice');
-  input.focus();
-}
-function voiceInput() {
-  const st = ui.search, text = $('svoice').value;
-  if (!st) return;
-  if (text.length - st.heard >= 3) st.spoke = true;
-  st.heard = text.length;
-  st.query = text.replace(/\s+/g, ' ').replace(/^ |[ .,!?]+$/g, '').slice(0, 60);
-  searchSoon();
-  clearTimeout(timers.voice);
-  if (st.spoke) timers.voice = setTimeout(endVoice, VOICE_DONE);
-}
-function endVoice() {
-  const layer = $('vsearch'), input = $('svoice'), st = ui.search;
-  if (!layer.classList.contains('voice')) return;
-  layer.classList.remove('voice');   // first: taking the focus away calls this again
-  clearTimeout(timers.voice);
-  input.readOnly = true; input.blur();
-  if (!st) return;
-  const said = !!words(input.value);
-  if (!said) st.query = st.before;
-  clearTimeout(timers.search); renderSearch();
-  if (!said || !focusResults()) $('sact').firstElementChild.focus();
 }
 
 /*
@@ -7395,10 +7358,6 @@ function onKeyDown(event) {
   if (isTyping()) {
     const input = document.activeElement;
     const inSetup = setupOpen;
-    if (input.id === 'svoice') {
-      if (code === KEY.IME_DONE || code === KEY.IME_CANCEL || code === KEY.ENTER || code === KEY.BACK || code === KEY.ESC) { event.preventDefault(); ok.down = false; ok.long = true; endVoice(); }
-      return;
-    }
     if (code === KEY.IME_DONE || code === KEY.ENTER) {
       if (input.tagName === 'TEXTAREA' && code === KEY.ENTER) return;
       event.preventDefault();
@@ -7727,9 +7686,6 @@ function bindUi() {
     });
     input.addEventListener('blur', () => { input.readOnly = true; });
   });
-
-  $('svoice').addEventListener('input', voiceInput);
-  $('svoice').addEventListener('blur', endVoice);
 
   $('set-sort').addEventListener('click', () => {
     settings.sort = settings.sort === 'az' ? 'list' : 'az';

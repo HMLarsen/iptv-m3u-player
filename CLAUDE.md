@@ -253,7 +253,7 @@ playback:
 - **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
   zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
-- **Left side of the search (3.14.0; owner's request, 28 Dec 2026, after Netflix's):** four zones, `sact` (microphone, space,
+- **Left side of the search (3.14.0; owner's request, 28 Dec 2026, after Netflix's):** four zones, `sact` (space,
   erase, erase all: **drawings only**, the name of the focused one is written beside the heading, `KEY_NAMES`; holding
   OK on erase clears all), `skeys` (letters, 7 columns), `snums` (numbers, apart) and `ssug`. Moving between the key
   groups goes to the nearest key (`nearestIn`); Left from the results returns to where they were reached from
@@ -264,11 +264,16 @@ playback:
     drops an older one (`st.run`). Written with `patchList`.
   - **Last searches (`searches`, `LS_SEARCHES`, per list, `SEARCHES_KEPT`)** are what was chosen (title opened or
     suggestion), not the letters typed; a scoped search shows only its own; holding OK removes one.
-  - **Speaking (`startVoice`, `voiceInput`, `endVoice`):** a web app cannot open the microphone. The remote's microphone
-    writes into the TV's own keyboard (manuals of the 2021 and later TVs), so the microphone key focuses a real field
-    (`#svoice`), which opens that keyboard. Three or more characters arriving at once were spoken: the field closes
-    by itself after `VOICE_DONE`. Not used, on purpose: `webapis.voiceinteraction` (Bixby; another project saw no
-    search text reach its app on a real TV), and sending audio to a service.
+  - **No search by voice (tried and removed, 28 Dec 2026; do not build it again unless Samsung changes this).** There is no
+    easy way for a web app to hear the user on these TVs:
+    - the remote's microphone belongs to the TV's assistant. On the owner's 2024 TV (Alexa) a real field did open the
+      TV's own keyboard, but holding the microphone button closed it and opened Alexa over the app (3.14.0, seen on
+      the TV). The manuals describe dictating into that keyboard; it was not tried with Bixby, and asking the user
+      to change assistant is not practical;
+    - `webapis.voiceinteraction` (since Tizen 6.0) only passes on what Bixby understood; another project reported no
+      search text reaching its app on a real TV;
+    - `getUserMedia` / `webapis.microphone` are for microphones plugged into the TV, not the remote's;
+    - the phone (SmartThings' keyboard, or a page of our own) works around it, but it is not quicker than typing.
   - `words()` is the one way text is compared in a search: no case, accents or punctuation.
 - **Titles:** `renderShowFacts` (card of details), `similarTo`, `nextToWatch`,
   `seen` (watched episodes; `setSeen` takes one id or a list and writes the
@@ -294,7 +299,8 @@ playback:
   2026):** 25 s before the end (`NEXT_LEAD`) until the app learns better, with no setting for it. Asking for the next
   episode by hand (button, next-track key, list of episodes) in the last 15 % of the episode, 6 minutes at most
   (`CREDITS_PART`, `CREDITS_MAX`), stores how many seconds were **left** (never the minute: lengths differ, credits
-  hardly do) for that **season**; a season with nothing of its own follows the last one learned in the series. The
+  hardly do) for that **season**; the card then comes 5 s before that point (`CREDITS_EARLY`; the owner found the exact
+  point late, 28 Dec 2026), while what is stored stays the exact one, so it never drifts; a season with nothing of its own follows the last one learned in the series. The
   last answer wins; asking once the card has come teaches nothing. It only brings the card earlier: **the episode
   never changes by itself before its real end** (scenes after the credits). Back on an early card in two episodes in
   a row takes that season back to 25 s (`creditsRefused`). Any of these also marks the episode as watched
@@ -695,5 +701,4 @@ playback:
 - Confirmed by the owner on both TVs (28 Dec 2026, 3.12.3): the new pages, the cards and the arrows of the channel list.
 - Not to be raised again (his decisions): the backup to a USB stick will not be tested on a TV; the last section of
   the search stays cut at the bottom of the screen.
-- Not yet confirmed on a real TV: the learned time of the next-episode card (3.13.0); speaking in the search (3.14.0): that
-  the TV's keyboard opens over the microphone key and what is said reaches the field.
+- Confirmed on the 2024 TV (28 Dec 2026): the next-episode card comes at the learned point (3.13.0).
