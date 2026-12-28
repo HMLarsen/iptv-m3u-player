@@ -141,6 +141,12 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**The next-episode card learns when the credits start, 28 December 2026 (3.13.0).** One number per season, taken when the user
+asks for the next episode by hand in the last stretch. Found on the way: skipping by hand before 90 % did not mark the
+episode as watched; now it does. The card keeps no empty place for a
+picture that was not sent or does not open. Covered by `end-cards` (what teaches and what does not, seasons, refusals, backup, limit).
+**When reviewing: nothing may change the episode before its real end without an answer.**
+
 **Arrows of the channel list out of place, 24 December 2026 (3.12.3).** Seen on the owner's TV: both arrows at the left edge
 of the column and the last row cut. A reminder answered over the video goes to its channel and draws the list while
 the page is hidden, where every size reads zero. `scroll-marks` now does it from a channel and from a film, at the three

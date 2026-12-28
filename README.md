@@ -117,8 +117,13 @@ arrows, OK and Back; there are no colour-button functions.
   season it marks every episode of it.
 - Auto-play of the next episode, trailer in
   the TV's YouTube app when the provider supplies one.
+- **The card learns when the credits start:** skip to the next episode by
+  hand during the credits once, and from then on the card comes at that
+  point in every episode of the season (and in the seasons that have no
+  time of their own). The video still runs to its end unless you answer.
+  Sending the early card away in two episodes in a row undoes it.
 - **Card over the last 25 seconds:** the next episode (or season) with
-  its picture and a countdown, "Assistir agora" and "Episódios". Any arrow
+  its picture (when there is one) and a countdown, "Assistir agora" and "Episódios". Any arrow
   stops the countdown, and then nothing starts by itself; Back sends the
   card away. The last episode of a series and a film get a card with
   "watch again", details, close and three similar titles, with no

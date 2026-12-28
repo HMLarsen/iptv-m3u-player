@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.12.3';
+const VERSION = '3.13.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -70,7 +70,7 @@ const LIST_ID = (() => {
   } catch (e) { return 'none'; }
 })();
 const LIST_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.quality', 'mugarIptv.seen', 'mugarIptv.reminders',
-  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit'];
+  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit', 'mugarIptv.credits'];
 const LISTS_KEPT = 4;   // lists whose data stays on the TV; the one unused for longest goes first (storage is about 5 MB)
 function listKey(base, id) { return base + '@' + (id || LIST_ID); }
 // Runs before anything is read. Data from before lists were kept apart belongs to the list in use; then the
@@ -171,6 +171,7 @@ const LS_SEED = 'mugarIptv.seedFavs';     // once per TV, whatever the list: the
 const LS_SEEN = listKey('mugarIptv.seen');
 const LS_REMIND = listKey('mugarIptv.reminders');
 const LS_LAST = listKey('mugarIptv.last');
+const LS_CREDITS = listKey('mugarIptv.credits');   // when the credits start, learned per series and season
 const LS_RECENT = listKey('mugarIptv.recent');     // keys of the last channels watched, newest first
 const LS_WATCHED = listKey('mugarIptv.watched');   // films watched: key -> time (s)
 const LS_VISIT = listKey('mugarIptv.visit');       // last visit to Films and Series (s)
@@ -185,10 +186,12 @@ let RECENT_AFTER = 20000;     // a channel counts as watched after playing this 
 const KEEP = { resume: 800, seen: 600, films: 2800 };   // titles with a stopping point (films and series each), series with watched episodes, watched films
 const NEW_KEEP = 12 * 3600;   // "new" marks survive this long after a visit in the same session (s)
 let QUICK_END = 8000;          // a live stream that ends sooner than this after starting did not really play
-const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end
+const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end, until the app learns better (see creditsLead)
+// Asking for the next episode this near the end means "the credits are running"; any earlier it teaches nothing.
+const CREDITS_PART = 0.15, CREDITS_MAX = 6 * 60 * 1000;
 // What a backup carries. Never the list address (it holds the provider login) nor the access code.
 const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETTINGS,
-  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_SEED];   // what marks the backup as stale when written
+  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEED];   // what marks the backup as stale when written
 const BACKUP_GLOBAL = [LS_SETTINGS, LS_SEED];   // one per TV; the rest (LIST_KEYS) is kept once per list
 const BACKUP_FILE = 'mugar-iptv-backup.json';
 // Two copies kept by the app in the TV's own storage, written in turns: a write cut short (the app closed or
@@ -4660,7 +4663,8 @@ function usbBackupPath() {
     } catch (e) { resolve(''); }
   });
 }
-const BACKUP_OWN = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.seen', 'mugarIptv.watched', 'mugarIptv.recent', 'mugarIptv.reminders'];
+const BACKUP_OWN = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.seen', 'mugarIptv.watched', 'mugarIptv.recent', 'mugarIptv.reminders',
+  'mugarIptv.credits'];
 // Whether a set of saved values (key: text) has anything the user built up; settings alone do not count.
 function backupHolds(values) {
   const some = v => !!v && typeof v === 'object' && Object.keys(v).some(k => !v[k] || typeof v[k] !== 'object' || Object.keys(v[k]).length > 0);
@@ -4906,9 +4910,10 @@ function playItem(item, opts) {
   opts = opts || {};
   const keepExt = opts.retryExt || '';
   const tried = opts.tried || {};
-  if (!player.item || player.item.key !== item.key || player.ended) { ui.nextOff = false; ui.nextHeld = false; ui.endedFast = 0; }
+  if (!player.item || player.item.key !== item.key || player.ended) { ui.nextOff = false; ui.nextHeld = false; ui.endedFast = 0; ui.nextLead = 0; ui.nextPic = null; }
   player.ended = false;
   stopVideo(true);
+  player.done = '';
   player.tried = tried;
   player.failed = false;
   player.token = (player.token || 0) + 1;
@@ -5139,6 +5144,7 @@ function onPlaybackEnded() {
     if (!next) { delete resume.series[item.series.key]; saveJson(LS_RESUME, resume); stale.series = true; }
   }
   // the next episode starts by itself, unless the countdown was stopped: then the card waits for an answer
+  if (next && !ui.nextOff) creditsKept(item);
   if (next && !ui.nextHeld) { toast('Próximo episódio…'); playEpisode(next.season, next.index, 0); return; }
   if (!next && ui.nextOff) { exitFullscreen(); return; }   // the card was sent away: nothing left to ask
   restOnCard(item, next);
@@ -5164,10 +5170,61 @@ function upNextOf(item) {
   const n = nextEpisodeOf(item);
   return n ? { kind: 'ep', ep: n } : { kind: 'end' };
 }
+/*
+ * When the credits start, learned from the user: whoever asks for the next episode near the end, before the card
+ * came, shows where they are. What is kept is how much was LEFT (episodes differ in length, credits hardly do), per
+ * season; a season with nothing of its own follows the last one learned in the series. The last answer always wins.
+ * It only brings the card earlier: the episode still changes at its real end, or when asked.
+ * Record: { t: used (ms), s: { season: seconds left }, l: season learned last, no: episode whose early card was refused }.
+ */
+let credits = loadJson(LS_CREDITS, {});
+if (!credits || typeof credits !== 'object' || Array.isArray(credits)) credits = {};
+function creditsLead(item) {
+  const rec = item.kind === 'episode' && credits[item.series.key], s = rec && rec.s;
+  if (!s) return NEXT_LEAD;
+  const left = (s[item.season] || s[rec.l] || 0) * 1000;
+  return Math.max(NEXT_LEAD, Math.min(left, CREDITS_MAX, player.dur * CREDITS_PART)) || NEXT_LEAD;
+}
+function saveCredits(seriesKey, rec) {
+  rec.t = Date.now(); credits[seriesKey] = rec;
+  const keys = Object.keys(credits);
+  if (keys.length > KEEP.seen + 10) keys.sort((a, b) => credits[a].t - credits[b].t).slice(0, keys.length - KEEP.seen).forEach(k => { delete credits[k]; });
+  saveJson(LS_CREDITS, credits);
+}
+// The next episode was asked for by hand (button, remote key, list of episodes). In the last stretch that ends this
+// one: it counts as watched and, unless the card had already come at its time, teaches where the credits start.
+function askedNext(item) {
+  const left = player.dur - player.pos, lead = ui.nextLead || creditsLead(item);
+  if (!player.started || player.failed || !(player.dur > 5 * 60 * 1000) || left > Math.min(player.dur * CREDITS_PART, CREDITS_MAX)) return;
+  if (left > lead || ui.nextOff) {
+    const secs = Math.round(Math.max(NEXT_LEAD, left) / 1000), rec = credits[item.series.key] || { s: {} };
+    if (rec.no || secs !== Math.round(lead / 1000)) { rec.s[item.season] = secs; rec.l = item.season; delete rec.no; saveCredits(item.series.key, rec); }
+  }
+  episodeDone(item);
+}
+// Left before its end, but over for the user: watched, with no stopping point (stopVideo saves after this).
+function episodeDone(item) { player.done = item.id; setSeen(item.series.key, item.id, true); }
+// The early card was sent away. In two episodes in a row it is a wrong time: that season goes back to the usual one.
+function creditsRefused(item) {
+  const rec = credits[item.series.key];
+  if (!rec || !(ui.nextLead > NEXT_LEAD) || rec.no === item.id) return;
+  if (rec.no) { rec.s[item.season] = NEXT_LEAD / 1000; delete rec.no; } else rec.no = item.id;
+  saveCredits(item.series.key, rec);
+}
+function creditsKept(item) {
+  const rec = credits[item.series.key];
+  if (rec && rec.no && rec.no !== item.id) { delete rec.no; saveCredits(item.series.key, rec); }
+}
 function updateUpNext() {
   const it = player.item;
+  if (!ui.nextLead && it && player.dur > 0) ui.nextLead = it.kind === 'episode' && nextEpisodeOf(it) ? creditsLead(it) : NEXT_LEAD;
+  const lead = ui.nextLead || NEXT_LEAD;
   const due = !!it && it.kind !== 'live' && player.full && ui.overlay !== 'menu' && (player.ended ||
-    (player.started && !player.failed && !ui.nextOff && player.dur > 5 * 60 * 1000 && player.pos >= player.dur - NEXT_LEAD));
+    (player.started && !player.failed && !ui.nextOff && player.dur > 5 * 60 * 1000 && player.pos >= player.dur - lead));
+  if (it && !ui.nextPic && !ui.nextOff && player.full && player.started && it.kind !== 'live' && player.dur > 5 * 60 * 1000 && player.pos >= player.dur - lead - PIC_AHEAD) {
+    const soon = upNextOf(it);
+    if (soon) prepareEndPicture(endPictureOf(it, soon));
+  }
   if (!due) { if (ui.next) hideUpNext(); return; }
   if (!ui.next) {
     const offer = upNextOf(it);
@@ -5179,15 +5236,32 @@ function updateUpNext() {
   if (secs === ui.nextSecs) return;
   ui.nextSecs = secs;
   const other = ui.next.ep.season !== it.season ? 'Próxima temporada' : 'Próximo episódio';
-  $('un-k').textContent = other + (secs < 0 ? (secs === -3 ? ' · vídeo pausado' : ' · contagem parada') : ' em ' + secs + ' s');
+  $('un-k').textContent = other + (secs < 0 ? (secs === -3 ? ' · vídeo pausado' : ' · contagem parada') : ' em ' + (secs < 60 ? '' : Math.floor(secs / 60) + ' min ') + secs % 60 + ' s');
   $('un-bar').classList.toggle('hidden', secs < 0);
-  if (secs >= 0) setBar($('un-bar').firstElementChild, 1 - secs * 1000 / NEXT_LEAD);
+  if (secs >= 0) setBar($('un-bar').firstElementChild, 1 - secs * 1000 / lead);
 }
-function endPicture(src, name, extra) {
-  const box = $('un-pic');
-  box.classList.toggle('noimg', !src);
-  setHtml(box, '<b class="ini">' + escapeHtml(initials(name)) + '</b>' + (src ? '<img data-auto alt="">' : '') + (extra || ''));
-  if (src) box.querySelector('img').src = src;
+// The picture of the card is asked for a little before the card, so it comes with it. Without one (none sent, none
+// that opens, or one hidden as a spoiler) the card has no place for it at all (owner's rule, 28 Dec 2026).
+const PIC_AHEAD = 20000;
+function endPictureOf(item, offer) {
+  if (offer.kind !== 'ep') { const logo = webUrl((item.kind === 'episode' ? item.series : item).logo); return logo && thumbUrl(logo); }
+  const e = ui.detail.seasons[offer.ep.season][offer.ep.index];
+  const src = settings.hideEpImages && !isSeen(item.series.key, e.id) ? '' : webUrl(e.image);
+  return src && epImageUrl(src, 'w780');
+}
+function prepareEndPicture(src) {
+  const pic = { src, img: null, ok: false };
+  ui.nextPic = pic;
+  if (!src) return;
+  pic.img = new Image(); pic.img.decoding = 'async';
+  pic.img.onload = () => { pic.ok = !logoGone(pic.img); if (pic.ok && ui.nextPic === pic && ui.next) placeEndPicture(); };
+  pic.img.src = src;
+}
+function placeEndPicture() {
+  const pic = ui.nextPic, box = $('un-pic');
+  if (box.firstElementChild) setHtml(box, '');
+  if (pic.ok) { pic.img.className = 'ok'; box.appendChild(pic.img); }
+  $('up-next').classList.toggle('nopic', !pic.ok);
 }
 function showEndCard(item, offer) {
   if (ui.overlay !== 'none') hideOverlay();   // the card says what is ending: the bar would say it twice
@@ -5196,21 +5270,23 @@ function showEndCard(item, offer) {
   const tags = versionTags(currentVariant(base).v || base.v);
   ui.next = offer; ui.nextSecs = -1;
   card.classList.toggle('next', offer.kind === 'ep');
+  const src = endPictureOf(item, offer);
+  if (!ui.nextPic || ui.nextPic.src !== src) prepareEndPicture(src);
+  placeEndPicture();
   $('un-now-k').textContent = offer.kind === 'ep' ? 'Terminando' : 'Você assistiu';
   $('un-now-t').textContent = item.kind === 'episode' ? item.series.name + ' · T' + item.season + ' E' + item.num + (item.epTitle ? ' · ' + item.epTitle : '') : item.name;
   if (offer.kind === 'ep') {
-    const e = ui.detail.seasons[offer.ep.season][offer.ep.index], secret = settings.hideEpImages && !isSeen(base.key, e.id), src = secret ? '' : webUrl(e.image);
+    const e = ui.detail.seasons[offer.ep.season][offer.ep.index], secret = settings.hideEpImages && !isSeen(base.key, e.id);
     const label = 'T' + offer.ep.season + ' E' + (e.num || offer.ep.index + 1);
-    endPicture(src && epImageUrl(src, 'w780'), base.name, secret ? ic('eyeoff') : '');
     $('un-title').textContent = label + (e.title && e.title !== label ? ' · ' + e.title : '');
     $('un-meta').textContent = [base.name, fmtDuration(e.duration)].concat(tags).filter(Boolean).join(' · ');
     $('un-plot').textContent = secret ? (e.plot ? 'Sinopse oculta até assistir' : '') : e.plot;
     setHtml($('un-act'), btn('episodes', 'Episódios') + btn('play', 'Assistir agora', 'play', true));
     offer.list = [];
   } else {
-    const film = offer.kind === 'film', rating = ratingOf({ rating: info.rating || base.rating }), logo = webUrl(base.logo);
-    offer.list = similarTo(base, 14).filter(x => !(film ? watched[x.key] : seen[x.key])).slice(0, 3);
-    endPicture(logo && thumbUrl(logo), base.name);
+    const film = offer.kind === 'film', rating = ratingOf({ rating: info.rating || base.rating });
+    const fresh = similarTo(base, 14).filter(x => !(film ? watched[x.key] : seen[x.key])), drawn = fresh.filter(x => webUrl(x.logo));
+    offer.list = (drawn.length >= 3 ? drawn : fresh).slice(0, 3);   // three small pictures side by side: titles that have one
     $('un-k').textContent = film ? 'Fim do filme' : 'Fim da série'; $('un-bar').classList.add('hidden');
     $('un-title').textContent = base.name;
     $('un-meta').textContent = [showYear(base, info), rating ? '★ ' + rating.toFixed(1).replace('.', ',') : '', film ? fmtDuration(info.duration) : showCount(ui.detail)].concat(tags).filter(Boolean).join(' · ');
@@ -5232,13 +5308,14 @@ function hideUpNext() {
 // Back, or "Fechar": during the credits only the card goes; after the end there is nothing under it.
 function dismissUpNext() {
   if (player.ended) { exitFullscreen(); return; }
+  if (ui.next && ui.next.kind === 'ep') creditsRefused(player.item);
   ui.nextOff = true; hideUpNext();
 }
 function endCardAction(act) {
   const offer = ui.next, item = player.item;
   if (!offer || !item) return;
   if (act === 'play') {
-    hideUpNext(); setSeen(item.series.key, item.id, true);
+    hideUpNext(); creditsKept(item); episodeDone(item);
     playEpisode(offer.ep.season, offer.ep.index, 0);
   } else if (act === 'episodes') {
     ui.nextHeld = true;
@@ -5279,7 +5356,7 @@ function saveResume() {
   const item = player.item;
   if (!item || item.kind === 'live' || !player.dur) return;
   player.lastSave = Date.now();
-  const nearEnd = player.pos > player.dur * 0.95;
+  const nearEnd = player.pos > player.dur * 0.95 || (!!player.done && player.done === item.id);
   if (item.kind === 'movie') {
     if (player.pos > player.dur * 0.9) setWatched(item, true);
     if (nearEnd || player.pos < 15000) delete resume.movie[item.key];
@@ -5452,7 +5529,7 @@ function stopVideo(keepUi) {
   if (ui.next && !player.ended) hideUpNext();   // after the end of the video its card stays
   clearTimeout(player.openTimer); clearTimeout(player.stallTimer); player.failed = false;
   player.token = (player.token || 0) + 1;
-  if (!keepUi) { clearTimeout(timers.zap); clearTimeout(timers.autoRetry); clearInterval(timers.retryTick); ui.retryKey = ''; player.everStarted = ''; }
+  if (!keepUi) { ui.nextPic = null; clearTimeout(timers.zap); clearTimeout(timers.autoRetry); clearInterval(timers.retryTick); ui.retryKey = ''; player.everStarted = ''; }
   if (hasAvPlay()) {
     try { const st = av().getState(); if (st !== 'NONE' && st !== 'IDLE') av().stop(); } catch (e) {}
     try { av().close(); } catch (e2) {}
@@ -5981,7 +6058,7 @@ function menuAction(id) {
     case 'fav': toggleFav(item.kind === 'episode' ? item.series : item); break;
     case 'next': {
       const next = nextEpisodeOf(item);
-      if (next) playEpisode(next.season, next.index, 0);
+      if (next) { askedNext(item); playEpisode(next.season, next.index, 0); }
       break;
     }
     case 'aspect':
@@ -6390,7 +6467,8 @@ function activate(el, fromMouse) {
       const playing = player.item, index = +el.getAttribute('data-pep'), season = ui.panelSeason || (playing && playing.season);
       closePanel(); hideOverlay();
       if (playing && playing.kind === 'episode' && (index !== playing.index || season !== playing.season)) {   // from where it stopped, as its row says
-        const e = ui.detail.seasons[season][index], part = isSeen(ui.detail.item.key, e.id) ? null : epPart(ui.detail.item.key, e.id);
+        const e = ui.detail.seasons[season][index], part = isSeen(ui.detail.item.key, e.id) ? null : epPart(ui.detail.item.key, e.id), next = nextEpisodeOf(playing);
+        if (next && String(next.season) === String(season) && next.index === index) askedNext(playing);
         playEpisode(season, index, part ? part.pos : 0);
       }
     } else if (el.hasAttribute('data-audio')) {
@@ -7285,7 +7363,7 @@ function onFullscreenKey(event, code) {
 function stepEpisode(direction) {
   const item = player.item;
   if (!item || item.kind !== 'episode') return;
-  if (direction > 0) { const next = nextEpisodeOf(item); if (next) playEpisode(next.season, next.index, 0); else toast('Este é o último episódio.'); return; }
+  if (direction > 0) { const next = nextEpisodeOf(item); if (next) { askedNext(item); playEpisode(next.season, next.index, 0); } else toast('Este é o último episódio.'); return; }
   if (item.index > 0) playEpisode(item.season, item.index - 1, 0); else toast('Este é o primeiro episódio da temporada.');
 }
 

@@ -270,6 +270,19 @@ playback:
   over, its connection closed, and the card waits over black (`restOnCard`); `player.item` is still set, so any
   code that asks "is something playing" must look at both. Back: during the credits only the card goes, after the
   end it leaves the player. While the card is up `showOverlay('brief')` does nothing.
+- **Picture of that card (owner's rule, 28 Dec 2026):** no picture, no place for one. `prepareEndPicture` asks for it 20 s
+  before the card (`PIC_AHEAD`); `placeEndPicture` shows the box only once a real picture has loaded (`.nopic`
+  otherwise: none sent, one that does not open, one hidden as a spoiler). Never a drawing or initials in its place.
+- **When the card of the next episode comes (`credits`, `creditsLead`, `askedNext`, 3.13.0; the owner's idea, 28 Dec
+  2026):** 25 s before the end (`NEXT_LEAD`) until the app learns better, with no setting for it. Asking for the next
+  episode by hand (button, next-track key, list of episodes) in the last 15 % of the episode, 6 minutes at most
+  (`CREDITS_PART`, `CREDITS_MAX`), stores how many seconds were **left** (never the minute: lengths differ, credits
+  hardly do) for that **season**; a season with nothing of its own follows the last one learned in the series. The
+  last answer wins; asking once the card has come teaches nothing. It only brings the card earlier: **the episode
+  never changes by itself before its real end** (scenes after the credits). Back on an early card in two episodes in
+  a row takes that season back to 25 s (`creditsRefused`). Any of these also marks the episode as watched
+  (`episodeDone`). `ui.nextLead` is the time in use, worked out once per episode. The cards of the last episode and
+  of films keep the 25 s.
 - **Backup:** `BACKUP_KEYS` is the whole list of what may leave the app.
   **Never add the list address, the pasted list or the access code to
   it.** `saveJson` marks the copy dirty; `backupWrite` (non-blocking
@@ -662,5 +675,7 @@ playback:
   come back by themselves after a reinstall (`documents` survives it) and
   the live preview shows its picture. "Last seen" in the portal is right when
   a TV leaves with Home (24 Dec 2026).
-- Not yet confirmed on a real TV: the backup to a USB stick (label
-  detection).
+- Confirmed by the owner on both TVs (28 Dec 2026, 3.12.3): the new pages, the cards and the arrows of the channel list.
+- Not to be raised again (his decisions): the backup to a USB stick will not be tested on a TV; the last section of
+  the search stays cut at the bottom of the screen.
+- Not yet confirmed on a real TV: the learned time of the next-episode card (3.13.0).
