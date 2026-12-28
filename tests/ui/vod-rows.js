@@ -183,7 +183,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     const snap = () => vodHomeActive() ? [...document.querySelectorAll('#rails .rail')].slice(0, 3).map(r => r.querySelector('h3').textContent + '|' + [...r.querySelectorAll('.poster')].slice(0, 14).map(e => (e.getAttribute('data-key') || e.textContent) + (e.querySelector('.star') ? '*' : '') + (e.querySelector('.resume') ? '~' : '')).join()).join('\n')
       : [...document.querySelectorAll('#vod-grid .poster')].slice(0, 10).map(e => e.getAttribute('data-key') + (e.querySelector('.star') ? '*' : '')).join();
     const cats = () => [...document.querySelectorAll('#vod-cats .cat')].map(c => c.getAttribute('data-cat') + c.lastElementChild.textContent + c.classList.contains('active')).join();
-    for (const cat of [CAT_HOME, CAT_FAV, CAT_CONT]) {
+    for (const cat of [CAT_HOME, CAT_LATER, CAT_FAV, CAT_CONT]) {
       favs.movie = {}; resume.movie = {}; ui.vodState.movies.cat = cat; renderCats('vod'); renderVod(false); focusZone('vod-cats');
       for (let n = 0; n < 60; n++) {
         const it = v[rnd(25)];

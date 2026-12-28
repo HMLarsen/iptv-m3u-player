@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.14.1';
+const VERSION = '3.15.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -70,7 +70,7 @@ const LIST_ID = (() => {
   } catch (e) { return 'none'; }
 })();
 const LIST_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.quality', 'mugarIptv.seen', 'mugarIptv.reminders',
-  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit', 'mugarIptv.credits', 'mugarIptv.searches'];
+  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit', 'mugarIptv.credits', 'mugarIptv.searches', 'mugarIptv.later'];
 const LISTS_KEPT = 4;   // lists whose data stays on the TV; the one unused for longest goes first (storage is about 5 MB)
 function listKey(base, id) { return base + '@' + (id || LIST_ID); }
 // Runs before anything is read. Data from before lists were kept apart belongs to the list in use; then the
@@ -105,6 +105,7 @@ function listSettled(id) {
   return true;
 }
 const LS_FAVS = listKey('mugarIptv.favs');
+const LS_LATER = listKey('mugarIptv.later');   // "Assistir depois": { movie, series }, key -> when it was added (s)
 const LS_RESUME = listKey('mugarIptv.resume');
 const LS_QUALITY = listKey('mugarIptv.quality');
 
@@ -132,6 +133,8 @@ const ICONS = {
   restart: '<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  later: '<path d="M7 4.5h10V20l-5-4-5 4z"/>',
+  laterOn: '<path class="fill" d="M7 4.5h10V20l-5-4-5 4z"/>',
   space: '<path d="M4 10v5.5h16V10"/>',
   del: '<path d="M9 5.5h11.5v13H9L3.5 12z"/><path d="m12.2 9.5 5 5M17.2 9.5l-5 5"/>',
   trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l.9 12.5h8.2L17 7M10.6 10.8v5.4M13.4 10.8v5.4"/>',
@@ -144,12 +147,13 @@ function ic(name, lead) {
   return '<svg class="ico' + (lead ? ' lead' : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>';
 }
 const CAT_CONT = '▶ Continuar assistindo';
+const CAT_LATER = '🔖 Assistir depois';
 const CAT_NEW = '🆕 Adicionados recentemente';
 const CAT_ADULT = '🔒 Adultos';
 const CAT_HOME = '🏠 Início';
 const CAT_RECENT = '🕘 Recentes';
 const CAT_ICONS = {};
-CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';CAT_ICONS[CAT_RECENT] = 'clock';
+CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_LATER] = 'later';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';CAT_ICONS[CAT_RECENT] = 'clock';
 // The provider starts every category with its section ("Canais |", "Filmes |", "Séries |"); on screen that prefix says nothing.
 function catPlain(name) { return String(name || '').replace(/^\s*(?:canais|filmes|s[eé]ries)\s*[|:–-]\s*/i, ''); }
 /*
@@ -190,7 +194,7 @@ let RECENT_AFTER = 20000;     // a channel counts as watched after playing this 
  * EP_PARTS (stopping points per series) stays small on purpose: the progress file is written whole every 5 s
  * while something plays, so its size is what must not grow.
  */
-const KEEP = { resume: 800, seen: 600, films: 2800 };   // titles with a stopping point (films and series each), series with watched episodes, watched films
+const KEEP = { resume: 800, seen: 600, films: 2800, later: 2000 };   // titles with a stopping point (films and series each), series with watched episodes, watched films, "Assistir depois" (each)
 const NEW_KEEP = 12 * 3600;   // "new" marks survive this long after a visit in the same session (s)
 let QUICK_END = 8000;          // a live stream that ends sooner than this after starting did not really play
 const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end, until the app learns better (see creditsLead)
@@ -199,7 +203,7 @@ const CREDITS_PART = 0.15, CREDITS_MAX = 6 * 60 * 1000;
 const CREDITS_EARLY = 5000;   // the card comes this long before the point learned, ahead of the hand that would ask again
 // What a backup carries. Never the list address (it holds the provider login) nor the access code.
 const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETTINGS,
-  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEARCHES, LS_SEED];   // what marks the backup as stale when written
+  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEARCHES, LS_LATER, LS_SEED];   // what marks the backup as stale when written
 const BACKUP_GLOBAL = [LS_SETTINGS, LS_SEED];   // one per TV; the rest (LIST_KEYS) is kept once per list
 const BACKUP_FILE = 'mugar-iptv-backup.json';
 // Two copies kept by the app in the TV's own storage, written in turns: a write cut short (the app closed or
@@ -261,6 +265,8 @@ const favs = loadJson(LS_FAVS, null) || { live: {}, movie: {}, series: {} };
 const resume = loadJson(LS_RESUME, null) || { movie: {}, series: {} };
 let recent = loadJson(LS_RECENT, []);
 if (!Array.isArray(recent)) recent = [];
+const later = loadJson(LS_LATER, null) || {};
+['movie', 'series'].forEach(k => { if (!later[k] || typeof later[k] !== 'object') later[k] = {}; });
 let watched = loadJson(LS_WATCHED, {});
 if (!watched || typeof watched !== 'object' || Array.isArray(watched)) watched = {};
 let visit = loadJson(LS_VISIT, {});
@@ -424,14 +430,47 @@ function toggleFav(item, sure) {
   refreshFavMarks(item);
 }
 /*
+ * "Assistir depois": films and series to watch one day, the newest first. A title leaves it by itself when it has been
+ * watched (a film; a series when no episode is left), so the list never fills up with what is already done.
+ */
+const laterBucket = item => item.kind === 'movie' ? later.movie : later.series;
+function isLater(item) { return !!item && item.kind !== 'live' && !!laterBucket(item)[item.key]; }
+function setLater(item, on) {
+  const map = laterBucket(item);
+  if (on === !!map[item.key]) return;
+  if (on) {
+    map[item.key] = Math.floor(Date.now() / 1000);
+    const keys = Object.keys(map);
+    if (keys.length > KEEP.later) keys.sort((a, b) => map[a] - map[b]).slice(0, keys.length - KEEP.later).forEach(k => { delete map[k]; });
+  } else delete map[item.key];
+  saveJson(LS_LATER, later);
+  refreshFavMarks(item);
+}
+function toggleLater(item) {
+  if (!item || item.kind === 'live' || item.kind === 'episode') return;
+  const on = !isLater(item);
+  setLater(item, on);
+  toast('"' + item.name + '" ' + (on ? 'entrou em Assistir depois' : 'saiu de Assistir depois'));
+}
+// Holding OK on a film or a series: which of the two lists. The favourites stay on the right, selected, as before.
+function askList(item, here) {   // here: the list it is held in (inside "Assistir depois" the answer at hand is to take it out)
+  if (!item) return;
+  if (item.kind === 'live') { toggleFav(item); return; }
+  askConfirm(item.name, '', () => toggleFav(item, true), () => toggleLater(item));
+  setHtml($('confirm-no'), ic(isLater(item) ? 'laterOn' : 'later', true) + (isLater(item) ? 'Tirar de Assistir depois' : 'Assistir depois'));
+  setHtml($('confirm-yes'), '<b>' + (isFav(item) ? '★' : '☆') + '</b>' + (isFav(item) ? 'Tirar dos favoritos' : 'Favoritar'));
+  if (here === CAT_LATER) { ui.confirm.yes = false; drawConfirm(); }
+}
+/*
  * Yes / no question over any screen, video included. It does not take the focus: while it is open the
  * keys go only to it (Left/Right choose, OK answers, Back means no), and afterwards the focus is where it was.
  * "Não" is on the left; the answer that does what was asked is on the right and selected at first.
  */
-function askConfirm(text, yesLabel, onYes) {
-  ui.confirm = { yes: true, onYes, armed: !ok.down };   // opened by holding OK: wait for the release before taking an answer
+function askConfirm(text, yesLabel, onYes, onNo) {   // onNo: the left button does something too (askList); Back never does
+  ui.confirm = { yes: true, onYes, onNo, armed: !ok.down };   // opened by holding OK: wait for the release before taking an answer
   $('confirm-text').textContent = text;
-  $('confirm-yes').textContent = yesLabel;
+  $('confirm-yes').textContent = yesLabel; $('confirm-no').textContent = 'Não';
+  $('confirm').classList.toggle('two', !!onNo);
   drawConfirm();
   $('confirm').classList.remove('hidden');
 }
@@ -443,7 +482,7 @@ function answerConfirm(yes) {
   const c = ui.confirm;
   ui.confirm = null;
   $('confirm').classList.add('hidden');
-  if (c && yes) c.onYes();
+  if (yes) c.onYes(); else if (yes === false && c.onNo) c.onNo();
 }
 function refreshFavMarks(item) {
   const fav = isFav(item);
@@ -455,6 +494,8 @@ function refreshFavMarks(item) {
       mark.className = 'star'; mark.textContent = '★';
       (nodes[i].querySelector('.cover') || nodes[i]).appendChild(mark);
     } else if (!fav && mark) mark.parentNode.removeChild(mark);
+    const flag = nodes[i].querySelector('.later'), cover = nodes[i].querySelector('.cover');
+    if (cover && isLater(item) && !flag) addHtml(cover, 'beforeend', LATER_TAG); else if (flag && !isLater(item)) flag.remove();
   }
   if (item.kind === 'live') { if (ui.focusedLive === item) $('info-fav').classList.toggle('hidden', !fav); }
   else if (ui.detail && ui.detail.item === item) updateDetailButtons();
@@ -1430,9 +1471,9 @@ async function groupVod(raw, kind) {
     g.id = 'n' + keys[0];
   });
 
-  const favBucketRef = kind === 'movies' ? favs.movie : favs.series;
+  const favBucketRef = kind === 'movies' ? favs.movie : favs.series, laterRef = kind === 'movies' ? later.movie : later.series;
   const resumeRef = kind === 'movies' ? resume.movie : resume.series;
-  let favChanged = false, resumeChanged = false, versionChanged = false;
+  let favChanged = false, laterChanged = false, resumeChanged = false, versionChanged = false;
   const audioRank = a => {
     if (settings.vodAudio && a === settings.vodAudio) return 0;
     return a === '' ? 1 : (a === 'dub' ? 2 : (a === 'dual' ? 3 : 4));
@@ -1480,6 +1521,7 @@ async function groupVod(raw, kind) {
       if (wanted && it.key === wanted) group.sel = n;
 
       if (favBucketRef[it.key] && !favBucketRef[key]) { favBucketRef[key] = 1; favChanged = true; }
+      if (laterRef[it.key] && !laterRef[key]) { laterRef[key] = laterRef[it.key]; delete laterRef[it.key]; laterChanged = true; }
       if (resumeRef[it.key] && (!resumeRef[key] || (resumeRef[it.key].t || 0) > (resumeRef[key].t || 0))) {
         resumeRef[key] = resumeRef[it.key]; delete resumeRef[it.key]; resumeChanged = true;
 
@@ -1489,6 +1531,7 @@ async function groupVod(raw, kind) {
     return group;
   });
   if (favChanged) saveJson(LS_FAVS, favs);
+  if (laterChanged) saveJson(LS_LATER, later);
   if (resumeChanged) saveJson(LS_RESUME, resume);
   if (versionChanged) saveJson(LS_VERSION, versionPref);
   return out;
@@ -1987,6 +2030,7 @@ function buildCats(items, kind) {
   const contCount = kind !== 'live' ? pickByKeys(idx, bucketOf(resume, kind)).length : 0;
   const cats = kind !== 'live' ? [{ name: CAT_HOME, count: '' }] : [];
   if (kind !== 'live' && contCount) cats.push({ name: CAT_CONT, count: contCount });
+  if (kind !== 'live') cats.push({ name: CAT_LATER, count: pickByKeys(idx, bucketOf(later, kind)).length });
   cats.push({ name: CAT_FAV, count: favCount });
   if (kind === 'live') {
     const seenLately = recentChannels(idx).length;
@@ -2104,6 +2148,10 @@ function filterItems(items, cat, query, kind) {
     return pickByKeys(idx, bucketOf(favs, kind)).sort(settings.sort === 'az'
       ? (a, b) => sortKey(a) < sortKey(b) ? -1 : (sortKey(a) > sortKey(b) ? 1 : 0)
       : (a, b) => a.order - b.order);
+  }
+  if (cat === CAT_LATER) {
+    const map = bucketOf(later, kind);
+    return pickByKeys(idx, map).sort((a, b) => map[b.key] - map[a.key]);
   }
   if (cat === CAT_CONT) {
     const map = bucketOf(resume, kind) || {};
@@ -2858,6 +2906,7 @@ function setWatched(item, on) {
   const keys = Object.keys(watched);
   if (keys.length > KEEP.films + 100) keys.sort((a, b) => watched[a] - watched[b]).slice(0, keys.length - KEEP.films).forEach(k => { delete watched[k]; });
   saveJson(LS_WATCHED, watched);
+  if (on) setLater(item, false);   // done: it leaves "Assistir depois"
   const nodes = document.querySelectorAll('.poster[data-key="' + cssEscape(item.key) + '"] .cover');
   for (let i = 0; i < nodes.length; i++) {
     const mark = nodes[i].querySelector('.seen-tag');
@@ -2866,6 +2915,7 @@ function setWatched(item, on) {
   }
   listsChanged('movies');
 }
+const LATER_TAG = '<span class="later">' + ic('laterOn') + '</span>';
 const SEEN_TAG = '<span class="seen-tag">' + ic('check') + '</span>';
 
 /*
@@ -2923,7 +2973,7 @@ function posterMarkup(item, named) {
     '<span class="cover' + (item.logo ? '' : ' noimg') + '">' +   // empty cover = placeholder drawn in CSS
     (item.variants ? '<span class="vers">' + item.variants.length + ' versões</span>' : '') + img +
     (isNew(item) ? '<span class="new-tag">Novo</span>' : '') +
-    (isFav(item) ? '<span class="star">★</span>' : '') +
+    (isFav(item) ? '<span class="star">★</span>' : '') + (isLater(item) ? LATER_TAG : '') +
     (watched[item.key] && item.kind === 'movie' ? SEEN_TAG : '') +
     (pct ? '<span class="resume"><i style="width:' + pct + '%"></i></span>' : '') +
     (named ? '</span><span class="title">' : '<span class="nm">') + escapeHtml(item.name) + '</span>' + (named ? '' : '</span>') + '</button>';
@@ -2973,7 +3023,7 @@ function renderVodGrid(keepFocus) {
   $('vod-empty').classList.toggle('hidden', n > 0);
   $('vod-empty').textContent = !data[kind].items.length
     ? (kind === 'movies' ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.')
-    : (filterActive(vodFilter(kind)) ? 'Nenhum título com esses filtros. Use Limpar acima.' : (st.cat === CAT_FAV && !st.query ? 'Nenhum favorito ainda. Segure OK em uma capa para favoritar.' : 'Nada por aqui.'));
+    : (filterActive(vodFilter(kind)) ? 'Nenhum título com esses filtros. Use Limpar acima.' : (st.cat === CAT_FAV && !st.query ? 'Nenhum favorito ainda. Segure OK em uma capa para favoritar.' : (st.cat === CAT_LATER && !st.query ? 'Nada para assistir depois ainda. Segure OK em uma capa e escolha Assistir depois.' : 'Nada por aqui.')));
   if (hadFocus) {
     const again = (focusedKey && ensureVodRendered(vodByKey(focusedKey), oldTop)) || box.querySelector('.poster');
     if (again) again.focus(); else focusZone('vod-cats');
@@ -2988,6 +3038,7 @@ function vodCatTitle(cat, kind) {
   if (cat === CAT_FAV) return 'Meus favoritos';
   if (cat === CAT_NEW) return kind === 'series' ? 'Atualizadas recentemente' : 'Adicionados recentemente';
   if (cat === CAT_CONT) return 'Continuar assistindo';
+  if (cat === CAT_LATER) return 'Assistir depois';
   if (cat === CAT_ALL) return kind === 'series' ? 'Todas as séries' : 'Todos os filmes';
   return catText(cat);
 }
@@ -3090,7 +3141,8 @@ function vodRails(kind) {
     rails.push({ title: vodCatTitle(cat.name, kind), cat: cat.name, count: cat.count });
   });
 
-  const rank = r => r.cat === CAT_CONT ? 0 : (r.cat === CAT_FAV ? 1 : 2);
+  // what was started, what is waiting, what is loved, then the catalogue
+  const rank = r => { const n = [CAT_CONT, CAT_LATER, CAT_FAV].indexOf(r.cat); return n < 0 ? 3 : n; };
   return rails.map((r, i) => { r.i = i; return r; })
     .sort((a, b) => (rank(a) - rank(b)) || (a.i - b.i));
 }
@@ -3191,7 +3243,7 @@ function patchRails(anchored) {
     if (zoneName(strip) !== 'rail-' + i) {
       strip.setAttribute('data-zone', 'rail-' + i); strip.setAttribute('data-up', railUp(i)); strip.setAttribute('data-down', 'rail-' + (i + 1));
     }
-    if (rail.cat === CAT_FAV || rail.cat === CAT_CONT) patchStrip(o.el, strip, rail);
+    if (rail.cat === CAT_FAV || rail.cat === CAT_CONT || rail.cat === CAT_LATER) patchStrip(o.el, strip, rail);
   }
   // the same row stays in view (with the selection elsewhere, a page at its top stays at its top)
   let first = 0;
@@ -4155,7 +4207,7 @@ function showExits() {
   $('sh-tabs').setAttribute('data-down', d.tab === 'info' ? 'sh-more' : (d.tab === 'rel' ? 'sh-rel' : ($('sh-note').classList.contains('hidden') ? (many ? 'sh-seasons' : 'sh-eps') : 'sh-retry')));
   // without the buttons the star beside the title comes right above the tabs
   const slim = $('show').classList.contains('slim');
-  $('sh-tabs').setAttribute('data-up', slim ? 'sh-fav' : 'sh-act'); $('sh-fav').setAttribute('data-down', slim ? 'sh-tabs' : 'sh-act');
+  $('sh-tabs').setAttribute('data-up', slim ? 'sh-fav' : 'sh-act'); ['sh-fav', 'sh-later'].forEach(id => { $(id).setAttribute('data-down', slim ? 'sh-tabs' : 'sh-act'); });
 }
 
 /* Hero: line under the title, buttons, and what follows the season (picture, synopsis, line above the title). */
@@ -4250,11 +4302,22 @@ function updateDetailButtons() {
   // the state when it is on, the action when it is off
   $('sh-fav').textContent = isFav(item) ? '★' : '☆';
   $('sh-fav').classList.toggle('on', isFav(item));
+  if ($('sh-later').classList.contains('on') !== isLater(item) || !$('sh-later').firstChild) setHtml($('sh-later'), ic(isLater(item) ? 'laterOn' : 'later'));
+  $('sh-later').classList.toggle('on', isLater(item));
+  showMarkName(document.activeElement);
   const mark = $('sh-watched'), done = film && isWatched(item);
   mark.classList.toggle('hidden', !film); mark.classList.toggle('done', done);
   setHtml(mark, ic('check', true) + (done ? 'Assistido' : 'Marcar assistido'));
   $('sh-ver').classList.toggle('hidden', !item.variants);
   $('sh-trailer').classList.toggle('hidden', !(d.trailer || currentVariant(item).trailer));
+}
+// The two round buttons are drawings: the one with the focus says what it is.
+function showMarkName(el) {
+  const item = ui.detail && ui.detail.item, id = item && el ? el.id : '', name = $('sh-mark');
+  name.textContent = id === 'sh-fav' ? (isFav(item) ? 'Nos favoritos' : 'Favoritar') : (id === 'sh-later' ? (isLater(item) ? 'Em Assistir depois' : 'Assistir depois') : '');
+  if (!name.textContent) return;
+  name.classList.remove('under');
+  name.classList.toggle('under', name.getBoundingClientRect().right > window.innerWidth - 30);
 }
 const minutesLeft = ms => { const n = Math.max(1, Math.ceil(ms / 60000)); return n === 1 ? 'falta 1 min' : 'faltam ' + (n < 60 ? n + ' min' : Math.floor(n / 60) + 'h' + (n % 60 ? ' ' + n % 60 + 'min' : '')); };
 
@@ -4676,7 +4739,7 @@ function usbBackupPath() {
   });
 }
 const BACKUP_OWN = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.seen', 'mugarIptv.watched', 'mugarIptv.recent', 'mugarIptv.reminders',
-  'mugarIptv.credits', 'mugarIptv.searches'];
+  'mugarIptv.credits', 'mugarIptv.searches', 'mugarIptv.later'];
 // Whether a set of saved values (key: text) has anything the user built up; settings alone do not count.
 function backupHolds(values) {
   const some = v => !!v && typeof v === 'object' && Object.keys(v).some(k => !v[k] || typeof v[k] !== 'object' || Object.keys(v[k]).length > 0);
@@ -4771,7 +4834,7 @@ function backupApply(text) {
     else if (base === LS_SEED) { /* a version tag */ }
     else if (!plain(value)) continue;
     if (base === 'mugarIptv.favs' && !(plain(value.live) && plain(value.movie) && plain(value.series))) continue;
-    if (base === 'mugarIptv.resume' && !(plain(value.movie) && plain(value.series))) continue;
+    if ((base === 'mugarIptv.resume' || base === 'mugarIptv.later') && !(plain(value.movie) && plain(value.series))) continue;
     good.push([key, raw]);
   }
   if (!good.length) return false;
@@ -5413,6 +5476,8 @@ function setSeen(seriesKey, epIds, on) {
   if (keys.length > KEEP.seen + 10) keys.sort((a, b) => seen[a].t - seen[b].t).slice(0, keys.length - KEEP.seen).forEach(k => { delete seen[k]; });
   saveJson(LS_SEEN, seen);
   stale.series = true;
+  const d = ui.detail;   // the last episode there was to watch: the series leaves "Assistir depois"
+  if (on && d && d.item.key === seriesKey && isLater(d.item) && d.seasons && d.seasonKeys.filter(k => k !== '0').every(k => seasonDone(seriesKey, d.seasons[k]))) setLater(d.item, false);
 }
 
 function capResume() {
@@ -6383,6 +6448,7 @@ function onFocusIn(event) {
     if (el.id !== ui.setId || !$('set-card').firstChild) showSetCard(el.id);
     settingsSnap(zone, el);
   }
+  if (ui.detail) showMarkName(el);
   if (SEARCH_SIDE.includes(name)) $('skey-name').textContent = KEY_NAMES[el.getAttribute('data-k')] || '';
   if (name === 'sh-eps') showEp(+el.getAttribute('data-ep'), false);
   else if (name === 'sh-seasons') pillSnap(el);
@@ -6478,7 +6544,7 @@ function activate(el, fromMouse) {
     return;
   }
   // the buttons and the star of the title page answer to their own click
-  if (name.indexOf('sh-') === 0 && name !== 'sh-act' && name !== 'sh-fav') { activateShow(name, el); return; }
+  if (name.indexOf('sh-') === 0 && name !== 'sh-act' && name !== 'sh-fav' && name !== 'sh-later') { activateShow(name, el); return; }
   if (name === 'un-act') { endCardAction(el.getAttribute('data-act')); return; }
   if (name === 'un-sim') { const sim = (ui.next.list || [])[+el.getAttribute('data-i')]; if (sim) leaveEndCard(sim); return; }
   if (name === 'ppause') { togglePause(); return; }
@@ -6550,11 +6616,12 @@ function longPress(el) {
     if (name === 'sh-side') patchSide(el);
   }
   else if (name === 'sh-eps' && ui.detail.seasons) markEpisode(+el.getAttribute('data-ep'));
-  else if (name === 'sh-more' || name === 'sh-rel') toggleFav(similarByKey(el));
+  else if (name === 'sh-more' || name === 'sh-rel') askList(similarByKey(el));
   else if (name === 'sact' && el.getAttribute('data-k') === 'del') searchKey('clear');
   else if (name === 'ssug') forgetSearch(el.getAttribute('data-s'));
-  else if (name.indexOf('sr-') === 0) toggleFav(searchItemOf(el));
-  else if (name === 'vod-grid' || name.indexOf('rail-') === 0) toggleFav(vodByKey(el.getAttribute('data-key')));
+  else if (name.indexOf('sr-') === 0) askList(searchItemOf(el));
+  else if (name === 'vod-grid') askList(vodByKey(el.getAttribute('data-key')), ui.vodState[ui.vod.kind].cat);
+  else if (name.indexOf('rail-') === 0) askList(vodByKey(el.getAttribute('data-key')), (ui.rails[+name.slice(5)] || {}).cat);
 }
 
 function showOverlayKeepAlive() { if (ui.overlay === 'menu') showOverlay('menu'); }
@@ -6702,7 +6769,7 @@ function suggestFrom(groups, item, kind, q) {
   const key = words(text), g = groups.get(key) || { key, text, one: '', n: 0, kinds: {}, score: 0 };
   if (!g.n) { groups.set(key, g); g.one = at ? head(item.name) : (text === base ? cut : text); }   // a single title: its own name, whole
   g.n++; g.kinds[kind] = 1;
-  g.score = Math.max(g.score, (at === 0 ? 40 : 0) + (isFav(item) ? 25 : 0) + (kind !== 'live' && resumeOf(item) ? 25 : 0) + ratingOf(item) * 2 - text.length * 0.15);
+  g.score = Math.max(g.score, (at === 0 ? 40 : 0) + (isFav(item) || isLater(item) ? 25 : 0) + (kind !== 'live' && resumeOf(item) ? 25 : 0) + ratingOf(item) * 2 - text.length * 0.15);
 }
 async function updateSuggestions(q) {
   const st = ui.search, run = ++st.run, stale = () => ui.search !== st || st.run !== run;
@@ -7334,7 +7401,7 @@ function onKeyDown(event) {
     event.preventDefault();
     if (code === KEY.LEFT || code === KEY.RIGHT) { ui.confirm.yes = code === KEY.RIGHT; drawConfirm(); }
     else if (code === KEY.ENTER) { if (!event.repeat && ui.confirm.armed) { ok.down = false; ok.long = true; answerConfirm(ui.confirm.yes); } }
-    else if (code === KEY.BACK || code === KEY.ESC) answerConfirm(false);
+    else if (code === KEY.BACK || code === KEY.ESC) answerConfirm(null);
     return;
   }
   if (ui.reminder && (code === KEY.UP || code === KEY.DOWN) && ui.reminder.length > 1) {
@@ -7751,6 +7818,7 @@ function bindUi() {
 
   $('sh-play').addEventListener('click', () => { playFromDetail(false); });
   $('sh-fav').addEventListener('click', () => { if (ui.detail) toggleFav(ui.detail.item); });
+  $('sh-later').addEventListener('click', () => { if (ui.detail) toggleLater(ui.detail.item); });
   $('sh-restart').addEventListener('click', () => { playFromDetail(true); });
   $('sh-watched').addEventListener('click', () => {
     if (!ui.detail) return;

@@ -181,7 +181,12 @@ arrows, OK and Back; there are no colour-button functions.
   own when searching inside one), and your last searches when nothing is
   typed (hold OK to remove one). Capitals, accents, the cedilla and
   hyphens make no difference.
-- Favourites per TV: long-press OK on any channel, movie or series.
+- Favourites per TV: long-press OK on a channel. On a movie or series it
+  asks which list: favourites or "Assistir depois".
+- **Assistir depois (watch later):** its own category and its own row in
+  "Início", after "Continuar assistindo", newest first. Also a marker
+  beside the star on the title page. A film leaves it once watched, a
+  series when no episode is left.
 - Adult content is kept out of everything and only shown in a category
   protected by an access code, which can be changed in settings.
 - Virtual lists: only the items near the screen are kept in the page, so a

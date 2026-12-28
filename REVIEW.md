@@ -141,6 +141,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**"Assistir depois", 28 December 2026 (3.15.0).** New list of films and series to watch one day, at the owner's request. Built
+on the same functions as the favourites; covered by `watch-later` and by the no-blink checks of `vod-rows`.
+
 **New left side of the search, 28 December 2026 (3.14.0).** At the owner's request, from a picture of Netflix's: actions as
 drawings, numbers apart, suggestions under the keyboard, and last searches. With 40,000
 films on a 6 times slower processor: results in 90 to 155 ms, suggestions in 0.1 to 0.6 s, no long task. Covered by

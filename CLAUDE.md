@@ -62,7 +62,7 @@ Overview and install steps are in `README.md`.
   Animation only for things that wait or arrive (loading, notices). The
   app must never freeze.
 - **No colour-button functions.** Arrows, OK and Back only; long-press OK
-  for favourites.
+  for favourites (on films and series: for favourites or "Assistir depois").
 - **Pagination is always infinite scroll**, through the windowed-list
   helpers.
 - **Numbers in Brazilian format** (`fmt()`: 1678 → 1.678).
@@ -275,6 +275,18 @@ playback:
     - `getUserMedia` / `webapis.microphone` are for microphones plugged into the TV, not the remote's;
     - the phone (SmartThings' keyboard, or a page of our own) works around it, but it is not quicker than typing.
   - `words()` is the one way text is compared in a search: no case, accents or punctuation.
+- **"Assistir depois" (`later`, `LS_LATER`, `CAT_LATER`, `toggleLater`, 3.15.0; owner's request, 28 Dec 2026):** films and
+  series only, stored as key → time added, per list and in the backup. Its place is after "Continuar" and before
+  "Favoritos", in the categories and in "Início" (`vodRails`): started, waiting, loved. Newest first. It is a list like
+  the favourites, so it follows the same rules (`refreshFavMarks`, `listsChanged`, never written again).
+  - **Holding OK on a film or a series** asks which list (`askList`, the yes/no box with two answers, class `two`):
+    favourites on the right and selected, so the old habit is one OK more; Back does nothing. Inside "Assistir depois"
+    taking it out is selected. A channel still becomes a favourite at once. Taking a favourite out there does not
+    ask again: the choice was the question.
+  - **Title page:** `#sh-later` beside the star, a bookmark (never a "+" or a check: the check means watched);
+    `#sh-mark` names the round button that has the focus.
+  - **It empties itself:** `setWatched` takes a film out, `setSeen` a series with no episode left (specials do not
+    count). Starting one does not.
 - **Titles:** `renderShowFacts` (card of details), `similarTo`, `nextToWatch`,
   `seen` (watched episodes; `setSeen` takes one id or a list and writes the
   file once), grid filters in `applyVodFilter`.
