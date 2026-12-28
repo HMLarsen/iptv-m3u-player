@@ -141,6 +141,11 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**New left side of the search, 28 December 2026 (3.14.0).** At the owner's request, from a picture of Netflix's: actions as
+drawings, numbers apart, suggestions under the keyboard, last searches, and speaking through the TV's keyboard. With 40,000
+films on a 6 times slower processor: results in 90 to 155 ms, suggestions in 0.1 to 0.6 s, no long task. Covered by
+`search-side`. **When reviewing: ask whether speaking still works on both TVs; no test can tell.**
+
 **The next-episode card learns when the credits start, 28 December 2026 (3.13.0).** One number per season, taken when the user
 asks for the next episode by hand in the last stretch. Found on the way: skipping by hand before 90 % did not mark the
 episode as watched; now it does. The card keeps no empty place for a

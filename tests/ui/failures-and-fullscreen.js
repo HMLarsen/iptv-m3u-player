@@ -49,7 +49,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await key('ArrowDown'); for (const ch of 'duna') await p.keyboard.press(ch); await sleep(400);
   console.log('query:', await p.evaluate(() => ui.search.query + ' | ' + document.getElementById('vsearch-info').textContent + ' | ' + [...document.querySelectorAll('#sres .title')].slice(0, 4).map(e => e.textContent).join(', ')));
   await p.screenshot({ path: __dirname + '/out/failures-and-fullscreen-112-search.jpg', type: 'jpeg', quality: 70 });
-  await key('ArrowRight', 6); console.log('to results:', await f()); await key('ArrowLeft'); console.log('left back to keys:', await f());
+  await key('ArrowRight', 7); console.log('to results:', await f()); await key('ArrowLeft'); console.log('left back to keys:', await f());
   await key('ArrowRight', 6); await key('Enter'); await sleep(600); console.log('detail:', await p.evaluate(() => !!ui.detail && ui.detail.item.name));
   await key('Escape'); await sleep(300); console.log('back to result:', await f(), 'search still', await p.evaluate(() => !!ui.search));
   await key('Escape'); console.log('back1:', await f()); await key('Escape'); await sleep(200); console.log('back2:', await f(), 'search', await p.evaluate(() => !!ui.search));

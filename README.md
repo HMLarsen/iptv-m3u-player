@@ -176,6 +176,13 @@ arrows, OK and Back; there are no colour-button functions.
   channels, movies and series; the search field inside a section searches
   only that section and shows a grid. Channels are also found by the
   programme on air (for favourites and channels already visited).
+- **Typing less in the search:** suggestions under the keyboard while you
+  type (channel, film or series, each with its icon; only the section's
+  own when searching inside one), and your last searches when nothing is
+  typed (hold OK to remove one). Capitals, accents, the cedilla and
+  hyphens make no difference. The microphone key opens the TV's own
+  keyboard: hold the microphone button of the remote, say the title and
+  let go; the results come by themselves.
 - Favourites per TV: long-press OK on any channel, movie or series.
 - Adult content is kept out of everything and only shown in a category
   protected by an access code, which can be changed in settings.

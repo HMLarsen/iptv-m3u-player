@@ -359,18 +359,25 @@
   <!-- ================= Search (fullscreen, on-screen keyboard) ================= -->
   <div id="vsearch" class="layer hidden">
     <aside class="vs-side">
-      <h2 id="vsearch-title">Buscar</h2>
-      <div id="vsearch-query" class="empty"></div>
-      <div id="sact" data-zone="sact" data-dir="row" data-down="skeys" data-right="sres">
-        <button data-focusable data-k="space">Espaço</button>
-        <button data-focusable data-k="del"><svg class="ico lead" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5h11v13H9L3.5 12z"/><path d="m12 9.5 5 5M17 9.5l-5 5"/></svg>Apagar</button>
-        <button data-focusable data-k="clear">Limpar</button>
+      <div class="vs-head"><h2 id="vsearch-title">Buscar</h2><span id="skey-name"></span></div>
+      <div class="vs-field">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+        <div id="vsearch-query" class="empty"></div>
+        <!-- only for speaking: with the focus here the TV opens its own keyboard, and that keyboard takes dictation -->
+        <input id="svoice" type="text" placeholder="Fale agora…" autocomplete="off" readonly tabindex="-1">
       </div>
-      <div id="skeys" data-zone="skeys" data-cols="6" data-up="sact" data-right="sres"></div>
+      <div id="sact" data-zone="sact" data-dir="row" data-down="skeys" data-right="sres"></div>
+      <div id="skeys" data-zone="skeys" data-cols="7" data-up="sact" data-down="snums" data-right="sres"></div>
+      <div id="snums" data-zone="snums" data-dir="row" data-up="skeys" data-down="ssug" data-right="sres"></div>
+      <div id="ssug-head"><b></b><i></i><span></span></div>
+      <p id="ssug-none"></p>
+      <div id="ssug" data-zone="ssug" data-cols="1" data-up="snums" data-right="sres"></div>
     </aside>
     <section class="vs-main">
       <p id="vsearch-info"></p>
       <div id="sres"></div>
+      <div id="voice-tip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/></svg>
+        <p><b>Segure o botão do microfone no controle, fale e solte</b><span>Diga só o nome. Se preferir, digite no teclado da TV. Voltar fecha.</span></p></div>
     </section>
   </div>
 

@@ -29,7 +29,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await key('Enter'); await sleep(1500); await check('episode playing'); await p.evaluate(() => showOverlay('menu')); await sleep(400); await check('episode menu');
   await p.evaluate(() => menuAction('episodes')); await sleep(400); await check('episode list panel'); await p.evaluate(() => closePanel());
   await p.evaluate(() => menuAction('about')); await sleep(400); await check('about panel'); await p.evaluate(() => { exitFullscreen(); stopVideo(); }); await sleep(400); await key('Escape'); await sleep(300);
-  await p.evaluate(() => document.getElementById('top-search').focus()); await key('Enter'); await sleep(600); await p.keyboard.press('a'); await sleep(600); await key('ArrowRight', 6); await check('search'); await key('Escape'); await key('Escape');
+  await p.evaluate(() => document.getElementById('top-search').focus()); await key('Enter'); await sleep(600); await p.keyboard.press('a'); await sleep(600); await key('ArrowRight', 7); await check('search'); await key('Escape'); await key('Escape');
   await p.evaluate(() => { switchTab('live', true); }); await sleep(500); await key('Enter'); await sleep(900); await key('Enter'); await sleep(1200); await check('fullscreen overlay');
   await key('Enter'); await sleep(300); await p.evaluate(() => menuAction('guide')); await sleep(900); await check('guide panel'); await key('Escape'); await key('Escape'); await key('ArrowRight'); await sleep(600); await check('channel strip'); await key('Escape');
   await p.evaluate(() => { reminders.forEach(r => { r.start = Date.now() + 60000; }); saveReminders(); tick(); }); await sleep(400); await check('reminder notice'); await key('Escape'); await sleep(200);

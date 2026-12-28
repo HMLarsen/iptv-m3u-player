@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.13.0';
+const VERSION = '3.14.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -70,7 +70,7 @@ const LIST_ID = (() => {
   } catch (e) { return 'none'; }
 })();
 const LIST_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.quality', 'mugarIptv.seen', 'mugarIptv.reminders',
-  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit', 'mugarIptv.credits'];
+  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit', 'mugarIptv.credits', 'mugarIptv.searches'];
 const LISTS_KEPT = 4;   // lists whose data stays on the TV; the one unused for longest goes first (storage is about 5 MB)
 function listKey(base, id) { return base + '@' + (id || LIST_ID); }
 // Runs before anything is read. Data from before lists were kept apart belongs to the list in use; then the
@@ -132,6 +132,13 @@ const ICONS = {
   restart: '<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M5 4.5V8h3.5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6"/>',
+  space: '<path d="M4 10v5.5h16V10"/>',
+  del: '<path d="M9 5.5h11.5v13H9L3.5 12z"/><path d="m12.2 9.5 5 5M17.2 9.5l-5 5"/>',
+  trash: '<path d="M5 7h14M9.5 7V4.5h5V7M7 7l.9 12.5h8.2L17 7M10.6 10.8v5.4M13.4 10.8v5.4"/>',
+  live: '<rect x="3.5" y="7" width="17" height="11.5" rx="2"/><path d="M8.5 3.5 12 7l3.5-3.5"/>',
+  movies: '<rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M8.3 4.5v15M15.7 4.5v15M4 9.5h4.3M4 14.5h4.3M15.7 9.5H20M15.7 14.5H20"/>',
+  series: '<rect x="3.5" y="9" width="17" height="10.5" rx="2"/><path d="M5.5 6.2h13M8 3.5h8"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'
 };
 function ic(name, lead) {
@@ -172,6 +179,7 @@ const LS_SEEN = listKey('mugarIptv.seen');
 const LS_REMIND = listKey('mugarIptv.reminders');
 const LS_LAST = listKey('mugarIptv.last');
 const LS_CREDITS = listKey('mugarIptv.credits');   // when the credits start, learned per series and season
+const LS_SEARCHES = listKey('mugarIptv.searches');   // last searches: [{ q: text, k: 'live,movies,series' }]
 const LS_RECENT = listKey('mugarIptv.recent');     // keys of the last channels watched, newest first
 const LS_WATCHED = listKey('mugarIptv.watched');   // films watched: key -> time (s)
 const LS_VISIT = listKey('mugarIptv.visit');       // last visit to Films and Series (s)
@@ -191,7 +199,7 @@ const NEXT_LEAD = 25000;      // the "up next" card appears this long before the
 const CREDITS_PART = 0.15, CREDITS_MAX = 6 * 60 * 1000;
 // What a backup carries. Never the list address (it holds the provider login) nor the access code.
 const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETTINGS,
-  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEED];   // what marks the backup as stale when written
+  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEARCHES, LS_SEED];   // what marks the backup as stale when written
 const BACKUP_GLOBAL = [LS_SETTINGS, LS_SEED];   // one per TV; the rest (LIST_KEYS) is kept once per list
 const BACKUP_FILE = 'mugar-iptv-backup.json';
 // Two copies kept by the app in the TV's own storage, written in turns: a write cut short (the app closed or
@@ -2104,17 +2112,21 @@ function filterItems(items, cat, query, kind) {
   return idx.cats[cat] || [];
 }
 
-// Accent- and case-insensitive, any word order; prefix matches first, then word-start, then the rest.
+// Only letters and digits, one space between words: "Homem-Aranha:" and "homem aranha" are the same search.
+const NOT_WORD = /[^\p{L}\p{N}]+/gu;
+function words(text) { return normalize(text).replace(NOT_WORD, ' ').trim(); }
+// Accent-, case- and punctuation-insensitive, any word order; prefix matches first, then word-start, then the rest.
 function searchItems(pool, q) {
-  const tokens = q.split(' ');
+  const plain = words(q), tokens = plain.split(' ');
   const first = [], word = [], rest = [];
+  if (!plain) return first;
   for (let i = 0; i < pool.length; i++) {
     const it = pool[i];
     const n = it.norm || (it.norm = normalize(it.name));
     let ok = true;
     for (let t = 0; t < tokens.length; t++) if (!n.includes(tokens[t])) { ok = false; break; }
     if (!ok) continue;
-    if (n.indexOf(q) === 0) first.push(it);
+    if (n.startsWith(tokens[0]) && (tokens.length === 1 || words(n).startsWith(plain))) first.push(it);
     else if (n.includes(' ' + tokens[0])) word.push(it);
     else rest.push(it);
   }
@@ -3979,7 +3991,7 @@ function closeDetail() {
   if (ui.search) {
 
     if (from && document.body.contains(from) && isVisible(from)) from.focus();
-    else if (!(ui.search.rows[0] && focusZone('sr-' + ui.search.rows[0].id))) focusZone('skeys');
+    else if (!focusResults()) focusZone('skeys');
     return;
   }
   const kept = from && document.body.contains(from) && isVisible(from);
@@ -4664,7 +4676,7 @@ function usbBackupPath() {
   });
 }
 const BACKUP_OWN = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.seen', 'mugarIptv.watched', 'mugarIptv.recent', 'mugarIptv.reminders',
-  'mugarIptv.credits'];
+  'mugarIptv.credits', 'mugarIptv.searches'];
 // Whether a set of saved values (key: text) has anything the user built up; settings alone do not count.
 function backupHolds(values) {
   const some = v => !!v && typeof v === 'object' && Object.keys(v).some(k => !v[k] || typeof v[k] !== 'object' || Object.keys(v[k]).length > 0);
@@ -4755,7 +4767,7 @@ function backupApply(text) {
     if (typeof raw !== 'string') continue;
     let value;
     try { value = JSON.parse(raw); } catch (e) { continue; }
-    if (base === 'mugarIptv.recent' || base === 'mugarIptv.reminders') { if (!Array.isArray(value)) continue; }
+    if (base === 'mugarIptv.recent' || base === 'mugarIptv.reminders' || base === 'mugarIptv.searches') { if (!Array.isArray(value)) continue; }
     else if (base === LS_SEED) { /* a version tag */ }
     else if (!plain(value)) continue;
     if (base === 'mugarIptv.favs' && !(plain(value.live) && plain(value.movie) && plain(value.series))) continue;
@@ -6217,6 +6229,13 @@ function exitZone(zone, dir) {
   const name = zone.getAttribute('data-' + dir) || (ZONE_EXITS[zoneName(zone)] || {})[dir];
   if (!name) return false;
   const from = zoneName(zone);
+  if (ui.search) {
+    // the results lead back to the part of the side they were reached from; between the keys, to the nearest one
+    if (from.indexOf('sr-') === 0 && name === 'skeys' && focusZone(ui.search.side)) return true;
+    if (SEARCH_SIDE.includes(from) && dir === 'right') ui.search.side = from;
+    if (SEARCH_PADS.includes(from) && SEARCH_PADS.includes(name)) return focusEl(nearestIn($(name), document.activeElement));
+    if (name === 'ssug') $('ssug').__last = null;
+  }
 
   if (from === 'vod-search' && dir === 'down' && !vodHomeActive() && focusZone('vod-filter')) return true;
   if (focusZone(name)) return true;
@@ -6228,6 +6247,16 @@ function exitZone(zone, dir) {
   if (name === 'live-quals' && from === 'live-preview') return focusZone('live-next');
   if (name === 'live-quals' && from === 'live-next') return focusZone('live-preview');
   return false;
+}
+
+function nearestIn(zone, el) {
+  const a = el.getBoundingClientRect();
+  let best = null, least = Infinity;
+  zoneItems(zone).forEach(item => {
+    const b = item.getBoundingClientRect(), far = Math.abs(b.left + b.width / 2 - a.left - a.width / 2) + 3 * Math.abs(b.top - a.top);
+    if (far < least) { least = far; best = item; }
+  });
+  return best;
 }
 
 function move(dir) {
@@ -6351,6 +6380,7 @@ function onFocusIn(event) {
     if (el.id !== ui.setId || !$('set-card').firstChild) showSetCard(el.id);
     settingsSnap(zone, el);
   }
+  if (SEARCH_SIDE.includes(name)) $('skey-name').textContent = KEY_NAMES[el.getAttribute('data-k')] || '';
   if (name === 'sh-eps') showEp(+el.getAttribute('data-ep'), false);
   else if (name === 'sh-seasons') pillSnap(el);
   else if (name === 'sh-side') snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch);
@@ -6422,10 +6452,12 @@ function activate(el, fromMouse) {
   }
   if (name === 'vod-search') { openSearch(ui.vod.kind); return; }
   if (name === 'live-search') { openSearch('live'); return; }
-  if (name === 'skeys' || name === 'sact') { searchKey(el.getAttribute('data-k')); return; }
+  if (SEARCH_PADS.includes(name)) { searchKey(el.getAttribute('data-k')); return; }
+  if (name === 'ssug') { pickSuggestion(el.getAttribute('data-s')); return; }
   if (name.indexOf('sr-') === 0) {
     const hit = searchItemOf(el);
     if (!hit) return;
+    if (words(ui.search.query)) noteSearch(hit.name, el.getAttribute('data-kind'));
     if (hit.kind === 'live') { pickLiveFromSearch(hit); return; }
     ui.vod.kind = hit.kind === 'movie' ? 'movies' : 'series';
     openDetail(hit);
@@ -6516,6 +6548,8 @@ function longPress(el) {
   }
   else if (name === 'sh-eps' && ui.detail.seasons) markEpisode(+el.getAttribute('data-ep'));
   else if (name === 'sh-more' || name === 'sh-rel') toggleFav(similarByKey(el));
+  else if (name === 'sact' && el.getAttribute('data-k') === 'del') searchKey('clear');
+  else if (name === 'ssug') forgetSearch(el.getAttribute('data-s'));
   else if (name.indexOf('sr-') === 0) toggleFav(searchItemOf(el));
   else if (name === 'vod-grid' || name.indexOf('rail-') === 0) toggleFav(vodByKey(el.getAttribute('data-key')));
 }
@@ -6524,7 +6558,11 @@ function showOverlayKeepAlive() { if (ui.overlay === 'menu') showOverlay('menu')
 
 /* ---------- unified search: channels, movies and series ---------- */
 
-const SEARCH_KEYS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+const SEARCH_PADS = ['sact', 'skeys', 'snums'], SEARCH_SIDE = SEARCH_PADS.concat('ssug');
+// The keys with a drawing say their name beside the heading while they have the focus.
+const KEY_NAMES = { mic: 'Falar', space: 'Espaço', del: 'Apagar letra', clear: 'Limpar tudo' };
+const KEY_ICONS = { mic: 'mic', space: 'space', del: 'del', clear: 'trash' };
+const SUG_PITCH = 60, SEARCHES_KEPT = 20;
 const SEARCH_KINDS = { live: 'Canais', movies: 'Filmes', series: 'Séries' };
 const SR_BATCH = 16, SR_MAX = 120;
 const SR_COLS = { live: 5, movies: 7, series: 7 };   // columns of the result grid of a scoped search
@@ -6540,14 +6578,19 @@ function openSearch(scope) {
   if (!SEARCH_TITLES[scope]) scope = 'all';
   const order = scope === 'all' ? ['live', 'movies', 'series'] : [scope];
   if (player.item && !player.full) stopVideo();
-  ui.search = { scope, order, query: '', rows: [] };
+  ui.search = { scope, order, query: '', rows: [], side: 'skeys', sugs: [], run: 0 };
   $('vsearch-title').textContent = SEARCH_TITLES[scope];
   const keys = $('skeys');
   if (!keys.children.length) {
-    setHtml(keys, SEARCH_KEYS.split('').map(c => '<button data-focusable data-k="' + c + '">' + c.toUpperCase() + '</button>').join(''));
+    const pad = text => text.split('').map(c => '<button data-focusable data-k="' + c + '">' + c.toUpperCase() + '</button>').join('');
+    setHtml(keys, pad('abcdefghijklmnopqrstuvwxyz'));
+    setHtml($('snums'), pad('1234567890'));
+    setHtml($('sact'), Object.keys(KEY_ICONS).map(k => '<button data-focusable data-k="' + k + '" aria-label="' + KEY_NAMES[k] + '">' + ic(KEY_ICONS[k]) + '</button>').join(''));
   }
-  keys.__last = null;
+  SEARCH_SIDE.forEach(id => { $(id).__last = null; });
   $('vsearch').classList.remove('hidden');
+  // as many suggestions as fit under the keyboard, always whole
+  ui.search.room = Math.max(2, Math.floor((window.innerHeight - $('ssug').getBoundingClientRect().top) / uiScale() / SUG_PITCH - 0.25));
   renderSearch();
   keys.children[0].focus();
 
@@ -6569,11 +6612,12 @@ function prefetchFavEpg() {
   step();
 }
 function closeSearch() {
+  endVoice();
   clearTimeout(timers.search);
   const scope = ui.search ? ui.search.scope : '';
   ui.search = null;
   $('vsearch').classList.add('hidden');
-  setHtml($('sres'), '');
+  setHtml($('sres'), ''); setHtml($('ssug'), '');
   if (ui.tab === 'movies' || ui.tab === 'series') ui.vod.kind = ui.tab;
   refreshLists();   // a favourite marked from the results: the lists under the search show it
   if (scope === 'all') $('top-search').focus();
@@ -6588,28 +6632,167 @@ function pickLiveFromSearch(item) {
 function searchBack() {
   const zone = zoneOf(document.activeElement);
 
-  if (zone && zoneName(zone).indexOf('sr-') === 0 && focusZone('skeys')) return;
+  if (zone && zoneName(zone).indexOf('sr-') === 0 && (focusZone(ui.search.side) || focusZone('skeys'))) return;
   closeSearch();
 }
 function searchKey(k) {
   const st = ui.search;
   if (!st || !k) return;
+  if (k === 'mic') { startVoice(); return; }
   if (k === 'del') st.query = st.query.slice(0, -1);
   else if (k === 'clear') st.query = '';
   else if (k === 'space') { if (st.query && st.query.slice(-1) !== ' ') st.query += ' '; }
   else if (st.query.length < 40) st.query += k;
-  $('vsearch-query').textContent = st.query;
-  $('vsearch-query').classList.toggle('empty', !st.query);
-
+  searchSoon();
+}
+function searchSoon() {
+  $('vsearch-query').textContent = ui.search.query;
+  $('vsearch-query').classList.toggle('empty', !ui.search.query);
   clearTimeout(timers.search);
   timers.search = setTimeout(renderSearch, 140);
+}
+// To the first result, of one kind when there is any of it.
+function focusResults(kind) {
+  const rows = ui.search.rows;
+  return (!!kind && rows.some(r => r.id === kind) && focusZone('sr-' + kind)) || (!!rows[0] && focusZone('sr-' + rows[0].id));
+}
+
+/*
+ * Speaking a title. The app cannot open the microphone by itself: Samsung gives the remote's microphone only to the
+ * TV's assistant and to the TV's own keyboard, which writes what is said while its microphone button is held (in the
+ * manuals of the 2021 and of the later TVs). So the microphone key puts the focus in a real field, the TV opens that
+ * keyboard, and what it writes is searched as it comes. A whole word arriving at once was spoken: a moment later the
+ * field closes by itself and the results take the focus.
+ */
+let VOICE_DONE = 1500;
+function startVoice() {
+  const input = $('svoice'), st = ui.search;
+  st.before = st.query; st.heard = 0; st.spoke = false;
+  input.value = ''; input.readOnly = false;
+  $('vsearch').classList.add('voice');
+  input.focus();
+}
+function voiceInput() {
+  const st = ui.search, text = $('svoice').value;
+  if (!st) return;
+  if (text.length - st.heard >= 3) st.spoke = true;
+  st.heard = text.length;
+  st.query = text.replace(/\s+/g, ' ').replace(/^ |[ .,!?]+$/g, '').slice(0, 60);
+  searchSoon();
+  clearTimeout(timers.voice);
+  if (st.spoke) timers.voice = setTimeout(endVoice, VOICE_DONE);
+}
+function endVoice() {
+  const layer = $('vsearch'), input = $('svoice'), st = ui.search;
+  if (!layer.classList.contains('voice')) return;
+  layer.classList.remove('voice');   // first: taking the focus away calls this again
+  clearTimeout(timers.voice);
+  input.readOnly = true; input.blur();
+  if (!st) return;
+  const said = !!words(input.value);
+  if (!said) st.query = st.before;
+  clearTimeout(timers.search); renderSearch();
+  if (!said || !focusResults()) $('sact').firstElementChild.focus();
+}
+
+/*
+ * Under the keyboard: with nothing typed, the last searches; while typing, how the text may go on. The suggestions
+ * come from the titles already found, so they never lead nowhere and cost no other pass over the catalogue: each
+ * title gives the words from where the text matches up to a ":" or a "(" ("Homem-Aranha: Sem Volta..." gives
+ * "Homem-Aranha"), titles that differ only by a number are one suggestion with a count, and what starts the name,
+ * favourites, titles under way and well rated ones come first. The general search always keeps a place for the best
+ * channel, film and series. Choosing one writes it, goes to the results and offers the next step.
+ */
+let searches = loadJson(LS_SEARCHES, []);
+searches = (Array.isArray(searches) ? searches : []).filter(x => x && typeof x.q === 'string' && typeof x.k === 'string');
+function noteSearch(text, kinds) {
+  const key = words(text);
+  if (!key) return;
+  searches = [{ q: text, k: kinds }].concat(searches.filter(x => words(x.q) !== key)).slice(0, SEARCHES_KEPT);
+  saveJson(LS_SEARCHES, searches);
+}
+function forgetSearch(key) {
+  const s = sugOf(key);
+  if (!s || !s.old) return;
+  searches = searches.filter(x => x.q !== s.text);
+  saveJson(LS_SEARCHES, searches);
+  updateSuggestions('');
+  toast('Busca removida');
+}
+const sugOf = key => ui.search.sugs.filter(s => s.key === key)[0];
+const KIND_ONE = { live: 'Canal', movies: 'Filme', series: 'Série' }, KIND_MANY = { live: ' canais', movies: ' filmes', series: ' séries' };
+// Where a word of the name starts with the text typed, or -1. `n` is the plain name, `q` the plain text.
+function wordAt(n, q) {
+  if (q.includes(' ')) n = n.replace(NOT_WORD, m => ' '.repeat(m.length));
+  for (let at = n.indexOf(q); at !== -1; at = n.indexOf(q, at + 1)) if (at === 0 || words(n.charAt(at - 1)) === '') return at;
+  return -1;
+}
+function suggestFrom(groups, item, kind, q) {
+  const n = item.norm || (item.norm = normalize(item.name)), at = wordAt(n, q);
+  if (at < 0 || (n.length !== item.name.length && at > 0)) return;
+  const head = text => { const t = text.split(/\s*[:([|]|\s[-–—]\s/)[0].trim(); return kind === 'live' ? t.replace(/\s+(?:4K|UHD|FHD|HD|SD)$/i, '') : t; };
+  const whole = item.name.slice(at).trim(), cut = head(whole), base = cut.replace(/\s+(?:\d{1,3}|[IVX]{1,4})$/, '');
+  // the shortest of the three that says more than what is already typed
+  const text = [base, cut, whole].filter(t => words(t).length > q.length)[0];
+  if (!text) return;
+  const key = words(text), g = groups.get(key) || { key, text, one: '', n: 0, kinds: {}, score: 0 };
+  if (!g.n) { groups.set(key, g); g.one = at ? head(item.name) : (text === base ? cut : text); }   // a single title: its own name, whole
+  g.n++; g.kinds[kind] = 1;
+  g.score = Math.max(g.score, (at === 0 ? 40 : 0) + (isFav(item) ? 25 : 0) + (kind !== 'live' && resumeOf(item) ? 25 : 0) + ratingOf(item) * 2 - text.length * 0.15);
+}
+async function updateSuggestions(q) {
+  const st = ui.search, run = ++st.run, stale = () => ui.search !== st || st.run !== run;
+  if (!q) {
+    const mine = searches.filter(x => st.scope === 'all' || x.k.split(',').includes(st.scope)).slice(0, st.room);
+    drawSuggestions(mine.map(x => ({ text: x.q, kinds: x.k, icon: 'recent', note: '', old: true })), 'Buscas recentes', mine.length ? 'Segure OK para remover' : '');
+    return;
+  }
+  const groups = new Map(), rows = st.rows.filter(r => r.id !== 'now');
+  for (let i = 0; i < rows.length; i++) {
+    const kind = rows[i].kind;
+    await sliced(rows[i].list, entry => { if (st.run === run) suggestFrom(groups, kind === 'live' ? entry.item : entry, kind, q); });
+    if (stale()) return;
+  }
+  const names = new Set();
+  const all = Array.from(groups.values()).filter(g => {
+    if (g.n === 1) g.text = g.one;
+    const key = words(g.text);
+    return key !== q && !names.has(key) && !!names.add(key);
+  });
+  all.forEach(g => { g.score += Math.min(20, Math.log2(g.n) * 6); });
+  all.sort((a, b) => b.score - a.score);
+  const picked = new Set(st.order.map(kind => all.filter(g => g.kinds[kind])[0]).filter(Boolean));
+  all.forEach(g => { if (picked.size < st.room) picked.add(g); });
+  drawSuggestions(all.filter(g => picked.has(g)).slice(0, st.room).map(g => {
+    const kinds = Object.keys(g.kinds), one = kinds.length === 1 ? kinds[0] : '';
+    return { text: g.text, kinds: kinds.join(), icon: one || 'search', old: false,
+      note: g.n > 1 ? fmt(g.n) + (one ? KIND_MANY[one] : ' títulos') : (st.scope === 'all' ? KIND_ONE[one] : '') };
+  }), 'Sugestões', '');
+}
+function drawSuggestions(list, title, hint) {
+  const st = ui.search, box = $('ssug'), head = $('ssug-head'), had = box.contains(document.activeElement);
+  list.forEach(s => { s.key = [s.text, s.icon, s.note].join('|'); });
+  st.sugs = list;
+  head.children[0].textContent = title; head.children[2].textContent = hint;
+  head.classList.toggle('off', !list.length && title === 'Sugestões');
+  $('ssug-none').textContent = list.length || title === 'Sugestões' ? '' : 'O que você abrir pela busca aparece aqui.';
+  patchList(box, list, s => '<button class="sug" data-focusable data-s="' + escapeHtml(s.key) + '">' + ic(s.icon) + '<span class="t">' + escapeHtml(s.text) + '</span>' + (s.note ? '<small>' + escapeHtml(s.note) + '</small>' : '') + '</button>', 'data-s');
+  if (had && !box.contains(document.activeElement) && !focusZone('ssug')) focusZone('snums');
+}
+function pickSuggestion(key) {
+  const st = ui.search, s = sugOf(key);
+  if (!s) return;
+  st.query = s.text; st.side = 'ssug';
+  noteSearch(s.text, s.kinds);
+  clearTimeout(timers.search); renderSearch();
+  if (!focusResults(s.kinds)) focusZone('skeys');
 }
 
 function searchLive(q) {
   const idx = getIndex(data.live.items);
   const byName = searchItems(idx.visible, q);
   const seen = {}, out = byName.map(it => { seen[it.key] = 1; return { item: it, prog: '' }; });
-  const tokens = q.split(' '), now = Date.now();
+  const tokens = words(q).split(' '), now = Date.now();
   for (let i = 0; i < idx.visible.length; i++) {
     const it = idx.visible[i];
     if (seen[it.key]) continue;
@@ -6659,7 +6842,7 @@ function patchSearchRow(strip, row, cards) {
 function renderSearch() {
   const st = ui.search;
   if (!st) return;
-  const q = normalize(st.query).replace(/\s+/g, ' ').trim();
+  const q = words(st.query);
   st.rows = [];
   st.order.forEach(kind => {
     let list, label = SEARCH_KINDS[kind];
@@ -6712,12 +6895,13 @@ function renderSearch() {
     loadCovers(strip, 0, grid ? row.shown : STRIP_AHEAD);   // a grid shows its whole first batch
   });
   const first = st.rows.length ? 'sr-' + st.rows[0].id : '';
-  $('skeys').setAttribute('data-right', first); $('sact').setAttribute('data-right', first);
+  SEARCH_SIDE.forEach(id => { $(id).setAttribute('data-right', first); });
   const total = st.rows.reduce((sum, r) => sum + r.list.length, 0);
   $('vsearch-query').textContent = st.query;
   $('vsearch-query').classList.toggle('empty', !st.query);
   $('vsearch-info').textContent = !q ? { all: 'Digite para buscar em canais, filmes e séries', live: 'Digite o nome do canal ou do programa', movies: 'Digite o nome do filme', series: 'Digite o nome da série' }[st.scope]
     : (total ? fmt(total) + (total === 1 ? ' resultado' : ' resultados') : 'Nada encontrado para "' + st.query.trim() + '"');
+  updateSuggestions(q);
 }
 function searchRowOf(strip) {
   const id = zoneName(strip).slice(3);
@@ -7210,6 +7394,10 @@ function onKeyDown(event) {
   if (isTyping()) {
     const input = document.activeElement;
     const inSetup = setupOpen;
+    if (input.id === 'svoice') {
+      if (code === KEY.IME_DONE || code === KEY.IME_CANCEL || code === KEY.ENTER || code === KEY.BACK || code === KEY.ESC) { event.preventDefault(); ok.down = false; ok.long = true; endVoice(); }
+      return;
+    }
     if (code === KEY.IME_DONE || code === KEY.ENTER) {
       if (input.tagName === 'TEXTAREA' && code === KEY.ENTER) return;
       event.preventDefault();
@@ -7538,6 +7726,9 @@ function bindUi() {
     });
     input.addEventListener('blur', () => { input.readOnly = true; });
   });
+
+  $('svoice').addEventListener('input', voiceInput);
+  $('svoice').addEventListener('blur', endVoice);
 
   $('set-sort').addEventListener('click', () => {
     settings.sort = settings.sort === 'az' ? 'list' : 'az';

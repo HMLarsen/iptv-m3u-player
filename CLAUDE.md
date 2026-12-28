@@ -253,6 +253,23 @@ playback:
 - **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
   zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
+- **Left side of the search (3.14.0; owner's request, 28 Dec 2026, after Netflix's):** four zones, `sact` (microphone, space,
+  erase, erase all: **drawings only**, the name of the focused one is written beside the heading, `KEY_NAMES`; holding
+  OK on erase clears all), `skeys` (letters, 7 columns), `snums` (numbers, apart) and `ssug`. Moving between the key
+  groups goes to the nearest key (`nearestIn`); Left from the results returns to where they were reached from
+  (`ui.search.side`). `ssug` holds as many whole rows as fit (`ui.search.room`) and never scrolls.
+  - **Suggestions (`updateSuggestions`, `suggestFrom`)** come from the titles `renderSearch` has just found: no other
+    pass over the catalogue, always leading somewhere. The name up to ":" or "(", numbers and quality left out, equal
+    ones counted once; the general search keeps a place for the best channel, film and series. Sliced; a newer query
+    drops an older one (`st.run`). Written with `patchList`.
+  - **Last searches (`searches`, `LS_SEARCHES`, per list, `SEARCHES_KEPT`)** are what was chosen (title opened or
+    suggestion), not the letters typed; a scoped search shows only its own; holding OK removes one.
+  - **Speaking (`startVoice`, `voiceInput`, `endVoice`):** a web app cannot open the microphone. The remote's microphone
+    writes into the TV's own keyboard (manuals of the 2021 and later TVs), so the microphone key focuses a real field
+    (`#svoice`), which opens that keyboard. Three or more characters arriving at once were spoken: the field closes
+    by itself after `VOICE_DONE`. Not used, on purpose: `webapis.voiceinteraction` (Bixby; another project saw no
+    search text reach its app on a real TV), and sending audio to a service.
+  - `words()` is the one way text is compared in a search: no case, accents or punctuation.
 - **Titles:** `renderShowFacts` (card of details), `similarTo`, `nextToWatch`,
   `seen` (watched episodes; `setSeen` takes one id or a list and writes the
   file once), grid filters in `applyVodFilter`.
@@ -678,4 +695,5 @@ playback:
 - Confirmed by the owner on both TVs (28 Dec 2026, 3.12.3): the new pages, the cards and the arrows of the channel list.
 - Not to be raised again (his decisions): the backup to a USB stick will not be tested on a TV; the last section of
   the search stays cut at the bottom of the screen.
-- Not yet confirmed on a real TV: the learned time of the next-episode card (3.13.0).
+- Not yet confirmed on a real TV: the learned time of the next-episode card (3.13.0); speaking in the search (3.14.0): that
+  the TV's keyboard opens over the microphone key and what is said reaches the field.
