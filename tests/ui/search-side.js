@@ -43,6 +43,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   let s = await side(); check('nothing searched yet: says what comes here', s.title === 'Buscas recentes' && !s.dom.length && /aparece aqui/.test(s.none) && !s.hint, s);
   await type('homem'); s = await side();
   check('suggestions: the name up to the colon, once, with how many; numbers and quality left out', s.title === 'Sugestões' && s.dom.join() === s.list.join() && s.list.filter(x => x === 'Homem-Aranha').length === 1 && s.notes[s.list.indexOf('Homem-Aranha')] === '3 filmes' && s.list.includes('Homem TV') && s.list.includes('Homem de Ferro') && s.notes[s.list.indexOf('Homem TV')] === 'Canal' && s.notes[s.list.indexOf('Homem de Ferro')] === 'Série', s);
+  await open('live'); await type('h'); s = await side(); check('a quality is never a suggestion', s.list.includes('HBO') && !s.list.some(x => /^(?:F?HD|4K|SD)$/i.test(x)), s); await open('all');
   await type('z'); s = await side(); check('general search: one of each kind among them', ['live', 'movies', 'series'].every(k => s.icons.includes(k)), s);
   await type('zumbi'); s = await side(); check('a match inside a name gives the whole name', s.list.includes('Um Zumbi Camarada') && s.list.indexOf('Zumbilândia') >= 0 && s.list.indexOf('Zumbilândia') < s.list.indexOf('Um Zumbi Camarada'), s);
   await type('velozes'); s = await side(); check('titles that differ by a number are one', s.list[0] === 'Velozes e Furiosos' && s.notes[0] === '3 filmes', s);

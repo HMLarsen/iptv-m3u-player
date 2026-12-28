@@ -6732,6 +6732,7 @@ function suggestFrom(groups, item, kind, q) {
   if (at < 0 || (n.length !== item.name.length && at > 0)) return;
   const head = text => { const t = text.split(/\s*[:([|]|\s[-–—]\s/)[0].trim(); return kind === 'live' ? t.replace(/\s+(?:4K|UHD|FHD|HD|SD)$/i, '') : t; };
   const whole = item.name.slice(at).trim(), cut = head(whole), base = cut.replace(/\s+(?:\d{1,3}|[IVX]{1,4})$/, '');
+  if (kind === 'live' && /^(?:4K|UHD|FHD|HD|SD)\b/i.test(whole)) return;   // a quality at the end of the name is not a name
   // the shortest of the three that says more than what is already typed
   const text = [base, cut, whole].filter(t => words(t).length > q.length)[0];
   if (!text) return;
