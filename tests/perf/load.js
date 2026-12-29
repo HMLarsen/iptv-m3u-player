@@ -39,6 +39,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await timed('open Films', () => p.evaluate(() => switchTab('movies', true)), 1500);
     await timed('category with every film', () => p.evaluate(() => { ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); }));
     await timed('40 rows down the grid', async () => { for (let i = 0; i < 40; i++) { await p.keyboard.press('ArrowDown'); await sleep(40); } });
+    await p.evaluate(() => { ui.vodState.movies.cat = CAT_HOME; renderCats('vod'); renderVod(false); focusVodContent(); });
+    await timed('40 covers along a row', async () => { for (let i = 0; i < 40; i++) { await p.keyboard.press('ArrowRight'); await sleep(40); } });
     await timed('open general search', () => p.evaluate(() => openSearch('all')), 1200);
     await timed('type 4 letters', async () => { for (const ch of 'noit') { await p.keyboard.press(ch); await sleep(250); } });
     await p.evaluate(() => closeSearch());

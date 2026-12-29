@@ -152,8 +152,8 @@ arrows, OK and Back; there are no colour-button functions.
   screen and a dot on the tab.
 - **Recent channels:** the last 12 channels watched for at least 20
   seconds, as a category under Favourites.
-- **Backup:** favourites, progress, watched marks, recent channels,
-  reminders and settings are copied to the TV's storage by themselves and
+- **Backup:** favourites, watch later, progress, watched marks, recent channels
+  and searches, reminders and settings are copied to the TV's storage by themselves and
   come back on a fresh install; settings can also save the copy to a USB
   stick and restore it on another TV. See [Backup](#backup).
 - **Settings that explain themselves:** options are grouped in sections;

@@ -99,7 +99,8 @@ fs.mkdirSync(OUT, { recursive: true });
   // ---- settings: every option with its card
   await ev(() => switchTab('settings', true)); await sleep(300);
   for (const id of await ev(() => [...document.querySelectorAll('#settings-list .setting')].filter(isVisible).map(e => e.id))) { await ev(i => focusEl(document.getElementById(i)), id); await shot('settings-' + id); }
-  await ev(() => focusEl(document.getElementById('set-remind'))); await key('ArrowRight'); await shot('settings-reminder-actions'); await key('Escape');
+  await ev(() => { data.live.items.filter(i => !i.adult).slice(0, 3).forEach((it, i) => reminders.push({ k: it.key, name: it.name, title: 'Programa ' + (i + 1), start: Date.now() + (i + 2) * 3600000 })); renderSettings(); focusEl(document.getElementById('btn-setup')); focusEl(document.getElementById('set-remind')); });
+  await key('ArrowRight'); await key('ArrowDown'); await shot('settings-reminder-actions'); await key('Escape'); await ev(() => { reminders.length = 0; renderSettings(); });
   await ev(() => focusEl(document.getElementById('set-pin'))); await key('Enter'); await shot('dialog-access-code'); await key('Escape');
   await ev(() => document.getElementById('set-audit').click()); await shot('dialog-error-history'); await key('Escape');
   await ev(() => openDiag()); await shot('dialog-provider-data'); await key('Escape');

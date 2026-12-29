@@ -37,7 +37,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (await p.evaluate(() => __writes.length + __parses)) fail('the refresh parsed or wrote an unchanged catalogue');
 
   // a record written by an older version (objects, no parts) is still read, then replaced
-  await p.evaluate(async () => { const old = data.movies.raw.slice(0, 5).map(it => ({ kind: it.kind, key: it.key, id: it.id, name: it.name, logo: it.logo, cat: it.cat, added: it.added, order: it.order, ext: it.ext })); await cachePut('movies', { sid: sourceId(), sig: 'old', items: old, at: 1 }); });
+  await p.evaluate(async () => { const old = data.movies.raw.slice(0, 5).map(it => ({ kind: it.kind, key: it.key, id: it.id, name: it.name, logo: it.logo, cat: it.cat, added: it.added, order: it.order, ext: it.ext })); await cacheTx('readwrite', st => st.put({ sid: sourceId(), sig: 'old', items: old, at: 1 }, 'movies')); });
   await p.goto(U); await p.waitForFunction(() => data.movies.loaded, null, { timeout: 60000 });
   await sleep(6000); const first = await p.evaluate(() => +(__applied.find(x => x.indexOf('movies:') === 0) || '').split(':')[1]);
   const after = await p.evaluate(async () => { const r = await cacheGet('movies'); return data.movies.raw.length + ' record n=' + r.n + ' items=' + ('items' in r); });

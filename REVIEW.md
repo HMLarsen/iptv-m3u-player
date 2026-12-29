@@ -143,6 +143,25 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Full review, 28 December 2026 (3.16.2),** after a week of requests (3.13.0 to 3.16.1).
+
+- Every line changed since 3.12.2 was read again. Found: a film (or a whole series) already watched and put in "Assistir
+  depois" to be watched again never left the list; it leaves now when watched again (a series, with its last episode).
+  Going back to a cover uses one path only (`focusEl`), so the browser never scrolls a row by itself.
+- **Texts of the settings had not followed the new features:** the shortcut "Segurar OK" and the two backup cards said
+  nothing of "Assistir depois". **A new feature is only done when `SET_INFO` was read for what it now says wrong.**
+- The card of reminders stood 6 px outside the column; the sweep showed it empty, now it shows three reminders. With them on
+  screen the sweep found the icon of "Apagar todos" too near its text on the 2021 TV; fixed in `old.css`.
+- Dead code out: two functions, one style, a counter nobody read.
+- Measured with the CPU slowed 6x: open Films 107 ms, every film 81 ms, 40 rows down 2.9 s, 40 covers along a row 2.7 s
+  with one long task of 56 ms (new line of `npm run perf`), general search 117 ms, a series page 50 ms, hourly refresh in
+  five pieces. Heap 20.4 MB at the end. The soak now also goes along rows, puts titles in and out of both lists and
+  searches with suggestions: four rounds, 832 nodes from the first to the last.
+- Platform and dependencies: 2024 = M108, 2021 = M76 (newest 2026 = M130); everything at its latest version, hls.js 1.7.5, 0
+  vulnerabilities, GitHub Actions current; Cloudflare still gives 100,000 requests a day free. `remote/` did not change.
+- CodeQL (2.27.7) on app, tests, server and portal: the two known results. It needs `--ram=6000` on a small machine.
+- 104 screens per size, all looked at, both engines within 6 %.
+
 **Main button of a film, 28 December 2026 (3.16.1).** It had the least width of the series' button ("Assistir T1 E1"), so "Assistir"
 stood in a box too large (seen by the owner on the TV). In a film it is now as wide as its text; a series keeps the least width.
 The pictures of that page showed the card of details stopping 70 px short of the edge on the 2021 TV when the film has no

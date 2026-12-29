@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.16.1';
+const VERSION = '3.16.2';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -291,8 +291,8 @@ const data = {
 
 const ui = {
   tab: 'live',
-  live: { cat: CAT_ALL, query: '', list: [], rendered: 0 },
-  vod: { kind: 'movies', list: [], rendered: 0 },
+  live: { cat: CAT_ALL, query: '', list: [] },
+  vod: { kind: 'movies', list: [] },
   vodState: { movies: { cat: CAT_HOME, query: '' }, series: { cat: CAT_HOME, query: '' } },
   rails: [], railsRendered: 0, heroItem: null,
   focusedLive: null,
@@ -537,7 +537,7 @@ function refreshLive() {
 function updateLiveList(same) {
   const list = filterItems(data.live.items, ui.live.cat, ui.live.query, 'live');
   if (!winPatch($('live-chans'), list, same)) { renderLiveList(false); return; }
-  ui.live.list = list; ui.live.rendered = $('live-chans').__win.end;
+  ui.live.list = list;
   liveCount();
 }
 // Where a poster of Films / Series is: its row of "Início" (by category) or the category page, the title, and its place in the row.
@@ -579,7 +579,7 @@ function refreshVod(el) {
     if (anchor) {
       const back = vodRestore(anchor);
       if (!back) focusVodContent();
-      else if (back !== document.activeElement) back.focus();
+      else if (back !== document.activeElement) focusEl(back);
       else if (home) { stripSnap(back.parentNode, back); railSnap(box, +zoneName(zoneOf(back)).slice(5)); }
     } else if (!ui.heroItem || !findRow(box, ui.heroItem.key)) setHero(home ? ui.rails[0].list[0] : ui.vod.list[0]);   // the banner's title left the lists
     return;
@@ -587,13 +587,13 @@ function refreshVod(el) {
   renderVod(false);
   // with the selection elsewhere (categories, search field), the category page still remembers its last title
   const back = vodRestore(anchor || (st.last && !vodHomeActive() ? { key: st.last } : null));
-  if (anchor) { if (back) back.focus(); else focusVodContent(); }
+  if (anchor) { if (back) focusEl(back); else focusVodContent(); }
   else if (back) { $('vod-grid').__last = back; setHero(vodByKey(st.last)); }
 }
 function patchVodGrid() {
   const list = vodListNow();
   if (!winPatch($('vod-grid'), list)) return false;
-  ui.vod.list = list; ui.vod.rendered = $('vod-grid').__win.end;
+  ui.vod.list = list;
   vodCount();
   return true;
 }
@@ -807,7 +807,6 @@ function cacheTx(mode, work) {
   });
 }
 function cacheGet(key) { return cacheTx('readonly', st => st.get(key)); }
-function cachePut(key, value) { return cacheTx('readwrite', st => st.put(value, key)); }
 function cacheClear() { return cacheTx('readwrite', st => st.clear()); }
 
 // Identifies the source without storing the username in clear text.
@@ -2205,7 +2204,7 @@ function renderLiveList(keepFocus) {
   ui.live.list = filterItems(data.live.items, ui.live.cat, ui.live.query, 'live');
   const oldTop = box.__win ? box.__win.top : 0;
   winSetup(box, ui.live.list, chanHtml, { rowH: 86 });
-  ui.live.rendered = box.__win.end;
+ 
   liveCount();
   $('live-empty').classList.toggle('hidden', ui.live.list.length > 0);
   $('live-empty').textContent = ui.live.cat === CAT_FAV && !ui.live.query
@@ -2498,7 +2497,7 @@ function ensureLiveRendered(item, top) {
   const index = ui.live.list.indexOf(item);
   if (index === -1) return null;
   winShow($('live-chans'), index, top);
-  ui.live.rendered = $('live-chans').__win.end;
+ 
   return findRow($('live-chans'), item.key);
 }
 function markPlayingRow() {
@@ -2935,12 +2934,13 @@ function thumbUrl(url) {
 function isWatched(item) { return !!(item && item.kind === 'movie' && watched[item.key]); }
 // Films watched: set when one ends or passes 90%, or by hand on the title page.
 function setWatched(item, on) {
-  if (!item || item.kind !== 'movie' || on === !!watched[item.key]) return;
+  if (!item || item.kind !== 'movie') return;
+  if (on) setLater(item, false);   // done: it leaves "Assistir depois", also when it was there to be watched again
+  if (on === !!watched[item.key]) return;
   if (on) watched[item.key] = Math.floor(Date.now() / 1000); else delete watched[item.key];
   const keys = Object.keys(watched);
   if (keys.length > KEEP.films + 100) keys.sort((a, b) => watched[a] - watched[b]).slice(0, keys.length - KEEP.films).forEach(k => { delete watched[k]; });
   saveJson(LS_WATCHED, watched);
-  if (on) setLater(item, false);   // done: it leaves "Assistir depois"
   const nodes = document.querySelectorAll('.poster[data-key="' + cssEscape(item.key) + '"] .cover');
   for (let i = 0; i < nodes.length; i++) {
     const mark = nodes[i].querySelector('.seen-tag');
@@ -3051,7 +3051,7 @@ function renderVodGrid(keepFocus) {
   $('vod-title').classList.toggle('hidden', !n);
   if (n) $('hero').classList.remove('empty'); else setHero(null);
   winSetup(box, ui.vod.list, coverHtml, { rows: vodRows() });
-  ui.vod.rendered = box.__win.end;
+ 
   if (n) setHero(ui.vod.list[0]);
   vodCount();
   $('vod-empty').classList.toggle('hidden', n > 0);
@@ -3422,15 +3422,11 @@ function seedFavorites() {
   ui.seeded = added;
 }
 
-function appendVod() {
-  winAppend($('vod-grid'));
-  ui.vod.rendered = $('vod-grid').__win ? $('vod-grid').__win.end : 0;
-}
 function ensureVodRendered(item, top) {
   const index = ui.vod.list.indexOf(item);
   if (index === -1) return null;
   winShow($('vod-grid'), index, top);
-  ui.vod.rendered = $('vod-grid').__win.end;
+ 
   return findRow($('vod-grid'), item.key);
 }
 function vodByKey(key) { return getIndex(data[ui.vod.kind].items).byKey[key] || null; }
@@ -3439,7 +3435,7 @@ function vodByKey(key) { return getIndex(data[ui.vod.kind].items).byKey[key] || 
 
 function switchTab(tab, focusContent) {
   const previous = ui.tab;
-  ui.tab = tab;
+  ui.tab = tab; ui.strip = null;
   const tabs = document.querySelectorAll('.tab');
   for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === tab);
   const isVod = tab === 'movies' || tab === 'series';
@@ -3550,7 +3546,7 @@ const dLive = playing => '<div class="d-live"><div>' + dRows(['Globo', '<b>HBO</
 const KEY_HELP = [
   ['Nas listas', [
     ['OK', 'No canal abre a prévia; de novo, a tela cheia'],
-    ['Segurar OK', 'Favorita; num episódio, marca como assistido'],
+    ['Segurar OK', 'Favoritos ou Assistir depois; episódio: assistido'],
     ['▶', 'No canal: qualidades, prévia e "A seguir"'],
     ['Voltar', 'Volta um passo; numa lista, vai para a caixa de busca']
   ]],
@@ -3669,14 +3665,14 @@ const SET_INFO = {
   },
   'set-backup': {
     sec: 'Cópia de segurança',
-    text: ['Favoritos, progresso, assistidos, canais recentes, lembretes e ajustes são copiados sozinhos para a memória da TV, até 3 minutos depois de uma mudança e ao sair do app. Voltam sozinhos numa reinstalação.',
+    text: ['Favoritos, Assistir depois, progresso, assistidos, canais e buscas recentes, lembretes e ajustes são copiados sozinhos para a memória da TV, até 3 minutos depois de uma mudança e ao sair do app. Voltam sozinhos numa reinstalação.',
       'Esta opção grava a mesma cópia num pendrive, para levar a outra TV. O endereço da lista, o login do provedor e o código de acesso não entram na cópia.'],
     demo: () => '<ol class="sc-steps"><li>Conecte um pendrive na TV</li><li>Use esta opção para gravar a cópia</li><li>Na outra TV, use Restaurar cópia</li></ol>' +
       (backup.at ? '<p class="sc-note">Última cópia automática: ' + formatClock(new Date(backup.at)) + '</p>' : '')
   },
   'set-restore': {
     sec: 'Cópia de segurança',
-    text: ['Traz de volta favoritos, progresso e ajustes de uma cópia. O app procura primeiro no pendrive e, sem pendrive, usa a cópia guardada na TV.',
+    text: ['Traz de volta favoritos, Assistir depois, progresso e ajustes de uma cópia. O app procura primeiro no pendrive e, sem pendrive, usa a cópia guardada na TV.',
       'O conteúdo atual do app é substituído pelo da cópia e o app reinicia. Por isso a opção pede confirmação.']
   },
   'set-audit': {
@@ -3823,10 +3819,6 @@ function fmtDuration(value) {
   const h = +m[1], min = +m[2];
   if (!h && !min) return '';
   return h ? h + 'h' + (min ? ' ' + min + 'min' : '') : min + ' min';
-}
-function fmtDate(value) {
-  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
 }
 // Similar titles: same category, ranked by shared genre, close year and rating.
 function similarTo(item, max) {
@@ -4077,7 +4069,7 @@ function closeDetail() {
   clearTimeout(timers.similar); closeShow();   // nothing of the page keeps running or holding memory once it is closed
   if (ui.search) {
 
-    if (from && document.body.contains(from) && isVisible(from)) from.focus();
+    if (from && document.body.contains(from) && isVisible(from)) focusEl(from);
     else if (!focusResults()) focusZone('skeys');
     return;
   }
@@ -4089,7 +4081,7 @@ function closeDetail() {
     if (!vodAnchor(document.activeElement)) focusVodContent();
     return;
   }
-  if (kept) { from.focus(); return; }   // nothing changed: the page under it is still right, and stays as it is
+  if (kept) { focusEl(from); return; }   // nothing changed: the page under it is still right, and stays as it is
   if (vodHomeActive()) { renderCats('vod'); focusVodContent(); return; }
 
   renderCats('vod');
@@ -4097,7 +4089,7 @@ function closeDetail() {
   const at = item ? ui.vod.list.indexOf(item) : -1;
   if (at !== -1) ensureVodRendered(item);
   const row = item && findRow($('vod-grid'), item.key);
-  if (row) row.focus(); else if (!focusZone('vod-grid')) focusZone('vod-cats');
+  if (row) focusEl(row); else if (!focusZone('vod-grid')) focusZone('vod-cats');
 }
 
 function episodeItem(series, season, index) {
@@ -5501,7 +5493,7 @@ function isSeen(seriesKey, epId) { return !!(seen[seriesKey] && seen[seriesKey].
 function setSeen(seriesKey, epIds, on) {
   const rec = seen[seriesKey] || (seen[seriesKey] = { t: 0, e: {} }), parts = (resume.series[seriesKey] || {}).p;
   const changed = [].concat(epIds).filter(id => on !== !!rec.e[id]);
-  if (!changed.length) return;
+  if (!changed.length) { if (on) laterSeries(seriesKey, epIds); return; }
   changed.forEach(id => {
     if (on) rec.e[id] = 1; else delete rec.e[id];
     if (on && parts) delete parts[id];   // watched: no stopping point left
@@ -5511,8 +5503,16 @@ function setSeen(seriesKey, epIds, on) {
   if (keys.length > KEEP.seen + 10) keys.sort((a, b) => seen[a].t - seen[b].t).slice(0, keys.length - KEEP.seen).forEach(k => { delete seen[k]; });
   saveJson(LS_SEEN, seen);
   stale.series = true;
-  const d = ui.detail;   // the last episode there was to watch: the series leaves "Assistir depois"
-  if (on && d && d.item.key === seriesKey && isLater(d.item) && d.seasons && d.seasonKeys.filter(k => k !== '0').every(k => seasonDone(seriesKey, d.seasons[k]))) setLater(d.item, false);
+  if (on) laterSeries(seriesKey);
+}
+// With no episode left to watch (specials do not count) a series leaves "Assistir depois". One that was already whole
+// when it was put there is there to be watched again: it leaves with its last episode (`again`: watched once more).
+function laterSeries(seriesKey, again) {
+  const d = ui.detail;
+  if (!d || d.item.key !== seriesKey || !isLater(d.item) || !d.seasons) return;
+  const keys = d.seasonKeys.filter(k => k !== '0'), eps = d.seasons[keys[keys.length - 1]] || [], last = eps[eps.length - 1];
+  if (again && !(last && [].concat(again).includes(last.id))) return;
+  if (keys.every(k => seasonDone(seriesKey, d.seasons[k]))) setLater(d.item, false);
 }
 
 function capResume() {
@@ -6498,12 +6498,12 @@ function onFocusIn(event) {
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
     if (item) showLiveInfo(item);
-    winOnFocus(zone, el); ui.live.rendered = zone.__win ? zone.__win.end : 0;
+    winOnFocus(zone, el);
   } else if (name.indexOf('rail-') === 0) {
     onRailFocus(zone, el);
   } else if (name === 'vod-grid') {
     ui.vodState[ui.vod.kind].last = el.getAttribute('data-key');
-    winOnFocus(zone, el); ui.vod.rendered = zone.__win ? zone.__win.end : 0;
+    winOnFocus(zone, el);
     setHero(vodByKey(el.getAttribute('data-key')));
   } else if (name.indexOf('sr-') === 0) {
     onSearchRowFocus(zone, el);
@@ -6720,7 +6720,7 @@ function prefetchFavEpg() {
 function closeSearch() {
   clearTimeout(timers.search);
   const scope = ui.search ? ui.search.scope : '';
-  ui.search = null;
+  ui.search = null; ui.strip = null;
   $('vsearch').classList.add('hidden');
   setHtml($('sres'), ''); setHtml($('ssug'), '');
   if (ui.tab === 'movies' || ui.tab === 'series') ui.vod.kind = ui.tab;

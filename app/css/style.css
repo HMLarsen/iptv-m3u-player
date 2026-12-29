@@ -318,13 +318,6 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #settings-info h2 { font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin: 14px 0 10px; }
 #version { margin-top: 30px; font-size: 20px; color: var(--muted); }
 
-#hints {
-  position: relative; z-index: 1; flex: 0 0 auto;
-  height: 52px; padding: 0 54px; font-size: 20px; color: var(--muted);
-  display: flex; align-items: center; gap: 34px;
-}
-#hints b { color: var(--text); font-weight: 600; }
-
 /* ---------- fullscreen player ---------- */
 #player-ui { z-index: 6; pointer-events: none; }
 #player-top {
@@ -871,7 +864,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .sc-steps li { counter-increment: step; display: flex; align-items: center; gap: 14px; font-size: 21px; }
 .sc-steps li::before { content: counter(step); flex: 0 0 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #1a1206; background: var(--accent); }
 .sc-note, .sc-empty { margin-top: 16px; font-size: 19px; color: var(--muted); }
-#set-actions { flex: 1 1 0; min-height: 0; margin: 16px -6px 0; gap: 8px; }
+#set-actions { flex: 1 1 0; min-height: 0; margin: 16px 0 0; gap: 8px; }
 .sc-act {
   flex: 0 0 auto; display: flex; align-items: center; gap: 16px; text-align: left; padding: 12px 18px; font-size: 21px;
   border-radius: var(--r); border: 3px solid transparent; background: rgba(14, 6, 28, .42); color: var(--text);

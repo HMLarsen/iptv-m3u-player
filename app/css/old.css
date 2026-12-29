@@ -16,7 +16,6 @@
 .no-fgap .grid-head > :not(:last-child) { margin-right: 20px; }
 .no-fgap .strip > :not(:last-child) { margin-right: 16px; }
 .no-fgap .settings-wrap > :not(:last-child) { margin-right: 60px; }
-.no-fgap #hints > :not(:last-child) { margin-right: 34px; }
 .no-fgap #player-info > :not(:last-child) { margin-right: 24px; }
 .no-fgap #player-progress > :not(:last-child) { margin-right: 18px; }
 .no-fgap #player-menu > :not(:last-child) { margin-right: 14px; }
@@ -155,3 +154,4 @@
 .no-fgap #sh-prog > .mbar { margin-left: 18px; }
 .no-fgap .pair-card > .pair-text { margin-right: 0; }
 .no-fgap #pair-code { margin-left: 56px; }
+.no-fgap .sc-act.all > .ico { margin-right: calc(16px + .42em); }   /* a loose text beside it; .42em is the icon's own margin */

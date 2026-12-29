@@ -26,6 +26,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(async () => { const list = data.movies.items.filter(i => !i.adult); for (let i = 0; i < 25; i++) { openDetail(list[i % list.length]); await new Promise(r => setTimeout(r, 30)); closeDetail(); } for (let i = 0; i < 15; i++) { openSearch('movies'); 'amor'.split('').forEach(searchKey); await new Promise(r => setTimeout(r, 170)); closeSearch(); } ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); });
     for (let i = 0; i < 40; i++) await p.keyboard.press('ArrowDown');
     await p.evaluate(() => { ui.vodState.movies.cat = CAT_HOME; renderCats('vod'); renderVod(false); });
+    // "Início": along a row to its end and back, "Assistir depois" and favourites in and out, searches with suggestions
+    await p.evaluate(() => focusVodContent()); for (let i = 0; i < 45; i++) await p.keyboard.press('ArrowRight'); for (let i = 0; i < 45; i++) await p.keyboard.press('ArrowLeft');
+    await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), list = getIndex(data.movies.items).visible;
+      for (let i = 0; i < 20; i++) { toggleLater(list[i]); toggleFav(list[i], true); await wait(5); } for (let i = 0; i < 20; i++) { toggleLater(list[i]); toggleFav(list[i], true); await wait(5); }
+      for (const text of ['a', 'am', 'amor', 'z', 'serie', 'hd']) { openSearch('all'); text.split('').forEach(c => searchKey(c)); await wait(200); focusResults('movies'); await wait(20); closeSearch(); } });
     // series: open title pages
     await p.evaluate(() => switchTab('series', true)); await sleep(300);
     await p.evaluate(async () => { const list = data.series.items.filter(i => !i.adult); for (let i = 0; i < 12; i++) { openDetail(list[i % list.length]); await new Promise(r => setTimeout(r, 120)); closeDetail(); } });
