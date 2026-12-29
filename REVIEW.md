@@ -155,7 +155,7 @@ and on GitHub: `OLD_TV=2020 npm run test:ui`, `npm run test:old`. **Never seen o
   `gaps.js` finds a new one. **The pictures had not shown it:** the sweep opens each size from the start; `vod-rows` and
   `scroll-marks` change it on the way.
 - `sort()` may shuffle equal items there: replaced in `compat.js`, on such engines only (20,000 items: 22 ms instead of 14).
-- a synopsis that is cut ends 2 px short of its line: nothing to see, the test allows it.
+- a synopsis that is cut ends a few px short of its line (the empty space under the letters, by the font): nothing to see, the test allows it.
 
 Lists that move by a step slide (`glide` in `CLAUDE.md`), at the owner's request, and the guide and the episodes go back to the
 first item like the channels. Work per step with the CPU six times slower, before and now: key on a channel 11 and 20 ms, on a row of

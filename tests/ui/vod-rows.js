@@ -230,11 +230,11 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
       const label = c1.querySelector('.nm'), old = label.textContent, face = c1.querySelector('.cover'), tops = ['1917', 'Curso de violão', 'Um nome de curso bem comprido, com professor, módulo e material extra, que passa de três linhas'].map(t => { label.textContent = t; const r = label.getBoundingClientRect(); return { top: (r.top - cv.top) / cv.height, bottom: (r.bottom - cv.top) / cv.height }; }); label.textContent = old;
       const mark = getComputedStyle(face).backgroundPosition.split(',').map(x => parseFloat(x.trim().split(' ')[1])), foot = mark[1] / 100 * (1 - 0.17) + 0.17;   // the board is 17% tall: where it ends
       res.slot = tops.every(t => Math.abs(t.top - tops[0].top) < 0.005) && tops[0].top - foot > 0.05 && tops[0].top - foot < 0.1 && tops[2].bottom < 0.93; res.slotAt = { tops, foot };
-      // (whole: Chromium 69 ends a clamped text 2 px short of its last line, with nothing cut)
+      // (whole: Chromium 69 leaves out the empty space under the letters of the last line, a few px that depend on the font)
       const it = ui.vod.list[0], word = 'palavra comum ', plot = document.getElementById('hero-plot'), box = plot.parentNode, hero = document.getElementById('hero').getBoundingClientRect(); res.plots = [];
       for (const [title, n] of [['Curto', 80], ['Curto', 560], ['Um título de filme comprido que passa para a segunda linha do destaque, sem dúvida nenhuma', 540], ['Curto', 1500]]) {
-        document.getElementById('hero-title').textContent = title; fillHero(it, { plot: word.repeat(200).slice(0, n - 1) + '.' }); const r = plot.getBoundingClientRect(), lh = parseFloat(getComputedStyle(plot).lineHeight);
-        res.plots.push({ n, cut: plot.scrollHeight > plot.clientHeight + 1, inside: r.bottom <= hero.bottom - 10 && plot.offsetHeight <= box.clientHeight, whole: (plot.offsetHeight + 2) % lh <= 2, left: box.clientHeight - plot.offsetHeight, lh, long: plot.classList.contains('long') }); }
+        document.getElementById('hero-title').textContent = title; fillHero(it, { plot: word.repeat(200).slice(0, n - 1) + '.' }); const r = plot.getBoundingClientRect(), lh = parseFloat(getComputedStyle(plot).lineHeight), lead = Math.ceil((lh - parseFloat(getComputedStyle(plot).fontSize)) / 2) + 1;
+        res.plots.push({ n, cut: plot.scrollHeight > plot.clientHeight + 1, inside: r.bottom <= hero.bottom - 10 && plot.offsetHeight <= box.clientHeight, whole: (plot.offsetHeight + lead) % lh <= lead, left: box.clientHeight - plot.offsetHeight, lh, long: plot.classList.contains('long') }); }
       return res; }, sc);
     const [short, mid, two, huge] = out.plots, tag = ' (size ' + sc + ')';
     check('covers: no name under them, the cover takes the row; one with no picture says its name' + tag, out.titles === 0 && out.shown === 'none' && out.fill > 0.99 && out.missing && out.slot, out);
