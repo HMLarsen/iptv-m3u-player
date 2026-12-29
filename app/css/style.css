@@ -1,5 +1,6 @@
 /* Mugar IPTV stylesheet. Laid out for a 1920x1080 TV. Moving the focus, changing tab or opening a layer is
-   instant: no transitions on navigation. Animation is kept for things that wait or arrive (loading, notices). */
+   instant: no transitions on navigation. Animation is kept for things that wait or arrive (loading, notices)
+   and for the rows of covers, which slide under the cursor (.strip; the owner's request, 28 Dec 2026). */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
@@ -283,12 +284,13 @@ body.ui-big .hero-plot-box { margin-top: 22px; }
 body.ui-small #hero-plot.long { font-size: 21px; }
 /* the rows of "Início": each exactly one row high (--rail-h, set with the box's height by renderRails) */
 #rails { position: relative; flex: 0 0 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-#rails::-webkit-scrollbar, .strip::-webkit-scrollbar { display: none; }
+#rails::-webkit-scrollbar { display: none; }
 .rail { contain: layout paint style; height: var(--rail-h, 440px); overflow: hidden; padding-top: 4px; }
 .rail h3, #vod-title { font-size: 25px; padding: 6px 12px 2px; height: 38px; }
 #vod-title { flex: 0 0 auto; margin-top: 4px; padding-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rail h3 span { font-size: 18px; color: var(--muted); font-weight: 400; margin-left: 12px; }
-.strip { display: flex; gap: 16px; overflow-x: auto; padding: 10px 12px 4px; scrollbar-width: none; }
+.strip { display: flex; gap: 16px; padding: 10px 12px 4px; transition: transform .22s cubic-bezier(.25, .6, .3, 1); }   /* moved by stripSnap; the section cuts it */
+.strip:focus-within { will-change: transform; }   /* its own layer while the cursor is in it: only one row at a time */
 .strip .poster { flex: 0 0 164px; width: 164px; }
 .strip .poster .title { font-size: 18px; height: 46px; margin-top: 6px; }
 #rails .strip .poster { flex: 0 0 var(--rail-w, 230px); width: var(--rail-w, 230px); }
@@ -536,7 +538,13 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #screen-vod { padding-right: 0; }
 #screen-vod .grid-head, #vod-grid, #hero { margin-right: var(--edge); }
 #vod-grid { padding-right: 8px; }
-.strip { padding-right: var(--edge); }
+.strip { padding-right: 0; }
+/* more covers to a side: that end fades into the page over the piece of a cover it shows (stripSnap). Two plain gradients
+   over the row, not a mask: a mask would be drawn again with every step */
+.srow { position: relative; overflow: hidden; }
+.rail.more-l::before, .rail.more-r::after, .srow.more-l::before, .srow.more-r::after { content: ""; position: absolute; z-index: 2; top: 40px; bottom: 0; pointer-events: none; }
+.rail.more-l::before, .srow.more-l::before { left: 0; width: var(--pl); background: linear-gradient(90deg, var(--bg), rgba(21, 10, 38, 0)); }
+.rail.more-r::after, .srow.more-r::after { right: 0; width: var(--pr); background: linear-gradient(270deg, var(--bg), rgba(21, 10, 38, 0)); }
 .settings-wrap { gap: 48px; padding-top: 6px; }
 #vsearch { padding: var(--edge) var(--edge) 0; gap: 36px; }
 #sres { padding-bottom: 36px; }

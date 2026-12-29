@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.15.1';
+const VERSION = '3.16.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -580,7 +580,7 @@ function refreshVod(el) {
       const back = vodRestore(anchor);
       if (!back) focusVodContent();
       else if (back !== document.activeElement) back.focus();
-      else if (home) { back.scrollIntoView({ block: 'nearest', inline: 'nearest' }); railSnap(box, +zoneName(zoneOf(back)).slice(5)); }
+      else if (home) { stripSnap(back.parentNode, back); railSnap(box, +zoneName(zoneOf(back)).slice(5)); }
     } else if (!ui.heroItem || !findRow(box, ui.heroItem.key)) setHero(home ? ui.rails[0].list[0] : ui.vod.list[0]);   // the banner's title left the lists
     return;
   }
@@ -2455,8 +2455,42 @@ function loadCovers(box, from, to) {
     if (img) showPicture(img);
   }
 }
-const STRIP_AHEAD = 11;   // covers loaded in a strip: the ones on screen plus a few ahead
+const STRIP_AHEAD = 13;   // covers loaded in a strip: the ones on screen plus a few ahead
 function loadStripCovers(strip, pos) { loadCovers(strip, pos - 3, pos + STRIP_AHEAD); }
+/*
+ * A row of covers slides under the cursor, which keeps the first place (the owner's choice, 28 Dec 2026, from a video of
+ * Stremio's; Netflix's TV app does the same). Before the cursor a piece of the previous cover shows, after the last
+ * whole cover a piece of the next one; an end with more to show fades out over that piece only (.more-l / .more-r),
+ * never over a whole cover. At the start the row stands against the left edge, under its heading; at the end its last
+ * cover does against the right one, and only there does the cursor walk. Where the row stands depends on nothing but
+ * the cover chosen, so it can be asked for at any time.
+ * The strip is moved by a transform inside its section, which cuts it: the slide (`slide`: a step within the row) is
+ * the compositor's work alone, nothing is laid out or painted for it. It is the one move of the cursor that is animated.
+ */
+const STRIP_END = 36;   // the page's right margin (--edge), after the last cover of a row that runs to the edge of the screen
+function stripSnap(strip, el, slide) {
+  const row = strip.parentNode, kids = strip.children, n = kids.length, room = row.clientWidth;
+  if (!n || !room) return;
+  if (row.scrollLeft) row.scrollLeft = 0;   // a plain focus() makes the browser scroll the section
+  const at = el ? Math.max(0, Array.prototype.indexOf.call(kids, el)) : 0, wide = kids[0].offsetWidth;
+  const pitch = n > 1 ? kids[1].offsetLeft - kids[0].offsetLeft : wide, gap = pitch - wide;
+  // the piece before the cursor: a quarter of a cover, a little more or less so that the one at the other end is not a slice
+  let before = Math.round(wide / 4) + gap;
+  const after = (room - before) % pitch;
+  if (after > wide * 0.8) before += Math.round(after - wide * 0.8); else if (after < wide * 0.2) before -= Math.min(Math.round(wide * 0.2 - after), Math.round(wide * 0.12));
+  const end = Math.max(0, n * pitch - gap + (row.classList.contains('rail') ? STRIP_END : 0) - room), x = at ? Math.max(0, Math.min(at * pitch - before, end)) : 0;
+  strip.__whole = Math.floor((room - before) / pitch);
+  strip.style.transition = !slide ? 'none' : keyRepeat ? 'transform .1s linear' : '';   // with the arrow held the row keeps up with the cursor
+  strip.style.transform = x ? 'translateX(' + (-x) + 'px)' : '';
+  const most = wide * 0.7, left = wide - x % pitch, right = (x + room) % pitch;   // the pieces of a cover at both ends
+  row.style.setProperty('--pl', Math.round(Math.max(gap, Math.min(left, most))) + 'px');
+  row.style.setProperty('--pr', Math.round(Math.max(gap, Math.min(right, most))) + 'px');
+  row.classList.toggle('more-l', x > 0); row.classList.toggle('more-r', x < end);
+}
+// How near the end of the covers written the next ones are added: before the row could come to rest on that end.
+// A step within the row the cursor is already in slides; coming into a row does not.
+function stepIn(strip) { const same = ui.strip === strip; ui.strip = strip; return same; }
+const stripMargin = strip => (strip.__whole || 5) + 3;
 
 function findRow(box, key) { return box.querySelector('[data-key="' + cssEscape(key) + '"]'); }
 function liveByKey(key) { return getIndex(data.live.items).byKey[key] || null; }
@@ -3212,7 +3246,7 @@ function appendRails(count) {
   if (!html) return;
   const box = $('rails'), had = box.children.length;
   addHtml(box, 'beforeend', html);
-  for (let k = had; k < box.children.length; k++) loadStripCovers(box.children[k].lastElementChild, 0);
+  for (let k = had; k < box.children.length; k++) { const strip = box.children[k].lastElementChild; loadStripCovers(strip, 0); stripSnap(strip); }
 }
 /*
  * "Início" after a change of the user's own lists: only "Continuar assistindo" and "Meus favoritos" can differ.
@@ -3234,7 +3268,8 @@ function patchRails(anchored) {
     const rail = next[i], o = was.get(rail.cat);
     if (!o) {
       if (at) addHtml(at, 'beforebegin', railHtml(i)); else addHtml(box, 'beforeend', railHtml(i));
-      loadStripCovers((at ? at.previousElementSibling : box.lastElementChild).lastElementChild, 0);
+      const strip = (at ? at.previousElementSibling : box.lastElementChild).lastElementChild;
+      loadStripCovers(strip, 0); stripSnap(strip);
       continue;
     }
     if (o.el === at) at = at.nextElementSibling; else box.insertBefore(o.el, at);
@@ -3260,7 +3295,7 @@ function patchStrip(section, strip, rail) {
   section.firstElementChild.querySelector('span').textContent = n;
   if (more && !html) more.remove(); else if (html && !more) addHtml(strip, 'beforeend', html); else if (more) more.firstElementChild.lastChild.nodeValue = n;
   const last = strip.__last && strip.__last.parentNode === strip ? Array.prototype.indexOf.call(strip.children, strip.__last) : 0;
-  loadStripCovers(strip, last);
+  loadStripCovers(strip, last); stripSnap(strip, strip.children[last]);
 }
 function railMoreHtml(rail) {
   if (rail.shown < Math.min(rail.list.length, RAIL_MAX)) return '';
@@ -3287,8 +3322,8 @@ function onRailFocus(strip, el) {
   if (ui.railsRendered < i + box.__rows + 2) appendRails(i + box.__rows + 2 - ui.railsRendered);
 
   const index = Array.prototype.indexOf.call(strip.children, el);
-  if (index >= rail.shown - 5) railGrow(strip, rail);
-  loadStripCovers(strip, index);
+  if (index >= rail.shown - stripMargin(strip)) railGrow(strip, rail);
+  loadStripCovers(strip, index); stripSnap(strip, el, stepIn(strip));
   railSnap(box, i);
   if (!el.hasAttribute('data-more')) setHero(vodByKey(el.getAttribute('data-key')));
 }
@@ -6274,8 +6309,9 @@ function zoneItems(zone) {
 function focusEl(el) {
   if (!el) return false;
   if ($('show').contains(el)) { el.focus({ preventScroll: true }); return true; }   // the series page moves its own lists, never the page
-  el.focus();
+  el.focus({ preventScroll: true });
   if (el.parentNode && el.parentNode.__win) winSnap(el.parentNode);   // windowed lists scroll by whole rows (winOnFocus)
+  else if (el.parentNode && el.parentNode.classList.contains('strip')) return true;   // rows of covers place themselves (stripSnap, from onFocusIn)
   else if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   return true;
 }
@@ -6860,7 +6896,7 @@ function searchRowHtml(row, grid, cards) {
     cards.map(searchCardHtml(row.kind)).join('') + '</div></section>';
 }
 function patchSearchRow(strip, row, cards) {
-  strip.__last = null; strip.scrollLeft = 0;
+  strip.__last = null;
   if (row.kind === 'live') {   // the programme written on a channel's card can be another one by now
     const prog = new Map(cards.map(entry => [entry.item.key, entry.prog || '']));
     Array.prototype.slice.call(strip.children).forEach(el => {
@@ -6924,6 +6960,7 @@ function renderSearch() {
     const link = (name, other) => { if (other) strip.setAttribute(name, 'sr-' + other.id); else strip.removeAttribute(name); };
     link('data-up', st.rows[n - 1]); link('data-down', st.rows[n + 1]);
     loadCovers(strip, 0, grid ? row.shown : STRIP_AHEAD);   // a grid shows its whole first batch
+    if (!grid) stripSnap(strip);
   });
   const first = st.rows.length ? 'sr-' + st.rows[0].id : '';
   SEARCH_SIDE.forEach(id => { $(id).setAttribute('data-right', first); });
@@ -6946,13 +6983,13 @@ function onSearchRowFocus(strip, el) {
   const index = Array.prototype.indexOf.call(strip.children, el);
   const cap = Math.min(row.list.length, SR_MAX);
   const cols = strip.classList.contains('sgrid') ? +strip.getAttribute('data-cols') : 0;
-  if (row.shown < cap && index >= row.shown - (cols ? cols * 2 : 5)) {
+  if (row.shown < cap && index >= row.shown - (cols ? cols * 2 : stripMargin(strip))) {
     const next = Math.min(row.shown + (cols ? cols * 4 : SR_BATCH), cap);
     addHtml(strip, 'beforeend', row.list.slice(row.shown, next).map(searchCardHtml(row.kind)).join(''));
     row.shown = next;
   }
   if (cols) { loadCovers(strip, index - cols * 3, index + cols * 4); return; }
-  loadStripCovers(strip, index);
+  loadStripCovers(strip, index); stripSnap(strip, el, stepIn(strip));
   const section = strip.parentNode;
   $('sres').scrollTop = section.offsetTop - $('sres').offsetTop;
 }

@@ -118,7 +118,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
      that returned false). A change of part of a list goes through `patchList`, `winPatch`, `patchRails`,
      `patchStrip` or `patchCats`.
    - any new list, or new thing the user can mark, gets a case in that test in the same change.
-   - on the TV: favourite and unfavourite in "Início", in a category and in "Favoritos"; open and close a title page.
+   - on the TV: favourite and unfavourite in "Início", in a category and in "Favoritos"; open and close a title page; go
+     along a row of "Início" to its end and back, press by press and with the arrow held (`row-slide` checks the places,
+     only the TV shows whether the slide is smooth).
 10. **Remote server and portal.** Read `remote/README.md` and check each point of "Protection against
    outsiders" and "Data safety" against the code (`remote/src/worker.js`, `remote/public/portal.js`):
    - every owner endpoint needs a session; device endpoints need the TV's token; nothing readable without
@@ -140,6 +142,11 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Rows of covers that slide, 28 December 2026 (3.16.0).** The cursor keeps its place and the row moves under it, with the cut
+covers fading (owner's request, from a video of Stremio's TV app, whose slide takes about 0.25 s). Covered by `row-slide` in both
+engines at the three sizes. CPU slowed 6x, 20 single presses: 60 frames a second before and after; style work per press goes
+from 3 to 15 ms, spread over the slide. Not measurable here: how smooth it is on the two TVs.
 
 **"Assistir depois", 28 December 2026 (3.15.0).** New list of films and series to watch one day, at the owner's request. Built
 on the same functions as the favourites; covered by `watch-later` and by the no-blink checks of `vod-rows`.

@@ -50,7 +50,8 @@ arrows, OK and Back; there are no colour-button functions.
   reduced interface size). "Início" has a row per list (continue watching,
   favourites, recently added, releases, categories); a category page shows
   its titles row by row. The synopsis uses all the room of the banner, and the
-  covers have no name under them (the banner says it). Two small arrows on the heading line say there
+  covers have no name under them (the banner says it). A row of "Início" slides under the cursor, which keeps
+  its place at the left; the covers cut at the ends fade out, never at the start or at the end of the list. Two small arrows on the heading line say there
   are more rows above or below.
 - When a title enters or leaves a list, only its cover changes: nothing
   else on the screen is drawn again.

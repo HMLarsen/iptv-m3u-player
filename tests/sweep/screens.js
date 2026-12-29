@@ -53,6 +53,8 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { exitFullscreen(); stopVideo(); });
   // ---- films
   await ev(() => switchTab('movies', true)); await sleep(900); await shot('films-home');
+  await key('ArrowDown'); await ev(() => focusVodContent()); for (let i = 0; i < 4; i++) await key('ArrowRight'); await sleep(500); await shot('films-row-middle');
+  await ev(() => { const s = document.activeElement.parentNode; for (let n = 0; n < 9; n++) focusEl(s.lastElementChild); }); await sleep(600); await shot('films-row-end'); await ev(() => switchTab('movies', true)); await sleep(300);
   await ev(() => { ui.vodState.movies.cat = CAT_ALL; renderCats('movies'); renderVod(false); focusVodContent(); }); await key('ArrowDown'); await shot('films-grid');
   await ev(() => { const f = vodFilter('movies'); f.sort = 1; f.year = 2; f.unseen = 1; renderVod(false); focusZone('vod-filter'); }); await shot('films-filters-on');
   await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page'); await key('ArrowUp'); await shot('film-star'); await key('ArrowDown');

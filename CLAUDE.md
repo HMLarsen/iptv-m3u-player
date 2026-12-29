@@ -58,7 +58,8 @@ Overview and install steps are in `README.md`.
   `npm run sweep 0|1|2`, `npm run test:old`).
 - `npm run lint` must report nothing.
 - **On every change:** maximum performance and a polished UI. Navigation
-  is instant: no transition on focus, tab change or opening a layer.
+  is instant: no transition on focus, tab change or opening a layer (one
+  exception, asked for by the owner: rows of covers slide, `stripSnap`).
   Animation only for things that wait or arrive (loading, notices). The
   app must never freeze.
 - **No colour-button functions.** Arrows, OK and Back only; long-press OK
@@ -229,6 +230,16 @@ playback:
   synopsis takes all the room under the title: `fitPlot` keeps the normal
   text when it fits, else the smaller one (`.long`), and only then cuts on
   the last whole line. Series keep `PLOT_MAX` characters of it in the list.
+- **Rows of covers slide under the cursor (`stripSnap`, 3.16.0; owner's request, 28 Dec 2026, from a video of Stremio's):**
+  "Início" of films and series and the rows of the general search. From the second cover on the cursor keeps one place
+  at the left, a piece of the previous cover before it; the row moves one cover per press. Start: the row against the
+  left edge, under its heading, nothing faded there. End: the last cover whole at the page's right margin, nothing
+  faded there; only there does the cursor walk. An end with more to show fades over the cut cover only (`.more-l` /
+  `.more-r`, two gradients over the row, never a mask), never over a whole one.
+  - The strip is moved by `transform` inside its section, never by `scrollLeft` or `scrollIntoView`. A step slides
+    (0.22 s; 0.1 s with the arrow held), entering or patching a row does not (`stepIn`).
+  - Its place depends only on the cover chosen: call `stripSnap(strip, el)` after anything that changes a row.
+  - The covers of a category are a grid moved by whole rows: nothing is cut there, so nothing fades.
 - **Lists follow the user (`listsChanged`, `refreshLists`):** anything
   that changes what a list is built from (favourite, film watched, stopping
   point, episode seen) calls `listsChanged(section)` or sets
