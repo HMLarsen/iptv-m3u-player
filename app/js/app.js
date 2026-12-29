@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.17.0';
+const VERSION = '3.17.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2060,7 +2060,8 @@ function dropContinue(item) {
 const newEps = Object.create(null);   // series key -> { a: the change it was asked for, e: ids of its new episodes }
 function mySeries(idx) { return pickByKeys(idx, Object.assign({}, seen, resume.series, later.series, favs.series)); }
 function withNewEps(idx) {
-  return mySeries(idx).filter(it => newEps[it.key] && newEps[it.key].e.some(id => !isSeen(it.key, id))).sort((a, b) => b.added - a.added);
+  const since = Date.now() / 1000 - EP_NEW;   // the app may stay open for days
+  return mySeries(idx).filter(it => it.added > since && newEps[it.key] && newEps[it.key].e.some(id => !isSeen(it.key, id))).sort((a, b) => b.added - a.added);
 }
 function findNewEps() { clearTimeout(timers.newEps); timers.newEps = setTimeout(askNewEps, 4000); }
 async function askNewEps() {
@@ -2621,7 +2622,7 @@ function fetchShortEpg(src) {
     const now = Date.now();
     const list = entriesOf(res && res.epg_listings).map(e => ({
       title: b64utf8(e.title) || 'Sem título',
-      desc: clip(b64utf8(e.description), 700),
+      desc: clip(b64utf8(e.description), 420),
       start: new Date((+e.start_timestamp) * 1000),
       stop: new Date((+e.stop_timestamp) * 1000)
     })).filter(p => !isNaN(p.start) && !isNaN(p.stop) && p.stop.getTime() > now)
@@ -2648,11 +2649,11 @@ function rollEpg(e) {
   return e;
 }
 function epgOf(item) { const e = data.epgCache[currentVariant(item).key]; return e ? rollEpg(e) : null; }
-// An answer is good for five minutes, and for an hour while it still says what is on and what comes next (or while
-// the channel has no guide at all): going through the channels asks for nothing twice.
+// An answer is good for five minutes, for an hour while it still says what is on and what comes next, and for half an
+// hour when the channel has no guide at all: going through the channels asks for nothing twice.
 function epgFresh(e) {
   const age = e ? Date.now() - e.at : 1e9;
-  return age < 5 * 60 * 1000 || (age < 60 * 60 * 1000 && (e.none || (!!e.now && e.upcoming.length >= 3)));
+  return age < 5 * 60 * 1000 || (age < 60 * 60 * 1000 && (!!e.now && e.upcoming.length >= 3)) || (age < 30 * 60 * 1000 && !!e.none);
 }
 const epgAsked = Object.create(null);   // channel -> who waits for the answer already on its way
 function getEpg(item, callback) {
@@ -4839,27 +4840,35 @@ const HALF_HOUR = 30 * 60 * 1000, GUIDE_DAY = 24 * 60 * 60 * 1000;
 const GUIDE_SPAN = [150, 180, 120];   // minutes on screen, per interface size
 const GUIDE_COL = 320;                // width of the channels' column (CSS: .grow .gch)
 const GUIDE_PIC = [292, 340, 236];    // height of the preview, per interface size
-const GUIDE_MAX = 120;                // favourites whose guide is kept ready
+const GUIDE_MAX = 120;                // favourites whose guide is kept ready; the others when their row comes on screen
 const halfHour = t => Math.floor(t / HALF_HOUR) * HALF_HOUR;
 const guideChannels = () => filterItems(data.live.items, CAT_FAV, '', 'live');
 
 // Asks for the programmes of the favourites, two channels at a time, the rows on screen first. Those already known cost
-// nothing, so it is called whenever something may be missing.
+// nothing, so it is called whenever something may be missing: by the clock, and by the guide when a row has nothing yet.
+// In the background an answer that says what is on is left alone for half an hour, however little comes after it.
+ui.warmFailed = new Set();
 function warmGuide(wait) {
   clearTimeout(timers.warm);
+  ui.warming = true;
   timers.warm = setTimeout(() => {
     const run = ui.warmRun = (ui.warmRun || 0) + 1;
-    ui.warmedAt = Date.now(); ui.warmFailed = new Set();
+    ui.warmedAt = Date.now(); ui.warmFailed = new Set(); ui.warming = false;
     if (!data.source || data.source.type !== 'xtream' || document.hidden) return;
     const left = new Set(guideChannels().slice(0, GUIDE_MAX));
+    const asking = new Set();
+    let lines = 2;
+    ui.warming = true;
+    const missing = item => { const e = epgOf(item); return !ui.warmFailed.has(item.key) && !(epgFresh(e) || (e && e.now && Date.now() - e.at < 30 * 60 * 1000)); };
     const next = () => {
-      if (ui.warmRun !== run || document.hidden) return;
-      const g = ui.guide, seen = g ? g.list.slice(g.top, g.top + g.rows).filter(it => left.has(it)) : [];
-      const item = seen[0] || left.values().next().value;
-      if (!item) return;
-      left.delete(item);
-      if (epgFresh(epgOf(item))) { next(); return; }
+      if (ui.warmRun !== run) return;
+      const g = ui.guide;
+      let item = document.hidden ? null : g && !player.full && g.list.slice(g.top, g.top + g.rows).find(it => !asking.has(it.key) && missing(it));
+      while (!item && !document.hidden && left.size) { const it = left.values().next().value; left.delete(it); if (missing(it)) item = it; }
+      if (!item) { if (!--lines) ui.warming = false; return; }
+      left.delete(item); asking.add(item.key);
       getEpg(item, entry => {
+        asking.delete(item.key);
         if (!entry) ui.warmFailed.add(item.key);
         if (ui.guide && !player.full) drawGuide();
         setTimeout(next, 60);
@@ -4953,10 +4962,12 @@ function drawGuide() {
   g.els.forEach((el, key) => { if (!keep.has(key)) { el.remove(); g.els.delete(key); } });
   shown.forEach((item, i) => {
     let el = g.els.get(item.key);
+    const head = item.name + '|' + item.logo;
+    if (el && el.__head !== head) { el.remove(); el = null; }   // the provider renamed the channel, or changed its logo
     if (!el) {
       addHtml(box, 'beforeend', '<div class="grow"><div class="gch"><span class="logo">' + escapeHtml(initialOf(item.name)) + (item.logo ? logoImg(item.logo, 'src') : '') +
         '</span><span class="gn">' + escapeHtml(item.name) + '</span></div><div class="gcells"></div></div>');
-      g.els.set(item.key, el = box.lastElementChild);
+      g.els.set(item.key, el = box.lastElementChild); el.__head = head;
     }
     el.style.top = (i * g.pitch) + 'px';
     el.classList.toggle('at', g.top + i === g.row);
@@ -4965,6 +4976,7 @@ function drawGuide() {
     if (el.__cells !== html) { el.__cells = html; setHtml(el.lastElementChild, html); }
   });
   setMarks(box, g.top > 0, g.top + g.rows < g.list.length);
+  if (!ui.warming && !document.hidden && box.querySelector('.wait')) warmGuide(150);   // a row nobody has asked about yet
   if (g.ruled !== g.from) {   // the hours over the programmes
     g.ruled = g.from;
     let html = '';
@@ -5345,7 +5357,7 @@ function playItem(item, opts) {
   player.failed = false;
   player.token = (player.token || 0) + 1;
   clearTimeout(timers.autoRetry); clearInterval(timers.retryTick); clearTimeout(timers.zap);
-  if (player.everStarted !== item.key) { player.everStarted = ''; ui.retryCount = 0; }
+  if (player.everStarted !== item.key) { player.everStarted = ''; ui.retryCount = 0; ui.falls = null; }   // another channel, or this one opened again by hand
   player.autoCycle = !!opts.auto;
   player.rejoin = !!opts.rejoin;   // reopening the same quality after the provider closed the stream
   player.firstSel = opts.firstSel != null ? opts.firstSel : (item.variants ? item.sel : 0);

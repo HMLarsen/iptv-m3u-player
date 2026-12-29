@@ -258,9 +258,11 @@ playback:
     `tick`, `drawUnseen`, `layoutLive`); `switchTab` and `gotoChannel` close it (`hideGuide`).
 - **Programme guide in memory (`getEpg`, `epgOf`, `rollEpg`, `epgFresh`, `warmGuide`):** the guide of every favourite is asked
   for in the background when the app opens (2.5 s after the list), when the favourites change, every 10 minutes and on coming
-  back: two channels at a time, the rows on screen first, API only, never with another app on screen. An answer is good for 5
-  minutes, and for an hour while it still says what is on and three more; `rollEpg` moves "now" on as programmes end. Read it
-  through `epgOf`, never `data.epgCache` directly.
+  back: two channels at a time, the rows on screen first, API only, never with another app on screen. The first `GUIDE_MAX`
+  favourites are kept ready; `drawGuide` asks for a row beyond them when it comes on screen (a row still `.wait`). An answer is
+  good for 5 minutes, for an hour while it still says what is on and three more, for half an hour when the channel has no
+  guide; the background leaves alone for half an hour whatever says what is on. `rollEpg` moves "now" on as programmes end.
+  Read it through `epgOf`, never `data.epgCache` directly.
 - **"Episódios novos das suas séries" (`CAT_EPS`, `newEps`, `findNewEps`, 3.17.0):** series of the user (`mySeries`: favourite,
   "Assistir depois", started, with a watched episode) with an episode added in the last 7 days and not watched. After "Continuar".
   Only series whose `added` is that recent are asked about (`get_series_info`), one at a time, 40 at most, waiting while
@@ -336,7 +338,7 @@ playback:
 - **An M3U address holds the login:** keys and ids of its items are `urlId(url)`, a hash; the address stays in `item.url`, in
   memory. `plainKeys` converts what older versions saved, also on the way in and out of the backup.
 - **Nothing tries for ever:** a channel closed by the provider more than `FALLS_MAX` times in `FALLS_IN` counts as failing, and
-  the retries start over only after `STEADY` of playback; a film or episode has `VOD_TIMEOUT` to start or to come back.
+  the retries start over only after `STEADY` of playback, or when the user opens it again; a film or episode has `VOD_TIMEOUT` to start or to come back.
 - **Titles:** `renderShowFacts` (card of details), `similarTo`, `nextToWatch`,
   `seen` (watched episodes; `setSeen` takes one id or a list and writes the
   file once), grid filters in `applyVodFilter`.

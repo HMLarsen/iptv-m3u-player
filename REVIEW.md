@@ -143,6 +143,28 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Full review, 29 December 2026 (3.17.1),** of the whole app and of what was built the same day (3.17.0).
+
+- Every line changed since 3.16.2 was read again. Found and fixed, all of them in the new code: from the 121st favourite on
+  the guide stayed at "Carregando" for ever; a channel whose provider sends little guide was asked about again every ten
+  minutes in the background; the guide could fail if opened before the first load; a channel renamed by the provider kept its
+  old name there until the guide was reopened; "Episódios novos" kept a series for as long as the app stayed open; a channel
+  given up and opened again by hand did not start its attempts over; on the portal each refused try still wrote to the
+  database (Cloudflare enforces D1's daily limit since September 2026), now a locked address writes nothing.
+- **An update was rehearsed for real:** 3.16.2 saved favourites, progress, watched marks, "Assistir depois", reminders and
+  searches in a browser profile and the new version opened it. Everything was there, with the same keys and versions; the only
+  difference is that films gained the year that was in their names. **Do this whenever `VOD_FORMAT` or a key changes.**
+- The guide was tried with every way in and out: search over it, a channel chosen there, a reminder answered, another size,
+  the hourly list, another app on screen, the picture following its box. Its pictures in the sweep no longer depend on the
+  clock (one passed the 6 % by it). `hostile` now covers the guide, the question with three answers and the new episodes.
+- **On the 2021 TV the guide was 20 px narrower than the page:** the margin that stands in for `gap` also reaches an absolutely
+  placed box. The comparison only said 5 %, under its limit: **a new screen well above the others deserves a look at the pair.** `gaps.js` now looks for
+  this too; no other box had it.
+- Platform and dependencies: 2024 = M108, 2021 = M76 (newest 2026 = M130); everything at its latest version, hls.js 1.7.5, 0
+  vulnerabilities. No style, id or function without use.
+- Checks: 35 UI scripts in today's engine and 34 in Chromium 76, 113 screens per size in both engines, all looked at, server and
+  portal, CodeQL with the two known results.
+
 **Guide of the favourites and what an outside review found, 29 December 2026 (3.17.0).** Another AI reviewed the project; each of
 its claims was reproduced before anything was changed, and the owner chose what to do (what he refused is in `CLAUDE.md`, "Open
 items"). Confirmed and fixed, each with a test:

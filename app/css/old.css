@@ -157,3 +157,5 @@
 .no-fgap .sc-act.all > .ico { margin-right: calc(16px + .42em); }   /* a loose text beside it; .42em is the icon's own margin */
 /* the third answer of the question is hidden most of the time: no space kept for it */
 .no-fgap #confirm:not(.three) #confirm-yes { margin-right: 0; }
+/* the guide lies over the row of columns: it takes no margin from it */
+.no-fgap #guide { margin-right: 0; }

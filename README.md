@@ -234,7 +234,7 @@ design, the protection against outsiders, backups and the protocol.
 |---|---|---|---|
 | Channel, movie and series catalogue | IndexedDB | no expiry | Shown from cache on launch and re-fetched in the background; repeated every hour while the app stays open and on resume. A changed list is swapped in when nothing is playing. "Reload list" clears it. |
 | Account info (expiry date) | with the channel catalogue | no expiry | Every launch. |
-| Programme guide | memory | 5 minutes per channel, up to 1 hour while it still covers what is on and the next three programmes | The favourites are loaded in the background when the app opens and kept fresh; other channels when focused. Never written to disk. |
+| Programme guide | memory | 5 minutes per channel, up to 1 hour while it still covers what is on and the next three programmes (30 minutes for a channel with no guide) | The favourites are loaded in the background when the app opens and kept fresh; other channels when focused. Never written to disk. |
 | Synopsis, cast, seasons, episodes | memory | until the app closes | Fetched the first time a title is opened. |
 | Artwork | the TV browser's HTTP cache | set by the image server | Automatic. |
 | Favourites, resume points, watched episodes, reminders, settings, last channel, chosen quality/version, error history | localStorage | permanent (size-capped) | User actions and normal use. |

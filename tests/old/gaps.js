@@ -37,6 +37,14 @@ module.exports = function gaps() {
         if (Math.abs(left - gap) < 1.5 && (parseFloat(s.flexGrow) > 0 || /center|end|right/.test(cs.justifyContent))) out.push(name + ' after the last item: ' + Math.round(left) + ' px too many');
       }
     }
+    // that margin also reaches a box laid over the row (absolute, fixed), which has no gap to keep: seen when it moves or narrows it
+    if (document.documentElement.classList.contains('no-fgap')) [].forEach.call(el.children, n => {
+      const s = getComputedStyle(n), side = row ? 'marginRight' : 'marginBottom';
+      if (!/^(absolute|fixed)$/.test(s.position) || !n.getClientRects().length || Math.abs(parseFloat(s[side]) - gap) > 1.5) return;
+      const at = () => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(); }, was = at(), own = n.style[side];
+      n.style[side] = '0'; const free = at(); n.style[side] = own;
+      if (free !== was) out.push(name + ' > ' + (n.id ? '#' + n.id : '.' + n.className) + ' lies over the row: ' + gap + ' px that are not its own');
+    });
     const first = getComputedStyle(el, '::before');
     if (row && items.length && items[0].r && first.content !== 'none' && first.content !== 'normal' && first.position === 'static' && parseFloat(first.width) > 0) {
       const start = box.left + (parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth) + parseFloat(first.width)) * k;

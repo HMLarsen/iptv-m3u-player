@@ -107,6 +107,8 @@ const addressOf = request => request.headers.get('CF-Connecting-IP') || 'local';
 // still gives at most MAX_FAILS answers. A right password erases the count (`cleared`).
 async function tries(db, kind, request) {
   const who = await sha256('try|' + kind + '|' + addressOf(request)), at = now();
+  const locked = await db.prepare('SELECT until FROM tries WHERE who = ? AND until > ?').bind(who, at).first();
+  if (locked) return { who, wait: locked.until - at };   // already locked: nothing is written, so insisting does not use up the day's writes
   const done = await db.batch([
     db.prepare('DELETE FROM tries WHERE last < ?').bind(at - 2 * LOCK_MAX),
     db.prepare(`INSERT INTO tries (who, fails, until, locks, last) VALUES (?1, 1, 0, 0, ?2)

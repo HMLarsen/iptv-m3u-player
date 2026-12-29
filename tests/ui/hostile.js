@@ -44,6 +44,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => { const d = ui.detail; playEpisode(d.seasonKeys[0], 0, 0); }); await sleep(1200); await p.evaluate(() => { __av.setPos(player.dur - 15000); }); await sleep(1200);
   console.log('up-next shown         ', await p.evaluate(() => !document.getElementById('up-next').classList.contains('hidden') + ' ' + document.getElementById('un-title').textContent.slice(0, 40))); await check('up-next card');
   await p.evaluate(() => { exitFullscreen(); stopVideo(); closeDetail(); });
+  // the guide of the favourites (channel, programmes, synopsis, a reminder in a cell), the question with three answers, the new episodes
+  await p.evaluate(() => { switchTab('live', true); getIndex(data.live.items).visible.slice(0, 12).forEach(i => { favs.live[i.key] = 1; }); openGuide(); }); await p.waitForFunction(() => !document.querySelector('.gcell.wait'), null, { timeout: 15000 }); await key('ArrowRight'); await key('Enter');
+  console.log('guide rows            ', await p.evaluate(() => document.querySelectorAll('.grow').length + ' ' + $('g-title').textContent.slice(0, 40))); await check('guide of the favourites'); await key('ArrowDown', 9); await check('guide, further down'); await key('Escape');
+  await p.evaluate(() => { switchTab('movies', true); const it = getIndex(data.movies.items).visible[0]; resume.movie[it.key] = { pos: 600000, dur: 6000000, t: Date.now() }; askList(it, CAT_CONT); }); await check('question, three answers'); await key('Enter'); await check('its notice');
+  await p.evaluate(() => { const it = getIndex(data.series.items).visible[0]; it.added = Date.now() / 1000; favs.series[it.key] = 1; newEps[it.key] = { a: it.added, e: ['n1'] }; switchTab('series', true); listsChanged('series'); }); await check('new episodes row');
   // error history table: channel names and reasons come from the list
   await p.evaluate(() => { const it = getIndex(data.live.items).visible[0]; playItem(it, { full: false, list: [it] }); }); await sleep(900);
   await p.evaluate(() => { __av.failNext = 999; __av.drop('<img src=x onerror="window.__xss=1">'); }); await sleep(1200);
