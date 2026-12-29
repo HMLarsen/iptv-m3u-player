@@ -57,7 +57,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { const s = document.activeElement.parentNode; for (let n = 0; n < 9; n++) focusEl(s.lastElementChild); }); await sleep(600); await shot('films-row-end'); await ev(() => switchTab('movies', true)); await sleep(300);
   await ev(() => { ui.vodState.movies.cat = CAT_ALL; renderCats('movies'); renderVod(false); focusVodContent(); }); await key('ArrowDown'); await shot('films-grid');
   await ev(() => { const f = vodFilter('movies'); f.sort = 1; f.year = 2; f.unseen = 1; renderVod(false); focusZone('vod-filter'); }); await shot('films-filters-on');
-  await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page'); await key('ArrowUp'); await shot('film-star'); await key('ArrowDown');
+  await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page'); await ev(() => $('sh-more-wrap').classList.add('hidden')); await sleep(100); await shot('film-page-nothing-similar'); await ev(() => $('sh-more-wrap').classList.remove('hidden')); await key('ArrowUp'); await shot('film-star'); await key('ArrowDown');
   await key('ArrowDown', 2); await shot('film-page-similar');
   await ev(() => document.getElementById('sh-play').click()); await sleep(1200); await ev(() => { __av.setPos(1500000); showOverlay('bar'); }); await shot('film-overlay');
   await key('ArrowRight', 4); await shot('film-seeking'); await key('Enter'); await sleep(300); await ev(() => showOverlay('menu')); await shot('film-menu');

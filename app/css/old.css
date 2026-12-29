@@ -91,7 +91,6 @@
 .no-fgap .film #sh-act > :not(:last-child) { margin-right: 14px; }
 .no-fgap #sh-tabs > :not(:last-child) { margin-right: 14px; }
 .no-fgap #sh-prog > :not(:last-child) { margin-right: 18px; }
-.no-fgap .tab-info #sh-info-pane > :not(:last-child) { margin-right: 70px; }
 .no-fgap #sh-seasons .in > :not(:last-child) { margin-right: 14px; }
 .no-fgap #sh-side-list > :not(:last-child) { margin-bottom: 8px; }
 .no-fgap #un-act > :not(:last-child) { margin-right: 16px; }
@@ -144,4 +143,15 @@
 .no-fgap .d-row > u { margin-left: 5px; }
 .no-fgap .d-row > u:not(:last-child) { margin-right: 0; }
 .no-fgap .sc-steps li::before { margin-right: 14px; }
-.no-fgap #info-group { margin-right: 18px; }   /* its own margin rule names the id and wins over the generated one */
+/* the last items can be hidden: the space goes before them, so none is left after the item that fills the row.
+   gaps.js finds these too ("after the last item"). */
+.no-fgap #info-quals { margin-left: 18px; }
+.no-fgap .next-item > :not(:last-child), .no-fgap .panel-item[data-rem] > :not(:last-child) { margin-right: 0; }
+.no-fgap .next-item > :not(:first-child) { margin-left: 16px; }
+.no-fgap .panel-item[data-rem] > :not(:first-child) { margin-left: 14px; }
+.no-fgap #player-info > .player-text { margin-right: 0; }
+.no-fgap #player-next { margin-left: 36px; }
+.no-fgap #sh-prog > #sh-prog-text { margin-right: 0; }
+.no-fgap #sh-prog > .mbar { margin-left: 18px; }
+.no-fgap .pair-card > .pair-text { margin-right: 0; }
+.no-fgap #pair-code { margin-left: 56px; }

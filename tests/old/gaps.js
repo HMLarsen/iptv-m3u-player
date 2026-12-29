@@ -28,6 +28,15 @@ module.exports = function gaps() {
       if (row ? b.top >= a.bottom - 1 : b.left >= a.right - 1) continue;   // the next line of a wrapped row
       seen('between ' + i + ' and ' + (i + 1), (row ? b.left - a.right : b.top - a.bottom) / k, items[i - 1].b + items[i].a);
     }
+    // the margin that stands in for the gap stays after the last item on screen when the ones after it are hidden: seen
+    // when that item fills the row (it stops short of the edge) or the items are centred or at the end
+    if (document.documentElement.classList.contains('no-fgap') && items.length) {
+      const kids = [].slice.call(el.children).filter(n => n.getClientRects().length && !/^(absolute|fixed)$/.test(getComputedStyle(n).position)), last = kids[kids.length - 1];
+      if (last && last !== el.lastElementChild) {
+        const s = getComputedStyle(last), left = parseFloat(row ? s.marginRight : s.marginBottom) || 0;
+        if (Math.abs(left - gap) < 1.5 && (parseFloat(s.flexGrow) > 0 || /center|end|right/.test(cs.justifyContent))) out.push(name + ' after the last item: ' + Math.round(left) + ' px too many');
+      }
+    }
     const first = getComputedStyle(el, '::before');
     if (row && items.length && items[0].r && first.content !== 'none' && first.content !== 'normal' && first.position === 'static' && parseFloat(first.width) > 0) {
       const start = box.left + (parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth) + parseFloat(first.width)) * k;

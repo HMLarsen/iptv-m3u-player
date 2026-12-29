@@ -143,6 +143,13 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Main button of a film, 28 December 2026 (3.16.1).** It had the least width of the series' button ("Assistir T1 E1"), so "Assistir"
+stood in a box too large (seen by the owner on the TV). In a film it is now as wide as its text; a series keeps the least width.
+The pictures of that page showed the card of details stopping 70 px short of the edge on the 2021 TV when the film has no
+similar titles: the margin that stands in for `gap` stayed after the card with the box beside it hidden. `gaps.js` now looks
+for that too and found it in five more places ("next" rows of the channel sheet, guide over the video, name over a film,
+progress of a series, pairing card); all fixed in `old.css`, nothing changed on the 2024 TV.
+
 **Rows of covers that slide, 28 December 2026 (3.16.0).** The cursor keeps its place and the row moves under it, with the cut
 covers fading (owner's request, from a video of Stremio's TV app, whose slide takes about 0.25 s). Covered by `row-slide` in both
 engines at the three sizes. CPU slowed 6x, 20 single presses: 60 frames a second before and after; style work per press goes

@@ -1225,7 +1225,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #sh-plot { flex: 0 0 76px; height: 76px; margin-top: 8px; max-width: 980px; text-shadow: 0 1px 5px rgba(12, 5, 24, .8); font-size: 26px; line-height: 38px; color: #e2daf8; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #sh-act { flex: 0 0 72px; height: 72px; margin-top: 16px; display: flex; gap: 16px; }
 #sh-act button { flex: 0 0 auto; height: 72px; padding: 0 32px; font-size: 27px; font-weight: 700; display: flex; align-items: center; white-space: nowrap; background: rgba(60, 46, 92, .92); }
-#sh-act #sh-play { min-width: 292px; }   /* as wide as "Assistir T1 E1": the buttons beside it do not move when the episode is known */
+#sh-act #sh-play { min-width: 292px; }   /* a series: as wide as "Assistir T1 E1", so the buttons beside it do not move when the episode is known */
 #sh-act button.primary { background: linear-gradient(145deg, var(--accent), var(--accent-2)); }
 #sh-act .primary small { font-size: 22px; font-weight: 600; margin-left: 9px; opacity: .8; }
 #sh-act button:not(.primary):focus { border-color: var(--accent); background: #4a2f8f; }
@@ -1244,6 +1244,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .film #sh-plot.long { flex-basis: 174px; height: 174px; margin-bottom: 0; font-size: 23px; line-height: 29px; -webkit-line-clamp: 6; }
 .film #sh-act { margin-top: 12px; gap: 14px; }
 .film #sh-act button { padding: 0 28px; }
+.film #sh-act #sh-play { min-width: 0; }   /* a film's text is known from the start: the button is as wide as it */
 /* Detalhes of a series and Relacionados: a small poster as tall as the title and its line */
 #show.slim { --pw: 144px; --ph: 216px; --pg: 32px; }
 
@@ -1264,7 +1265,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 
 .sh-pane { flex: 1 1 0; min-height: 0; margin-top: 18px; position: relative; display: none; }
 .tab-eps #sh-eps-pane { display: block; }
-.tab-info #sh-info-pane { display: flex; gap: 70px; margin-top: 34px; }
+.tab-info #sh-info-pane { display: flex; margin-top: 34px; }
 .tab-rel #sh-rel-pane { display: block; margin-top: 28px; }
 /* Detalhes and Relacionados need the room: the hero keeps the title and its line */
 #show.slim #sh-plot, #show.slim #sh-act { display: none; }
@@ -1372,7 +1373,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 #sh-facts .row dd { flex: 1 1 0; min-width: 0; height: 40px; overflow: hidden; }
 #sh-facts .row span { display: inline-block; vertical-align: top; max-width: 100%; margin: 0 10px 14px 0; padding: 0 16px; font-size: 22px; line-height: 40px; font-weight: 600; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(170, 130, 255, .26); }
 #sh-facts .row .on { color: #fff; background: #6a3bd8; }
-#sh-more-wrap { flex: 0 0 650px; }
+#sh-more-wrap { flex: 0 0 650px; margin-left: 70px; }
 #sh-more-wrap.hidden { display: none; }
 #sh-more-wrap h3 { font-size: 30px; line-height: 38px; margin-bottom: 16px; }
 #sh-more { display: flex; flex-wrap: wrap; justify-content: space-between; }
@@ -1491,9 +1492,8 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .ui-big #show.slim { --pw: 114px; --ph: 171px; --pg: 28px; }
 .ui-big .film #sh-act { margin-top: 10px; gap: 12px; }
 .ui-big .film #sh-act button { padding: 0 19px; }
-.ui-big .film #sh-act #sh-play { min-width: 0; }
 .ui-big .film.tab-info #sh-info-pane { margin-top: 16px; }
-.ui-big .tab-info #sh-info-pane { gap: 44px; margin-top: 22px; }
+.ui-big .tab-info #sh-info-pane { margin-top: 22px; }
 .ui-big .tab-rel #sh-rel-pane { margin-top: 18px; }
 .ui-big #sh-full { font-size: 25px; line-height: 36px; }
 .ui-big #sh-full.long { font-size: 21px; line-height: 30px; }
@@ -1505,7 +1505,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .ui-big #sh-facts .row dt { flex-basis: 126px; }
 .ui-big #sh-facts .row dd { height: 36px; }
 .ui-big #sh-facts .row span { font-size: 20px; line-height: 36px; padding: 0 14px; }
-.ui-big #sh-more-wrap { flex-basis: 560px; }
+.ui-big #sh-more-wrap { flex-basis: 560px; margin-left: 44px; }
 .ui-big #sh-more .simcard { width: 270px; margin-bottom: 16px; }
 .ui-big #sh-more .pic { height: 122px; }
 .ui-big .film #sh-more .pic { height: 152px; }

@@ -50,7 +50,9 @@ Overview and install steps are in `README.md`.
   - The generated margins that stand in for `gap` do not reach a loose text
     beside an icon, a `::before`, or a box made flex by another rule: those
     go in the hand-written part of `old.css`. `tests/old/gaps.js` measures
-    every one during the sweep and fails it.
+    every one during the sweep and fails it. When the last items of a row
+    can be hidden, the margin must go before them, or the item that fills
+    the row stops short of the edge (`gaps.js`: "after the last item").
   - Look up the Samsung web engine table before using a web feature.
 - **Three interface sizes, always (owner's rule).** Normal, reduced and
   enlarged (`settings.uiScale` 0, 1, 2) must all look right on both TVs.
@@ -652,6 +654,7 @@ playback:
   - **Main button (`nextToWatch`, owner's rule):** it goes on after the **furthest** episode watched,
     whatever was marked last (10 watched, then 1 marked: 11). An episode stopped halfway comes first when it is
     beyond that one or was played after the last mark. Specials do not count as the furthest. The button always names the episode it opens.
+    In a series it has a least width (its text changes when the episodes arrive); in a film it is as wide as its text.
   - **Seasons:** the hero follows the season when the provider sends its text or cover (`renderShowSeasonText`,
     line "Temporada 2 · 2022"); the picture on screen stays until the next one is ready (`setShowPoster`), and the
     neighbours' covers are fetched ahead. The poster is the season's cover when it has one, else the series'. Specials (season 0) come last and are not counted. OK on a pill opens the season

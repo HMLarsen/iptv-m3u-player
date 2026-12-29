@@ -84,6 +84,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     closeDetail(); it.v = keep; return out; });
   console.log('one version  :', JSON.stringify(only));
   if (!/LEG/.test(only.text) || !/FHD/.test(only.text) || only.button) console.log('LASTERROR single version: its label, and no button to choose');
+  // ---- the main button of a film is as wide as its text ("Assistir", "Continuar · faltam ..."), at the three sizes
+  for (const size of [0, 1, 2]) for (const part of [false, true]) {
+    const room = await p.evaluate(async ([size, part]) => { settings.uiScale = size; applyUiScale(); const it = data.movies.items.find(x => !x.variants); delete resume.movie[it.key]; if (part) resume.movie[it.key] = { pos: 1800000, dur: 7200000, t: Date.now() };
+      openDetail(it); await new Promise(r => setTimeout(r, 300)); const el = $('sh-play'), k = uiScale(), box = el.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(el); const r = t.getBoundingClientRect();
+      const out = { text: el.textContent, left: Math.round((r.left - box.left) / k), right: Math.round((box.right - r.right) / k) }; closeDetail(); delete resume.movie[it.key]; return out; }, [size, part]);
+    if (Math.abs(room.left - room.right) > 6 || room.right > 40) console.log('LASTERROR main button of a film wider than its text', size, JSON.stringify(room));
+  }
   await b.close();
   if (errs.length) process.exit(1);
 })();
