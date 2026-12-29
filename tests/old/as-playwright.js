@@ -1,11 +1,11 @@
-// Preloaded by `OLD_TV=1 npm run test:ui` (node -r): the UI scripts ask Playwright for a browser and get the
-// 2021 TV's engine (Chromium 76, see engine.js) with the few calls they use. What runs in the page is written
+// Preloaded by `OLD_TV=2021 npm run test:ui` (or 2020) (node -r): the UI scripts ask Playwright for a browser and get the
+// engine of that year's TV (see engine.js) with the few calls they use. What runs in the page is written
 // for today's engine, so its syntax is brought down first; the app itself is served as it is.
 const Module = require('module');
 const { transformSync } = require('esbuild');
 const engine = require('./engine');
 
-const down = text => transformSync(text, { target: 'chrome76', loader: 'js' }).code.replace(/;\s*$/, '');
+const down = text => transformSync(text, { target: 'chrome' + engine.chromium, loader: 'js' }).code.replace(/;\s*$/, '');
 const lower = fn => typeof fn === 'function' ? down('(' + fn.toString() + ')') : fn;
 // the functions cross over as text: called there with the argument, their result awaited
 const call = (fn, arg) => typeof fn === 'function' ? '(' + lower(fn) + ')(' + (arg === undefined ? '' : JSON.stringify(arg)) + ')' : fn;
@@ -29,7 +29,7 @@ async function newPage() {
 const chromium = { launch: async () => {
   const pages = [];
   const open = async () => { const p = await newPage(); pages.push(p); return p; };
-  return { newPage: open, newContext: async () => ({ newPage: open, close: async () => {} }), version: () => '76.0', close: async () => { for (const p of pages) await p.__close(); } };
+  return { newPage: open, newContext: async () => ({ newPage: open, close: async () => {} }), version: () => engine.chromium + '.0', close: async () => { for (const p of pages) await p.__close(); } };
 } };
 const load = Module._load;
 Module._load = function (name) {

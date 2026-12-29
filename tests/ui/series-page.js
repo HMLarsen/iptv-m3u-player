@@ -9,6 +9,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
   await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(1500);
+  await p.evaluate(() => { GLIDE = 0; });   // places are measured right after a key: the slide has its own test (list-slide)
   const key = async (k, n = 1) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(60); } };
   const hold = async () => { await p.keyboard.down('Enter'); await sleep(850); await p.keyboard.up('Enter'); await sleep(150); };
   const open = async name => { await p.evaluate(n => { if (ui.detail) closeDetail(); switchTab('series', true); openDetail(data.series.items.find(s => s.name.indexOf(n) === 0)); }, name); await p.waitForFunction(() => ui.detail.seasons || !$('sh-note').classList.contains('hidden'), null, { timeout: 8000 }); await sleep(500); };

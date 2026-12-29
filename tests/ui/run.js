@@ -1,12 +1,12 @@
 // UI test runner: starts the mock provider, then runs each script against the app in headless
 // Chromium (with a fake AVPlay). Usage: npm run test:ui [name ...]
-// OLD_TV=1 runs them in the 2021 TV's engine (Chromium 76), all but the ones that need a phone browser or a layout
+// OLD_TV=2021 (or 1) and OLD_TV=2020 run them in that TV's engine (Chromium 76, Chromium 69), all but the ones that need a phone browser or a layout
 // only today's engine draws (PHONE).
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path');
 fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });
 const server = spawn(process.execPath, [path.join(__dirname, 'server.js')], { stdio: 'ignore' });
-const only = process.argv.slice(2), old = process.env.OLD_TV === '1';
+const only = process.argv.slice(2), old = !!process.env.OLD_TV;
 const PHONE = ['remote-tv.js'];
 const node = old ? ['-r', path.join(__dirname, '..', 'old', 'as-playwright.js')] : [];
 const files = fs.readdirSync(__dirname).filter(f => f.endsWith('.js') && !['run.js', 'server.js', 'avmock.js'].includes(f))

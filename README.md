@@ -145,7 +145,8 @@ arrows, OK and Back; there are no colour-button functions.
 - **"Episódios novos das suas séries":** a row in "Início" (and a category) with the series you follow (favourite, "Assistir
   depois", started) that got an episode in the last 7 days you have not watched.
 - **Out of "Continuar assistindo":** hold OK on a title there. The point where it stopped is kept; watching it again brings it back.
-- **The list of episodes slides under the cursor**, like the rows of covers: the episode before stays in view.
+- **The list of episodes slides under the cursor**, like the rows of covers: the episode before stays in view. Down on the last
+  episode returns to the first, with the same stop and notice as the channels.
 - **Arrows on lists:** every list that scrolls (channels, categories,
   films, series, episodes, settings) shows a small floating arrow at the
   edge where there is more to see; category lists never cut a row.
@@ -174,10 +175,14 @@ arrows, OK and Back; there are no colour-button functions.
 - Seek bar with accelerating steps: OK applies, Back cancels.
 
 **Everywhere**
-- Moving the focus, changing tab and opening a layer are instant: there
-  are no transitions on navigation.
+- Moving the focus, changing tab and opening a layer are instant. Only a list
+  that moves by a step slides (0.22 s, 0.1 s with the arrow held): rows of
+  "Início", covers of a category, channels, guide (channels and hours), episodes,
+  seasons, search.
 - Lists never cut an item: the channel list and the poster grid show whole
-  rows and scroll row by row. Down on the last channel returns to the first.
+  rows and scroll row by row. Down on the last item of the channels, the
+  categories, the guide of the favourites or a season stops and says so; another
+  press returns to the first.
 - Switching tabs returns to the channel or title that was selected.
 - **Back** in a list jumps to its search box, then to the categories.
 - **Search:** a fullscreen layer with its own on-screen keyboard. The
@@ -388,7 +393,7 @@ working. Turn it back on to install a new version.
 - The certificate only installs on the TVs whose DUID it carries. Connect
   the new TV in the Device Manager first, then create a new Samsung
   certificate profile **with your existing author certificate** and the new
-  TV's DUID ticked (tick both TVs if both show up), make it the active
+  TV's DUID ticked (tick every TV that shows up), make it the active
   profile and run Build Project again. A different author certificate would
   refuse to update an app already installed with the first one.
 
@@ -406,14 +411,14 @@ cd app && python3 -m http.server 8000
 ```
 
 The code is a classic script (ES2019: `const`/`let`, arrow functions,
-`async`/`await`) with no transpiling. It runs on two TVs and is checked on
-both: a 2024 Samsung (Tizen 8.0, Chromium 108) and a 2021 Samsung (Tizen
-6.0, Chromium 76). Written for the newer one; what the older engine lacks is
+`async`/`await`) with no transpiling. It runs on three TVs and is checked on
+all of them: a 2024 Samsung (Tizen 8.0, Chromium 108), a 2021 one (Tizen
+6.0, Chromium 76) and a 2020 one (Tizen 5.5, Chromium 69). Written for the newest; what an older engine lacks is
 added there only: `app/js/compat.js` finds the missing features and loads
 `app/css/old.css` (`npm run build:old` makes its first part from
-`style.css`). `npm run test:old` photographs every screen in both engines,
-at the three interface sizes, and compares them; `OLD_TV=1 npm run test:ui`
-runs the UI tests in the older one.
+`style.css`). `npm run test:old` photographs every screen in each old engine and in today's,
+at the three interface sizes, and compares them; `OLD_TV=2021 npm run test:ui`
+and `OLD_TV=2020 npm run test:ui` run the UI tests in the older ones.
 
 **Full review.** `REVIEW.md` is the checklist for a complete pass over the
 app and the remote server and portal (performance, memory, security,
@@ -431,8 +436,9 @@ in `app/config.xml` and `version` in `package.json` (and the lock file).
 
 ## Known limitations
 
-- Made for two TVs: a 2024 Neo QLED (Tizen 8.0, Chromium 108) and a 2021
-  QLED (Tizen 6.0, Chromium 76). Models older than 2021 are unverified.
+- Made for three TVs: a 2024 Neo QLED (Tizen 8.0, Chromium 108), a 2021
+  QLED (Tizen 6.0, Chromium 76) and a 2020 QLED (Tizen 5.5, Chromium 69).
+  Models older than 2020 are unverified.
 - One stream at a time. If the provider account allows a single connection
   and someone else is watching with it, the provider drops one of the two;
   the app cannot fix that.

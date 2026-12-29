@@ -47,16 +47,17 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 1. **Baseline.** Look at the last runs on GitHub (`gh run list`): red there is the first thing to explain. Run `npm run check`, `npm run test:ui`, `npm run test:remote`
    and `npm run perf` and keep the numbers. Read `CLAUDE.md` and the "Last review" section
    below.
-2. **Platform: two TVs.** The app must work perfectly on both (see
-   `CLAUDE.md`, "Two TVs"): the owner's 2024 TV (Tizen 8.0, Chromium 108)
-   and his mother's 2021 TV (Tizen 6.0, Chromium 76). Look up the current
+2. **Platform: three TVs.** The app must work perfectly on all of them (see
+   `CLAUDE.md`, "Three TVs"): the owner's 2024 TV (Tizen 8.0, Chromium 108),
+   his mother's 2021 TV (Tizen 6.0, Chromium 76) and his sister's 2020 TV
+   (Tizen 5.5, Chromium 69). Look up the current
    Samsung TV web engine table (Tizen version → Chromium version). Use
-   Chromium 108 features with a fallback for Chromium 76 where needed
+   Chromium 108 features with a fallback for 76 and 69 where needed
    (`app/js/compat.js`, `app/css/old.css`, `npm run build:old`); lint parses
    the app as ES2019 and blocks the usual newer built-ins. Run
-   `npm run test:old` (every screen in both engines, at the three interface
+   `npm run test:old` (every screen in both old engines and in today's, at the three interface
    sizes) and look at every side-by-side picture it writes, and
-   `OLD_TV=1 npm run test:ui` (the UI scripts in Chromium 76). Check `config.xml`
+   `OLD_TV=2021 npm run test:ui` and `OLD_TV=2020 npm run test:ui` (the UI scripts in Chromium 76 and 69). Check `config.xml`
    (privileges, content security policy) and `tizen_web_project.yaml`.
 3. **Measure before changing.** Profile start-up (cold and from cache), the
    first visit to each tab, list scrolling, search and the hourly refresh
@@ -88,14 +89,14 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    when Wrangler moves on, and run `npm run test:remote` after. Check the pinned
    hls.js version and recompute its integrity hash if it changes. Check
    the versions of the GitHub Actions in `.github/workflows/`.
-7. **Layout.** At the **three interface sizes** (normal, reduced, enlarged), always, on both
+7. **Layout.** At the **three interface sizes** (normal, reduced, enlarged), always, on the three
    engines: `tests/ui/layout.js`; look at a
    few of its screenshots.
 8. **Screen sweep.** Run `npm run sweep 0`, `npm run sweep 1` and
    `npm run sweep 2` (normal, reduced, enlarged: all three, always). It
    photographs every screen and state into `tests/sweep/out/` (about 113
-   shots per size); `OLD_TV=1` does the same in the 2021 TV's engine, and
-   `npm run test:old` compares the two. Look at all of them,
+   shots per size); `OLD_TV=2021` or `2020` does the same in that TV's engine, and
+   `npm run test:old` compares them. Look at all of them,
    a few at a time, as a user would on the TV, and note:
    - text cut, overlapping or misaligned; rows cut in half; empty boxes
      much larger than their content;
@@ -120,7 +121,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    - any new list, or new thing the user can mark, gets a case in that test in the same change.
    - on the TV: favourite and unfavourite in "Início", in a category and in "Favoritos"; open and close a title page; go
      along a row of "Início" to its end and back, press by press and with the arrow held (`row-slide` checks the places,
-     only the TV shows whether the slide is smooth); the same along a season (`episode-slide`).
+     only the TV shows whether the slide is smooth); the same along a season (`episode-slide`); down the rows of "Início", a
+     category, the channels and the guide, and sideways in the guide (`list-slide`). The 2020 TV is the slowest: judge it there.
 10. **Remote server and portal.** Read `remote/README.md` and check each point of "Protection against
    outsiders" and "Data safety" against the code (`remote/src/worker.js`, `remote/public/portal.js`):
    - every owner endpoint needs a session; device endpoints need the TV's token; nothing readable without
@@ -133,8 +135,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
      screenshots in `remote/test/out/` (320 px to 430 px): fields at 16 px or more, nothing sideways,
      buttons easy to tap, states with feedback (loading, empty, failed, live).
    - Cloudflare's free plan limits (Workers, Durable Objects, D1) still fit what the TVs use.
-11. **Everything green:** `npm run check`, `npm run test:ui`, `OLD_TV=1 npm run test:ui`, `npm run test:remote`,
-   `npm run test:old`, `npm run perf`.
+11. **Everything green:** `npm run check`, `npm run test:ui`, the same with `OLD_TV=2021` and `OLD_TV=2020`,
+   `npm run test:remote`, `npm run test:old`, `npm run perf`.
 12. **Write up.** Update `README.md`, `CLAUDE.md`, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`
    and the section below. Bump `VERSION` (`app/js/app.js`), `version` (`app/config.xml`) and `package.json`.
    If `remote/` changed, remind the owner to run `npx wrangler deploy`.
@@ -142,6 +144,28 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**A third TV and lists that slide, 29 December 2026 (3.18.0).** The owner's sister gets the app too: Samsung QN50Q60TAGXZD, 2020,
+Tizen 5.5, **Chromium 69** (Samsung's table), the oldest of the three. The tests now run that engine as well (Electron 4), here
+and on GitHub: `OLD_TV=2020 npm run test:ui`, `npm run test:old`. **Never seen on the real TV yet.** Found in that engine, all fixed:
+
+- a row (flex) inside a full column shrank below its own content, which later engines do not allow: after changing the
+  interface size the search line of films and series was gone and the banner went up 68 px; the heading of the channel list lost its
+  height after a reminder. Rows that need it are listed in `style.css` ("Rows inside a column keep their height") and
+  `gaps.js` finds a new one. **The pictures had not shown it:** the sweep opens each size from the start; `vod-rows` and
+  `scroll-marks` change it on the way.
+- `sort()` may shuffle equal items there: replaced in `compat.js`, on such engines only (20,000 items: 22 ms instead of 14).
+- a synopsis that is cut ends 2 px short of its line: nothing to see, the test allows it.
+
+Lists that move by a step slide (`glide` in `CLAUDE.md`), at the owner's request, and the guide and the episodes go back to the
+first item like the channels. Work per step with the CPU six times slower, before and now: key on a channel 11 and 20 ms, on a row of
+covers 23 and 40 ms; with the arrow held, all the work of a step on the channels 63 and 94 ms. So a TV that cannot keep up stops
+sliding while the arrow is held (`glideLate`). The times of `npm run perf` changed only there; 19.7 MB at the end.
+
+- Checks: 36 UI scripts in today's engine, 35 in each of the two old ones, 339 screens of each old TV against today's (all within 6 %,
+  the differences are text and the clock), CodeQL with the two known results.
+- **To confirm on the three TVs:** the slides, pressed and held (the 2020 one first), and everything on the 2020 TV: picture in the
+  preview, 4K, sound, the backup after a reinstall, pairing.
 
 **Full review, 29 December 2026 (3.17.1),** of the whole app and of what was built the same day (3.17.0).
 

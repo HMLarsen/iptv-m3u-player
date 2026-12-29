@@ -71,9 +71,14 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
   old-tv:
-    name: 2021 TV engine (Chromium 76) against today's, every screen at the three interface sizes
+    name: ${{ matrix.tv }} TV engine against today's, every screen at the three interface sizes
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2021: Chromium 76; 2020: Chromium 69
+        tv: ['2021', '2020']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -82,20 +87,26 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      # Electron 6 (Chromium 76) is fetched by the test itself into tests/old/.engine; it needs a display
+      # the old engine (Electron) is fetched by the test itself into tests/old/.engine; it needs a display
       - run: sudo apt-get install -y xvfb libgtk-3-0 libnss3 libxss1
       - run: npm run test:old
+        env:
+          TVS: ${{ matrix.tv }}
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: old-tv-screens
+          name: old-tv-screens-${{ matrix.tv }}
           path: tests/old/out/pair-*
           retention-days: 7
           if-no-files-found: ignore
   ui-old-tv:
-    name: UI tests in the 2021 TV engine (Chromium 76)
+    name: UI tests in the ${{ matrix.tv }} TV engine
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tv: ['2021', '2020']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -107,11 +118,11 @@ jobs:
       - run: sudo apt-get install -y xvfb libgtk-3-0 libnss3 libxss1
       - run: npm run test:ui
         env:
-          OLD_TV: '1'
+          OLD_TV: ${{ matrix.tv }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: ui-old-tv-screens
+          name: ui-old-tv-screens-${{ matrix.tv }}
           path: tests/ui/out/
           retention-days: 7
           if-no-files-found: ignore

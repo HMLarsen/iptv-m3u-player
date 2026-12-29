@@ -1,7 +1,7 @@
 // Screen sweep: opens the app against the mock provider and photographs every screen and state,
 // so they can be looked at one by one for layout defects, cut text, leaked data and rough edges.
 // Usage: npm run sweep [0|1|2]   (interface size: 0 standard, 1 reduced, 2 enlarged). Shots go to tests/sweep/out/.
-// OLD_TV=1 runs it in the 2021 TV's engine (Chromium 76, see tests/old/engine.js); SWEEP_OUT picks the folder.
+// OLD_TV=2021 or 2020 runs it in that TV's engine (see tests/old/engine.js); SWEEP_OUT picks the folder.
 // It fails on a page error or on items closer together than their container asks (../old/gaps.js); the rest is done by eye. See REVIEW.md, step "Screen sweep".
 const { spawn } = require('child_process');
 const engine = require('../old/engine'), gaps = require('../old/gaps');

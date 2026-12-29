@@ -1,7 +1,7 @@
 /* Mugar IPTV stylesheet. Laid out for a 1920x1080 TV. Moving the focus, changing tab or opening a layer is
    instant: no transitions on navigation. Animation is kept for things that wait or arrive (loading, notices)
-   and for the rows of covers and the list of episodes, which slide under the cursor (.strip, #sh-eps; the owner's
-   requests, 28 and 29 Dec 2026). */
+   and for the lists, which slide when they move by a step (.strip, #sh-eps, glide() in app.js; the owner's requests,
+   28 and 29 Dec 2026). */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
@@ -873,6 +873,11 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 .sc-act .x { flex: 0 0 auto; font-size: 16px; color: var(--muted); }
 .sc-act:focus .x { color: var(--accent); }
 
+/* Rows inside a column keep their height. Up to Chromium 71 (2020 TVs) a flex container inside another one may shrink
+   below its own content when the column is full; from 72 on it cannot, so there this says nothing new. A new row
+   (display: flex) in a column of limited height belongs here; tests/old/gaps.js finds one that is squeezed. */
+.grid-head, .count-line, .vs-head, .sc-demo.row, .sc-opts, .sc-keys li, .sc-steps li { flex-shrink: 0; }
+
 /* ---------- 3.3: one-line toolbar over the grid: search, filter chips, count ---------- */
 .grid-head { flex-wrap: nowrap; gap: 16px; }
 .grid-head .search { flex: 1 100 300px; width: auto; min-width: 230px; max-width: 520px; }
@@ -1264,7 +1269,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 /* seasons */
 .sh-line { display: flex; align-items: center; height: 58px; margin-bottom: 16px; }
 #sh-seasons { flex: 1 1 0; min-width: 0; overflow: hidden; }
-#sh-seasons .in { display: flex; gap: 14px; }
+#sh-seasons .in { display: flex; gap: 14px; transition: transform .22s cubic-bezier(.25, .6, .3, 1); }   /* moved by pillSnap */
 /* more seasons to a side: that end fades out over a pill cut in half (pillSnap) */
 #sh-seasons.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 120px - var(--cut)), transparent calc(100% - var(--cut))); mask-image: linear-gradient(90deg, #000 calc(100% - 120px - var(--cut)), transparent calc(100% - var(--cut))); }
 #sh-seasons.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 120px); mask-image: linear-gradient(90deg, transparent, #000 120px); }
@@ -1532,7 +1537,8 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .guiding.bare #preview::after { display: none; }
 .guiding.bare #preview > *, .bare #g-rows { visibility: hidden; }
 #g-empty { position: absolute; left: 0; right: 0; top: 380px; text-align: center; font-size: 30px; }
-#g-ruler { position: relative; flex: 0 0 38px; margin-top: 12px; font-size: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#g-ruler { position: relative; flex: 0 0 38px; margin: 12px 0 0 318px; overflow: hidden; font-size: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#g-ruler div { position: absolute; left: 2px; top: 0; right: 0; bottom: 0; }   /* moved by glideHours; the ruler begins 2 px before the programmes: half of its first mark */
 #g-ruler span { position: absolute; top: 4px; }
 #g-ruler span::before { content: ""; position: absolute; left: -2px; top: 28px; width: 2px; height: 8px; background: var(--line); }
 #g-rows { position: relative; flex: 0 0 auto; overflow: hidden; }
@@ -1544,6 +1550,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .grow.at .gn { color: var(--text); font-weight: 600; }
 .grow.playing .gch { background: rgba(123, 75, 214, .38); }
 .gcells { position: absolute; left: 320px; right: 0; top: 0; bottom: 0; overflow: hidden; }
+.gin { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }   /* moved by glideHours */
 .gcell { position: absolute; top: 0; bottom: 0; display: block; padding: 0 14px; box-sizing: border-box; text-align: left; white-space: nowrap; overflow: hidden; border: 3px solid transparent; border-radius: var(--r); color: var(--text); background: rgba(170, 130, 255, .1); }
 .gcell.now { background: rgba(123, 75, 214, .42); }
 .gcell.none { color: var(--muted); background: rgba(170, 130, 255, .05); }

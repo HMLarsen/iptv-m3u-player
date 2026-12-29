@@ -1,14 +1,24 @@
 // Runs in the page after each screen of the sweep: every visible flex container that asks for a `gap` must show
 // it between its items. Chromium 76 ignores that gap; old.css puts margins in its place, which reach only element
 // after element: a loose text beside an icon, a ::before, or a rule written another way is missed. A picture
-// comparison does not notice either (a few pixels), so the distances are measured.
+// comparison does not notice either (a few pixels), so the distances are measured. Also: items squeezed by the oldest engine.
 module.exports = function gaps() {
   const out = [], root = document.getElementById('app').parentNode;
   root.querySelectorAll('*').forEach(el => {
     if (!el.getClientRects().length) return;
     const cs = getComputedStyle(el);
     if (!/^(inline-)?flex$/.test(cs.display) || cs.visibility === 'hidden') return;
-    const row = cs.flexDirection.startsWith('row'), gap = parseFloat(row ? cs.columnGap : cs.rowGap);
+    const row = cs.flexDirection.startsWith('row'), name = (el.id ? '#' + el.id : '') + (el.className && el.className.split ? '.' + el.className.trim().split(/\s+/).join('.') : '') || el.tagName;
+    // before Chromium 72 a flex container inside a column may shrink below its own content (its automatic minimum was 0).
+    // In a row that is wanted: there a long text is cut with "…"
+    if (!row) [].forEach.call(el.children, n => {
+      const s = getComputedStyle(n);
+      if (!/^(inline-)?flex$/.test(s.display) || !(parseFloat(s.flexShrink) > 0) || s.minHeight !== 'auto' || s.overflow !== 'visible' || /^(absolute|fixed)$/.test(s.position)) return;
+      const was = n.offsetHeight, own = n.style.minHeight;
+      n.style.minHeight = 'min-content'; const right = n.offsetHeight; n.style.minHeight = own;
+      if (right > was + 1) out.push(name + ' > ' + (n.id ? '#' + n.id : '.' + n.className) + ' is squeezed: ' + was + ' of ' + right + ' px');
+    });
+    const gap = parseFloat(row ? cs.columnGap : cs.rowGap);
     if (!(gap > 0)) return;
     const box = el.getBoundingClientRect(), k = el.offsetWidth ? box.width / el.offsetWidth : 1;   // the interface size scales the page
     const items = [];
@@ -20,7 +30,6 @@ module.exports = function gaps() {
       // a negative margin pulls items together on purpose; one that is turning (a spinner) has no fixed box
       items.push({ r: s.transform === 'none' ? n.getBoundingClientRect() : null, a: Math.min(0, parseFloat(row ? s.marginLeft : s.marginTop) || 0), b: Math.min(0, parseFloat(row ? s.marginRight : s.marginBottom) || 0) });
     });
-    const name = (el.id ? '#' + el.id : '') + (el.className && el.className.split ? '.' + el.className.trim().split(/\s+/).join('.') : '') || el.tagName;
     const seen = (what, space, pull) => { if (space < gap + (pull || 0) - 1.5) out.push(name + ' ' + what + ': ' + Math.round(space) + ' of ' + gap + ' px'); };
     for (let i = 1; i < items.length; i++) {
       const a = items[i - 1].r, b = items[i].r;

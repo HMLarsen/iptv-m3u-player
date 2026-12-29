@@ -21,16 +21,20 @@ Overview and install steps are in `README.md`.
 - **Markup is written only by `setHtml` / `addHtml`**, and every value that
   comes from the provider goes through `escapeHtml` first. No inline
   handlers, no `eval`, no remote script on the TV.
-- **Two TVs, both must work perfectly (owner's rule, 21 Dec 2026).** Every
-  change and every review is checked against both:
+- **Three TVs, all must work perfectly (owner's rule, 21 and 29 Dec 2026).** Every
+  change and every review is checked against all of them:
   - the owner's TV: Samsung QN55QN85DBGXZD, 2024, Tizen 8.0, **Chromium 108**;
-  - his mother's TV: Samsung QN55Q80AAGXZD, 2021, Tizen 6.0, **Chromium 76**.
+  - his mother's TV: Samsung QN55Q80AAGXZD, 2021, Tizen 6.0, **Chromium 76**;
+  - his sister's TV: Samsung QN50Q60TAGXZD, 2020, Tizen 5.5, **Chromium 69**, the
+    oldest and the slowest.
   Write for Chromium 108 and use its features; anything newer than
-  Chromium 76 needs a fallback that gives the same result there, without
+  Chromium 69 needs a fallback that gives the same result there, without
   costing the new TV speed or memory:
   - **JavaScript:** ES2019 syntax (no `?.`, no `??`: lint parses at 2019);
-    no built-in newer than Chromium 76 unless checked first (lint blocks
-    the usual ones: `.at()`, `replaceAll`, `structuredClone`, ...).
+    no built-in newer than Chromium 69 unless checked first (lint blocks
+    the usual ones: `.at()`, `replaceAll`, `Object.fromEntries`, `matchAll`,
+    `globalThis`, ...). `Array.prototype.sort` does not keep the order of equal
+    items before Chromium 70: `compat.js` replaces it there, and only there.
   - **CSS:** `app/js/compat.js` runs in `<head>`, marks `<html>` with what
     the engine lacks (`no-fgap`, `no-inset`, `no-ar`, `no-clip`, `no-has`)
     and only then loads `app/css/old.css`. Its first part is generated from
@@ -40,11 +44,11 @@ Overview and install steps are in `README.md`.
     After any change to `style.css`, run `npm run build:old`
     (`npm run check` fails when it is stale).
   - **Check it:** `npm run test:old` runs the screen sweep in Chromium 76
-    (Electron 6, fetched by the test into `tests/old/.engine`) and in
+    and 69 (Electron 6 and 4, fetched by the test into `tests/old/.engine`) and in
     today's Chromium, at the three interface sizes, and compares every
     screen; side-by-side pictures of the ones that differ go to
-    `tests/old/out/`. Look at them. `OLD_TV=1 npm run test:ui` runs the
-    UI scripts there too: pictures miss what only behaves differently.
+    `tests/old/out/`. Look at them. `OLD_TV=2021 npm run test:ui` and
+    `OLD_TV=2020` run the UI scripts there too: pictures miss what only behaves differently.
   - A `<button>` laid out as a flex column needs `align-items: stretch`:
     with `flex-start` Chromium 76 lets a long line grow past the button.
   - The generated margins that stand in for `gap` do not reach a loose text
@@ -55,14 +59,14 @@ Overview and install steps are in `README.md`.
     the row stops short of the edge (`gaps.js`: "after the last item").
   - Look up the Samsung web engine table before using a web feature.
 - **Three interface sizes, always (owner's rule).** Normal, reduced and
-  enlarged (`settings.uiScale` 0, 1, 2) must all look right on both TVs.
+  enlarged (`settings.uiScale` 0, 1, 2) must all look right on the three TVs.
   Every layout change is checked at the three (`tests/ui/layout.js`,
   `npm run sweep 0|1|2`, `npm run test:old`).
 - `npm run lint` must report nothing.
 - **On every change:** maximum performance and a polished UI. Navigation
-  is instant: no transition on focus, tab change or opening a layer (two
-  exceptions, asked for by the owner: rows of covers slide, `stripSnap`, and
-  the list of episodes, `drawEps`).
+  is instant: no transition on focus, tab change or opening a layer (one
+  exception, asked for by the owner: a list that moves by a step slides,
+  `stripSnap`, `drawEps` and `glide`).
   Animation only for things that wait or arrive (loading, notices). The
   app must never freeze.
 - **No colour-button functions.** Arrows, OK and Back only; long-press OK
@@ -245,13 +249,28 @@ playback:
     (0.22 s; 0.1 s with the arrow held), entering or patching a row does not (`stepIn`).
   - Its place depends only on the cover chosen: call `stripSnap(strip, el)` after anything that changes a row.
   - The covers of a category are a grid moved by whole rows: nothing is cut there, so nothing fades.
+- **Lists that move by a step slide (`glide`, `glideRows`, 3.18.0; owner's request, 29 Dec 2026: "pode fazer tudo"):** rows of
+  "Início" (`railSnap`), covers of a category and channels (`winOnFocus`), rows of the general search (`onSearchRowFocus`), guide
+  of the favourites up, down and sideways (`drawGuide`, `glideHours`), season pills (`pillSnap(el, true)`, in CSS). Same feel
+  everywhere: 0.22 s, 0.1 s even with the arrow held.
+  - The list is put in its new place **at once**, as before (scroll, focus and measures know nothing of the slide); only what is
+    on screen is then drawn from where it was, by a transform that the compositor runs alone (`el.animate`). A step on top of
+    another starts from where things are seen. Nothing is left on the elements afterwards.
+  - With the arrow held, a TV that cannot keep up (`glideLate`: three frames in a row later than 60 ms) stops sliding while it
+    is held, until the app starts again. Pressed one by one, lists still slide.
+  - Only a step slides: never a jump (another category, back to the top, back from the video, a patch).
+  - It never slides: the cursor from item to item, a cover growing, tabs, layers, the lists over the video, the settings and
+    the column of categories.
+  - Guide: a row that leaves waits in `g.leaving` until it is out of sight; while the hours slide `g.wide` holds the times drawn
+    and a programme cut by the left edge carries its text on a way of its own (`data-c`), so no text jumps.
+  - `GLIDE = 0` in a test that measures places. Test: `list-slide`.
 - **Guide of the favourites (`openGuide`, `ui.guide`, class `guiding`, 3.17.0; owner's request, 29 Dec 2026: he goes through
   the channels to see what is on):** the first entry of the live categories (`CAT_GUIDE`, never a list of channels: OK opens the
   guide and `ui.live.cat` stays). It is a state of the live screen, not a layer: the three columns hide and `#preview` goes to
   the top right corner (`layoutLive`), so preview, full screen, Back and the one connection work through the same code.
   - Selected = a row and a moment (`g.row`, `g.t`); Up and Down keep the moment; `g.from` is the time at the left edge.
   - Only the rows on screen exist (`g.els`), moved by `top`; a row's programmes are written only when their HTML changed
-    (`__cells`). Nothing slides there. `drawGuide` may be called at any time, by anything.
+    (`__cells`). `drawGuide` may be called at any time, by anything.
   - OK on what is on: preview, again: full screen (the favourites are the zap list; leaving lands on the channel's row). OK on
     a later programme: reminder. Holding OK: out of the favourites (asks).
   - Everything that draws the live screen asks for `ui.guide` first (`refreshLive`, `applyPendingLive`, `leaveFullscreenUi`,
@@ -487,12 +506,14 @@ playback:
   cut at the edge, and `fitRows(..., fill)` grows the rows a little
   (`--row-h`) so the last one ends where the column ends, level with
   the channel list.
-- **Back to the top (`listWrap`):** channels and category lists go back
+- **Back to the top (`listWrap`, `wrapOf`):** channels, category lists, the guide of the
+  favourites and the episodes of a season (the last two since 3.18.0, owner's request) go back
   to the first item from the last one, but never at once: the first
   Down on the last item stops and shows a notice, a later separate
   press goes to the top. A held key (`keyRepeat`) or presses less than
-  `WRAP_PAUSE` apart never wrap. Any new list that wraps must go
-  through `listWrap`.
+  `WRAP_PAUSE` apart never wrap, nor does a list that fits on the screen. Over the
+  video, Down on the last episode still goes to the buttons under the list. Any new list that wraps gets
+  a line in `wrapOf`.
 - **Gradient on something with a transparent border** (tabs, chosen
   category, primary buttons): `background-origin: border-box`, set once
   for every button and focusable element. Without it the gradient

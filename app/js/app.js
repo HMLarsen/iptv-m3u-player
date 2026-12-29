@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.17.1';
+const VERSION = '3.18.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2463,6 +2463,7 @@ function winShow(box, index, top) {
 function winOnFocus(box, el) {
   const w = box.__win;
   if (!w) return;
+  const was = w.top;
   let pos = Array.prototype.indexOf.call(box.children, el);
   if (pos === -1) return;
   const edge = (w.rows + 1) * w.cols;
@@ -2470,19 +2471,73 @@ function winOnFocus(box, el) {
   else if (w.start > 0 && pos < edge) { winPrepend(box); pos = Array.prototype.indexOf.call(box.children, el); }
   loadCovers(box, pos - edge, pos + edge + w.cols);
   winScroll(box, w.start + pos);
+  const step = w.top - was;
+  if (Math.abs(step) !== 1) return;
+  const more = box.__glide ? 1 : 0, first = Math.min(was, w.top) - more, last = Math.max(was, w.top) + w.rows + more;   // one row more while a step is still on its way
+  glideRows(box, first * w.cols - w.start, last * w.cols - w.start, step * w.pitch);
 }
 /*
- * Lists that go back to the top (channels, categories): Down on the last item first stops there and says
- * so; only another, separate press goes to the top. A held key or a fast run of presses never wraps.
+ * A list that moves by a step slides (the owner's request, 29 Dec 2026, after the rows of covers and the episodes): the
+ * rows of "Início", the covers of a category, the channels, the search, the guide of the favourites. The list itself is
+ * put in its new place at once, as always: scrolling, focus and measures know nothing of this. Only what is on screen
+ * is then drawn from where it was to where it is, by a transform the compositor runs alone. A step that comes while the
+ * last one is still on its way starts from where things are seen. Anything but a step (another category, going back to
+ * the top, coming back from the video) does not slide.
+ * With the arrow held there is a step every tenth of a second. A TV that cannot keep up (three steps in a row whose next
+ * frame came more than GLIDE_LATE after them) stops sliding while the arrow is held, until the app starts again: speed first.
+ *   moves: [element, dx, dy, apart]: how far from its place it was seen; `apart`: a piece with a way of its own
+ */
+const GLIDE_LATE = 60;
+let glideLate = 0;
+let GLIDE = 220;   // ms; 0: nothing slides (the tests that measure places)
+const glides = () => GLIDE > 0 && !(keyRepeat && glideLate >= 3);
+const GLIDE_CURVE = 'cubic-bezier(.25, .6, .3, 1)';   // the one of the rows of covers (CSS: .strip)
+function glide(box, moves, done) {
+  const was = box.__glide, far = (d, left) => Math.max(-1.5 * Math.abs(d), Math.min(1.5 * Math.abs(d), d + left));
+  let x = 0, y = 0;
+  clearTimeout(box.__glideEnd); box.__glide = null;
+  if (was) {
+    const one = was.find(m => m.el.isConnected && !m.apart);
+    if (one) { const at = new DOMMatrixReadOnly(getComputedStyle(one.el).transform); x = at.m41; y = at.m42; }
+    was.forEach(m => m.run.cancel());
+  }
+  if (!glides()) { if (done) done(); return; }
+  if (keyRepeat) { const t = performance.now(); requestAnimationFrame(() => { if (glideLate < 3) glideLate = performance.now() - t > GLIDE_LATE ? glideLate + 1 : 0; }); }
+  const how = keyRepeat ? { duration: 100, easing: 'linear' } : { duration: GLIDE, easing: GLIDE_CURVE };   // with the arrow held the list keeps up with the cursor
+  const now = box.__glide = moves.map(([el, dx, dy, apart]) => ({ el, apart, run: el.animate([
+    { transform: 'translate(' + (apart ? dx : far(dx, x)) + 'px,' + (apart ? dy : far(dy, y)) + 'px)' }, { transform: 'translate(0,0)' }], how) }));
+  box.__glideEnd = setTimeout(() => { if (box.__glide === now) box.__glide = null; if (done) done(); }, how.duration + 40);
+}
+// The children `from` to `to` of a box that went down (or up, negative) by `dist`.
+function glideRows(box, from, to, dist) {
+  const moves = [];
+  for (let i = Math.max(0, from); i < Math.min(to, box.children.length); i++) moves.push([box.children[i], 0, dist]);
+  if (moves.length) glide(box, moves);
+}
+
+/*
+ * Lists that go back to the top (channels, categories, guide of the favourites, episodes of a season): Down on the last
+ * item first stops there and says so; only another, separate press goes to the top. A held key or a fast run of presses
+ * never wraps. A list that fits on the screen does not wrap: its start is in view. (Over the video, Down on the last
+ * episode goes on to the buttons under the list, as it always did.)
  */
 const wrap = { el: null, at: 0 };
 let keyRepeat = false;
 const WRAP_PAUSE = 400;
+// How the list of a zone goes to its first item; null: it does not.
+function wrapOf(zone) {
+  const name = zoneName(zone), w = zone.__win, first = () => focusEl(zone.firstElementChild), long = zone.children.length > (zone.__rows || 1);
+  if (name === 'guide') return ui.guide.list.length > ui.guide.rows ? () => { ui.guide.row = 0; drawGuide(); return true; } : null;
+  if (name === 'sh-eps') return ui.detail.seasons[ui.detail.season].length > epSize().n ? () => showEp(0, true) : null;
+  if (CAT_MARKS[name]) return long ? first : null;
+  return name === 'live-chans' && w && w.end >= w.list.length && w.list.length > w.rows * w.cols ? () => winWrap(zone) : null;
+}
 function listWrap(zone) {
-  const name = zoneName(zone), cats = !!CAT_MARKS[name], w = zone.__win;
-  if (cats) { if (zone.children.length <= (zone.__rows || 1)) return false; }
-  else if (name !== 'live-chans' || !w || w.end < w.list.length || w.list.length <= w.rows * w.cols) return false;
-  const now = Date.now(), el = document.activeElement, armed = wrap.el === el, quick = keyRepeat || now - wrap.at < WRAP_PAUSE;
+  const top = wrapOf(zone);
+  if (!top) return false;
+  // the guide and the episodes draw their rows again as time goes by: there the list itself is what was stopped at
+  const own = zone.id === 'g-rows' || zone.id === 'sh-eps', now = Date.now(), el = own ? zone : document.activeElement;
+  const armed = wrap.el === el, quick = keyRepeat || now - wrap.at < WRAP_PAUSE;
   wrap.at = now;
   if (!armed || quick) {
     if (!armed) toast('Fim da lista · aperte ▼ de novo para voltar ao início', 2600);
@@ -2491,8 +2546,7 @@ function listWrap(zone) {
   }
   wrap.el = null;
   clearTimeout(timers.toast); $('toast').classList.add('hidden');
-  if (cats) return focusEl(zone.firstElementChild);
-  return winWrap(zone);
+  return top();
 }
 function winWrap(box) {
   const w = box.__win;
@@ -3320,8 +3374,10 @@ function railSnap(box, index) {
   const rows = box.__rows || 1;
   let first = box.__first || 0;
   if (index < first) first = index; else if (index > first + rows - 1) first = index - rows + 1;
+  const step = first - (box.__first || 0);
   box.__first = first; box.scrollTop = first * box.__pitch;
   railMarks(box);
+  if (Math.abs(step) === 1) glideRows(box, first - 2, first + rows + 2, step * box.__pitch);
 }
 function railMarks(box) { const first = box.__first || 0; setMarks(box, first > 0, first + (box.__rows || 1) < ui.rails.length); }
 const railUp = i => i === 0 ? 'vod-search' : 'rail-' + (i - 1);
@@ -4489,7 +4545,7 @@ function setBar(el, part) { el.style.transform = 'scaleX(' + Math.min(1, Math.ma
  * `more-r`: a mask in CSS, `--cut` moves its end so that it always falls on the middle of a pill). The chosen
  * pill always stands whole, clear of the fade.
  */
-function pillSnap(pill) {
+function pillSnap(pill, slide) {   // slide: a step along the row
   const zone = $('sh-seasons'), box = pillBox(), all = box.children, n = all.length, at = Array.prototype.indexOf.call(all, pill), room = zone.clientWidth;
   if (at < 0 || !room) return;
   zone.scrollLeft = 0;
@@ -4500,6 +4556,7 @@ function pillSnap(pill) {
   x = Math.round(Math.max(0, Math.min(x, at > 1 ? mid(at - 1) : 0, end)));
   if (x < end) { let i = n - 1; while (i > at + 1 && mid(i) > x + room) i--; cut = Math.max(0, x + room - mid(i)); }
   box.__x = x;
+  box.style.transition = !slide || !GLIDE ? 'none' : keyRepeat ? 'transform .1s linear' : '';
   box.style.transform = x ? 'translateX(' + (-x) + 'px)' : '';
   zone.style.setProperty('--cut', Math.round(cut) + 'px');
   zone.classList.toggle('more-l', x > 0); zone.classList.toggle('more-r', x < end);
@@ -4784,7 +4841,9 @@ function pickSeason(k) { closeSide(); setSeason(k); showEp(ui.detail.at, true); 
 function moveShow(dir, zone) {
   if (!zone || zoneName(zone) !== 'sh-eps') return false;
   const d = ui.detail;
-  if (dir === 'down') { if (d.at < d.seasons[d.season].length - 1) showEp(d.at + 1, true); }
+  if (dir === 'down' && d.at >= d.seasons[d.season].length - 1) { listWrap(zone); return true; }
+  wrap.el = null;
+  if (dir === 'down') showEp(d.at + 1, true);
   else if (dir === 'up') { if (d.at > 0) showEp(d.at - 1, true); else if (!focusZone('sh-seasons')) focusZone('sh-tabs'); }
   return true;
 }
@@ -4880,7 +4939,7 @@ function warmGuide(wait) {
 
 function openGuide() {
   const list = guideChannels(), on = list.indexOf(player.item) !== -1 ? player.item : ui.focusedLive;
-  ui.guide = { list, row: Math.max(0, list.indexOf(on)), top: 0, rows: 1, t: Date.now(), from: 0, els: new Map() };
+  ui.guide = { list, row: Math.max(0, list.indexOf(on)), top: 0, rows: 1, t: Date.now(), from: 0, els: new Map(), leaving: new Map() };
   $('screen-live').classList.add('guiding'); $('guide').classList.remove('hidden');
   layoutLive(); layoutGuide();
   warmGuide(0);
@@ -4891,7 +4950,7 @@ function hideGuide() {
   if (!ui.guide) return false;
   ui.guide = null;
   $('screen-live').classList.remove('guiding', 'bare'); $('guide').classList.add('hidden');
-  setHtml($('g-rows'), '');
+  setHtml($('g-rows'), ''); clearTimeout($('g-ruler').__glideEnd);
   layoutLive();
   return true;
 }
@@ -4940,53 +4999,85 @@ function guideCell(item, t) { const cells = guideCells(item); return cells.find(
 const guideItem = () => ui.guide.list[ui.guide.row];
 const guideOnNow = c => c.a <= Date.now() && c.b > Date.now();
 
+/*
+ * The programmes of a row. While the hours slide (g.wide: the times drawn, before and after together) a programme that began
+ * before the left edge is drawn from its real place, its text pushed to the edge: that text does not go with the
+ * others, it goes from where it stood to the edge (data-c: the difference, see glideHours). At rest each one is cut at the
+ * edges, so that its frame is whole.
+ */
 function guideCellsHtml(item) {
-  const g = ui.guide, to = g.from + g.span;
-  return guideCells(item).filter(c => c.b > g.from && c.a < to).map(c => {
-    const x = Math.round((Math.max(c.a, g.from) - g.from) * g.px), w = Math.round((Math.min(c.b, to) - g.from) * g.px) - x - 6;
+  const g = ui.guide, to = g.from + g.span, lo = g.wide ? g.wide.lo : g.from, hi = g.wide ? g.wide.hi : to, edge = Math.round(g.span * g.px);
+  const at = (t, from) => Math.round((t - from) * g.px);
+  return guideCells(item).filter(c => c.b > lo && c.a < hi).map(c => {
+    const x = at(Math.max(c.a, lo), g.from), end = at(Math.min(c.b, hi), g.from) - 6, seen = Math.min(end, edge) - Math.max(x, 0), w = seen > 0 ? seen : end - x;
     const on = !!c.p && hasReminder(item.key, +c.p.start);
+    const cut = x < 0 && end > 0, pad = cut ? Math.min(14 - x, end - x - 6) : 0;   // it crosses the left edge: the text stands at the edge
+    const before = g.wide && c.b > g.wide.was && c.a < g.wide.was + g.span;   // it was on screen
+    const apart = before ? Math.max(0, at(c.a, g.wide.was)) - (cut ? 0 : x) - at(g.from, g.wide.was) : 0;
     return '<button class="gcell' + (c.p ? '' : ' none') + (c.wait ? ' wait' : '') + (guideOnNow(c) ? ' now' : '') + (on ? ' on' : '') + (w < 64 ? ' thin' : '') +
-      '" data-focusable data-a="' + c.a + '" style="left:' + x + 'px;width:' + Math.max(w, 8) + 'px">' +
-      '<span class="gt">' + (c.wait ? '' : (c.p ? (on ? ic('bell', true) : '') + escapeHtml(c.p.title) : 'Sem programação')) + '</span>' +
-      (c.p ? '<span class="gh">' + formatClock(c.p.start) + (w > 190 ? ' – ' + formatClock(c.p.stop) : '') + '</span>' : '') + '</button>';
+      '" data-focusable data-a="' + c.a + '"' + (Math.abs(apart) > 1 ? ' data-c="' + apart + '"' : '') + ' style="left:' + x + 'px;width:' + Math.max(end - x, 8) + 'px' + (cut ? ';padding-left:' + pad + 'px' : '') + '">' +
+      '<span class="gw"><span class="gt">' + (c.wait ? '' : (c.p ? (on ? ic('bell', true) : '') + escapeHtml(c.p.title) : 'Sem programação')) + '</span>' +
+      (c.p ? '<span class="gh">' + formatClock(c.p.start) + (w > 190 ? ' – ' + formatClock(c.p.stop) : '') + '</span>' : '') + '</span></button>';
   }).join('');
 }
+// The hours moved from `was` to g.from: programmes, ruler and the line of now go with them.
+function glideHours(was) {
+  const g = ui.guide, dist = Math.round((g.from - was) * g.px), moves = [[$('g-ruler').firstElementChild, dist, 0]];
+  g.els.forEach(el => {
+    moves.push([el.lastElementChild.firstElementChild, dist, 0]);
+    el.querySelectorAll('[data-c]').forEach(c => { moves.push([c.firstElementChild, +c.getAttribute('data-c'), 0, true]); });
+  });
+  if (!$('g-line').classList.contains('hidden')) moves.push([$('g-line'), dist, 0]);
+  glide($('g-ruler'), moves, () => { if (ui.guide === g && g.wide) { g.wide = null; if (!player.full) drawGuide(); } });
+}
 function drawGuide() {
-  const g = ui.guide, box = $('g-rows'), base = halfHour(Date.now());
+  const g = ui.guide, box = $('g-rows'), base = halfHour(Date.now()), wasTop = g.top;
   const had = box.contains(document.activeElement);
   if (g.from < base) g.from = base;
   if (g.t < Date.now()) g.t = Date.now();
   g.row = Math.max(0, Math.min(g.row, g.list.length - 1));
   g.top = Math.max(0, Math.min(Math.max(g.row - g.rows + 1, Math.min(g.top, g.row)), g.list.length - g.rows));
-  const shown = g.list.slice(g.top, g.top + g.rows), keep = new Set(shown.map(it => it.key));
-  g.els.forEach((el, key) => { if (!keep.has(key)) { el.remove(); g.els.delete(key); } });
+  const shown = g.list.slice(g.top, g.top + g.rows), keep = new Set(shown.map(it => it.key)), step = g.step && glides() ? g.top - wasTop : 0, slides = Math.abs(step) === 1;
+  g.step = false;
+  g.leaving.forEach((el, key) => { if (keep.has(key) && !g.els.has(key)) g.els.set(key, el); else el.remove(); });   // the row that was on its way out
+  g.leaving.clear();
+  g.els.forEach((el, key) => {
+    if (keep.has(key)) return;
+    g.els.delete(key);
+    if (slides) { el.style.top = (step > 0 ? -1 : g.rows) * g.pitch + 'px'; el.classList.remove('at'); g.leaving.set(key, el); } else el.remove();
+  });
   shown.forEach((item, i) => {
     let el = g.els.get(item.key);
     const head = item.name + '|' + item.logo;
     if (el && el.__head !== head) { el.remove(); el = null; }   // the provider renamed the channel, or changed its logo
     if (!el) {
       addHtml(box, 'beforeend', '<div class="grow"><div class="gch"><span class="logo">' + escapeHtml(initialOf(item.name)) + (item.logo ? logoImg(item.logo, 'src') : '') +
-        '</span><span class="gn">' + escapeHtml(item.name) + '</span></div><div class="gcells"></div></div>');
+        '</span><span class="gn">' + escapeHtml(item.name) + '</span></div><div class="gcells"><div class="gin"></div></div></div>');
       g.els.set(item.key, el = box.lastElementChild); el.__head = head;
     }
     el.style.top = (i * g.pitch) + 'px';
     el.classList.toggle('at', g.top + i === g.row);
     el.classList.toggle('playing', player.item === item);
     const html = guideCellsHtml(item);
-    if (el.__cells !== html) { el.__cells = html; setHtml(el.lastElementChild, html); }
+    if (el.__cells !== html) { el.__cells = html; setHtml(el.lastElementChild.firstElementChild, html); }
   });
   setMarks(box, g.top > 0, g.top + g.rows < g.list.length);
   if (!ui.warming && !document.hidden && box.querySelector('.wait')) warmGuide(150);   // a row nobody has asked about yet
-  if (g.ruled !== g.from) {   // the hours over the programmes
-    g.ruled = g.from;
+  const lo = g.wide ? g.wide.lo : g.from, hi = g.wide ? g.wide.hi : g.from + g.span, ruled = [g.from, lo, hi].join();
+  if (g.ruled !== ruled) {   // the hours over the programmes
+    g.ruled = ruled;
     let html = '';
-    for (let t = g.from; t < g.from + g.span; t += HALF_HOUR) html += '<span style="left:' + Math.round(GUIDE_COL + (t - g.from) * g.px) + 'px">' + formatClock(new Date(t)) + '</span>';
-    setHtml($('g-ruler'), html);
+    for (let t = lo; t < hi; t += HALF_HOUR) html += '<span style="left:' + Math.round((t - g.from) * g.px) + 'px">' + formatClock(new Date(t)) + '</span>';
+    setHtml($('g-ruler').firstElementChild, html);
   }
   const line = Date.now() - g.from;
   $('g-line').classList.toggle('hidden', !g.list.length || line < 0 || line > g.span);
   $('g-line').style.left = Math.round($('g-rows').offsetLeft + GUIDE_COL + line * g.px) + 'px';
   if (had) guideFocus(); else guideInfo();
+  if (!slides) return;
+  const moves = [];
+  g.els.forEach(el => { moves.push([el, 0, step * g.pitch]); }); g.leaving.forEach(el => { moves.push([el, 0, step * g.pitch]); });
+  glide(box, moves, () => { if (ui.guide === g) { g.leaving.forEach(el => el.remove()); g.leaving.clear(); } });
 }
 function guideFocus() {
   const g = ui.guide, item = guideItem(), row = item && g.els.get(item.key);
@@ -5019,17 +5110,23 @@ function guideInfo() {
 function guideMove(dir) {
   const g = ui.guide, item = guideItem();
   if (!item) { if (dir === 'up') focusZone('tabs'); return; }
+  if (dir === 'down' && g.row === g.list.length - 1) { listWrap($('g-rows')); return; }
+  wrap.el = null;
   if (dir === 'up' || dir === 'down') {
     if (dir === 'up' && g.row === 0) { focusZone('tabs'); return; }
-    g.row = Math.min(g.list.length - 1, g.row + (dir === 'up' ? -1 : 1));
-  } else {
-    const cells = guideCells(item), at = cells.findIndex(c => c.a <= g.t && c.b > g.t), c = cells[at + (dir === 'right' ? 1 : -1)];
-    if (!c || (dir === 'right' && !c.p && at + 2 >= cells.length)) return;   // beyond the last programme there is nothing
-    g.t = guideOnNow(c) ? Date.now() : c.a + Math.min(5 * 60000, (c.b - c.a) / 2);   // a little into it: the other channels start theirs a few minutes apart
-    if (c.a < g.from) g.from = Math.max(halfHour(Date.now()), halfHour(c.a));
-    else if (c.a > g.from + g.span - 45 * 60000) g.from = halfHour(c.a) - HALF_HOUR;   // it comes into view with room for its name
+    g.row += dir === 'up' ? -1 : 1; g.step = true;
+    drawGuide();
+    return;
   }
+  const cells = guideCells(item), at = cells.findIndex(c => c.a <= g.t && c.b > g.t), c = cells[at + (dir === 'right' ? 1 : -1)], was = g.from;
+  if (!c || (dir === 'right' && !c.p && at + 2 >= cells.length)) return;   // beyond the last programme there is nothing
+  g.t = guideOnNow(c) ? Date.now() : c.a + Math.min(5 * 60000, (c.b - c.a) / 2);   // a little into it: the other channels start theirs a few minutes apart
+  if (c.a < g.from) g.from = Math.max(halfHour(Date.now()), halfHour(c.a));
+  else if (c.a > g.from + g.span - 45 * 60000) g.from = halfHour(c.a) - HALF_HOUR;   // it comes into view with room for its name
+  const slides = glides() && g.from !== was && Math.abs(g.from - was) <= g.span;
+  if (g.from !== was) g.wide = slides ? { was, lo: Math.min(was, g.from), hi: Math.max(was, g.from) + g.span } : null;
   drawGuide();
+  if (slides) glideHours(was);
 }
 function guideOk() {
   const item = guideItem();
@@ -6843,7 +6940,7 @@ function onFocusIn(event) {
   if (ui.detail) showMarkName(el);
   if (SEARCH_SIDE.includes(name)) $('skey-name').textContent = KEY_NAMES[el.getAttribute('data-k')] || '';
   if (name === 'sh-eps') showEp(+el.getAttribute('data-ep'), false);
-  else if (name === 'sh-seasons') pillSnap(el);
+  else if (name === 'sh-seasons') pillSnap(el, true);
   else if (name === 'sh-side') snapRows(zone, Array.prototype.indexOf.call(zone.children, el), zone.__pitch);
   else if (name === 'panel' && (ui.panel === 'chans' || ui.panel === 'guide')) {
     const at = Array.prototype.indexOf.call(zone.children, el);
@@ -7339,7 +7436,10 @@ function onSearchRowFocus(strip, el) {
   if (cols) { loadCovers(strip, index - cols * 3, index + cols * 4); return; }
   loadStripCovers(strip, index); stripSnap(strip, el, stepIn(strip));
   const section = strip.parentNode;
-  $('sres').scrollTop = section.offsetTop - $('sres').offsetTop;
+  const res = $('sres'), was = res.scrollTop;
+  res.scrollTop = section.offsetTop - res.offsetTop;
+  const step = res.scrollTop - was;
+  if (step && Math.abs(step) < res.clientHeight) glideRows(res, 0, res.children.length, step);
 }
 function searchItemOf(el) {
   const kind = el.getAttribute('data-kind'), key = el.getAttribute('data-key');

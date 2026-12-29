@@ -1,6 +1,6 @@
 /*
  * Older TVs. The app is written for today's engine (Chromium 108 on 2024 TVs) and must work the same on
- * 2021 TVs (Tizen 6.0, Chromium 76). This runs in <head>, before anything is drawn: it marks <html> with each
+ * 2021 TVs (Tizen 6.0, Chromium 76) and 2020 TVs (Tizen 5.5, Chromium 69). This runs in <head>, before anything is drawn: it marks <html> with each
  * feature the engine lacks and, only then, adds css/old.css, whose rules all start with those marks.
  * A current TV does one small check and loads nothing more.
  */
@@ -22,6 +22,25 @@
   if (missing.length) {
     root.className += (root.className ? ' ' : '') + missing.join(' ') + ' old-engine';
     document.write('<link rel="stylesheet" href="css/old.css">');   // parsed here, so it is in place before the first paint
+  }
+  // Until Chromium 70 sort() may change the order of items that compare as equal, once there are more than ten: a list
+  // sorted again after one title enters or leaves would shuffle others (and lists on screen never move what stays).
+  // There, and only there, each item goes in with its place, which decides between equals.
+  var many = [], i;
+  for (i = 0; i < 64; i++) many.push({ at: i });
+  many.sort(function () { return 0; });
+  for (i = 0; i < 64 && many[i].at === i; i++) { /* still in their places */ }
+  if (i < 64) {
+    var plain = Array.prototype.sort;
+    Object.defineProperty(Array.prototype, 'sort', { configurable: true, writable: true, value: function (compare) {
+      var list = this, n = list.length, k, tagged;
+      if (typeof compare !== 'function' || n < 11) return plain.call(list, compare);
+      tagged = new Array(n);
+      for (k = 0; k < n; k++) tagged[k] = { v: list[k], at: k };
+      plain.call(tagged, function (a, b) { return compare(a.v, b.v) || a.at - b.at; });
+      for (k = 0; k < n; k++) list[k] = tagged[k].v;
+      return list;
+    } });
   }
   // Without `overflow: clip` these boxes are only `hidden`, which focus() and scrollIntoView() can still scroll
   // if anything in them is a pixel too tall: they go straight back.

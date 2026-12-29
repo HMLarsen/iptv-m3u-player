@@ -1,18 +1,26 @@
-// One page to drive, in today's Chromium (Playwright) or in the 2021 TV's engine (OLD_TV=1: Electron 6,
-// Chromium 76, through puppeteer-core 1.17). Both expose the few calls the scripts use, the Playwright way.
-// The old engine is installed on first use into tests/old/.engine (not a dependency of the project, so the
+// One page to drive, in today's Chromium (Playwright) or in the engine of an older TV, named by OLD_TV:
+//   OLD_TV=2021 (or 1)   Chromium 76: Electron 6
+//   OLD_TV=2020          Chromium 69: Electron 4
+// driven through puppeteer-core 1.17. Both expose the few calls the scripts use, the Playwright way.
+// An old engine is installed on first use into tests/old/.engine/<year> (not a dependency of the project, so the
 // audit of the project is not about it). On Linux it runs under xvfb-run.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), http = require('http');
-const DIR = path.join(__dirname, '.engine');
-const ELECTRON = '6.1.12', PUPPETEER = '1.17.0';
+const { createRequire } = require('module');
+const TVS = { 2021: { electron: '6.1.12', chromium: '76' }, 2020: { electron: '4.2.12', chromium: '69' } };
+const YEAR = { '': '', 1: '2021', 2021: '2021', 2020: '2020' }[process.env.OLD_TV || ''];
+if (YEAR === undefined) throw new Error('OLD_TV is a year: ' + Object.keys(TVS).join(' or '));
+const TV = TVS[YEAR] || null;
+const DIR = path.join(__dirname, '.engine', YEAR);
+const fromEngine = createRequire(path.join(DIR, 'package.json'));   // require() as seen from that folder
+const ELECTRON = TV ? TV.electron : '', PUPPETEER = '1.17.0';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function install() {
-  // already there, in the right versions? (read through require: no separate check-then-write on the disk)
+  // already there, in the right versions? (read as a module: no separate check-then-write on the disk)
   try {
-    if (require(path.join(DIR, 'node_modules', 'electron', 'package.json')).version === ELECTRON
-      && require(path.join(DIR, 'node_modules', 'puppeteer-core', 'package.json')).version === PUPPETEER) return;
+    if (fromEngine('electron/package.json').version === ELECTRON
+      && fromEngine('puppeteer-core/package.json').version === PUPPETEER) return;
   } catch (e) { /* not yet */ }
   fs.mkdirSync(DIR, { recursive: true });
   fs.writeFileSync(path.join(DIR, 'package.json'), '{"private":true}');
@@ -31,8 +39,8 @@ async function modern() {
 
 async function old() {
   install();
-  const electron = require(path.join(DIR, 'node_modules', 'electron'));   // the path of its binary
-  const puppeteer = require(path.join(DIR, 'node_modules', 'puppeteer-core'));
+  const electron = fromEngine('electron');   // the path of its binary
+  const puppeteer = fromEngine('puppeteer-core');
   const port = 9300 + Math.floor(Math.random() * 500);
   const args = ['--remote-debugging-port=' + port, path.join(__dirname, 'electron-main.js')];
   if (process.platform === 'linux') args.unshift('--no-sandbox');
@@ -42,6 +50,9 @@ async function old() {
   let info = null;
   for (let i = 0; i < 100 && !info; i++) { await sleep(200); info = await getJson('http://127.0.0.1:' + port + '/json/version').catch(() => null); }
   if (!info) throw new Error('the old engine did not start');
+  // Electron 4 answers "Not supported" to a question about browser profiles that puppeteer asks when it connects: there are none
+  const { Connection } = fromEngine('puppeteer-core/lib/Connection'), send = Connection.prototype.send;
+  Connection.prototype.send = function (method) { return method === 'Target.getBrowserContexts' ? Promise.resolve({ browserContextIds: [] }) : send.apply(this, arguments); };
   const browser = await puppeteer.connect({ browserWSEndpoint: info.webSocketDebuggerUrl, defaultViewport: null });
   let pp = null;
   for (let i = 0; i < 50 && !pp; i++) { pp = (await browser.pages())[0] || null; if (!pp) await sleep(200); }
@@ -57,8 +68,8 @@ async function old() {
   };
   const ua = await pp.evaluate(() => navigator.userAgent);
   const version = (/Chrome\/(\d+)/.exec(ua) || [])[1];
-  if (version !== '76') throw new Error('expected Chromium 76, got ' + ua);
-  return { name: 'chromium-76', page, close: async () => { try { browser.disconnect(); } catch (e) { /* gone */ } try { process.kill(-child.pid); } catch (e) { try { child.kill(); } catch (e2) { /* gone */ } } } };
+  if (version !== TV.chromium) throw new Error('expected Chromium ' + TV.chromium + ', got ' + ua);
+  return { name: 'chromium-' + TV.chromium, page, close: async () => { try { browser.disconnect(); } catch (e) { /* gone */ } try { process.kill(-child.pid); } catch (e) { try { child.kill(); } catch (e2) { /* gone */ } } } };
 }
 
-module.exports = { open: () => (process.env.OLD_TV === '1' ? old() : modern()) };
+module.exports = { open: () => (TV ? old() : modern()), chromium: TV ? TV.chromium : '' };

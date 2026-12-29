@@ -20,7 +20,8 @@ npx playwright install chromium  # once
 npm run test:ui                  # everything
 node tests/ui/run.js search reminders   # only some scripts
 VERBOSE=1 npm run test:ui        # print what each script observed
-OLD_TV=1 npm run test:ui         # the same scripts in the 2021 TV's engine (needs xvfb-run on Linux)
+OLD_TV=2021 npm run test:ui      # the same scripts in the 2021 TV's engine (needs xvfb-run on Linux)
+OLD_TV=2020 npm run test:ui      # and in the 2020 TV's
 ```
 
 A script fails when the page throws, when the fake AVPlay is called in the
@@ -42,6 +43,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `search` | unified search (channels, movies, series) and search by programme |
 | `row-slide` | rows of covers at the three sizes, in "Início" and in the search: the cursor's place, the start, the end, the way back, short rows, the arrow held, fades only over cut covers, a title that leaves, when it slides |
 | `episode-slide` | the list of episodes at the three sizes: the cursor's place, the start, the end, the way back, the arrow held, no jump in the middle of a step, a mark and another season that must not slide, short seasons |
+| `list-slide` | lists that slide by a step, at the three sizes: rows of "Início", covers of a category, channels, search, seasons, guide (channels and hours): from where they were, never back, held, a step on top of another, no slide on a jump, nothing left behind; and the way back to the first item in the guide and in the episodes (stop and notice, another press, held key, short season). `GLIDE = 0` turns the slide off in a script that measures places |
 | `guide` | guide of the favourites: loaded before it opens and nothing asked twice, layout at the three sizes, arrows, preview, full screen and back, reminders, a favourite that leaves, time going by, empty, provider down, one connection only |
 | `your-lists` | a title taken out of "Continuar" (three answers, only its cover goes, stopping point kept, back when watched), and "Episódios novos das suas séries" (who is asked about, once, its place, when it leaves) |
 | `odd-lists` | odd entries and names in every answer, clean names and years, the login of an M3U list in no copy or screen, a channel that keeps falling and a film that never opens stop trying |
@@ -71,18 +73,19 @@ real provider, or performance on the device.
 Load and memory measurements with a provider-sized catalogue are separate:
 `npm run perf` (see `tests/perf/load.js`).
 
-## The 2021 TV (`tests/old/`)
+## The older TVs (`tests/old/`)
 
-`npm run test:old` runs the screen sweep (`tests/sweep/screens.js`) twice, at the three interface sizes:
-in Chromium 76, the web engine of 2021 Samsung TVs (Electron 6 driven by puppeteer-core 1.17, installed
-on first use into `tests/old/.engine`, not a project dependency), and in today's Chromium. It compares every
+`npm run test:old` runs the screen sweep (`tests/sweep/screens.js`) at the three interface sizes in three engines:
+Chromium 76, of the 2021 Samsung TVs (Electron 6), Chromium 69, of the 2020 ones (Electron 4), both driven by
+puppeteer-core 1.17 and installed on first use into `tests/old/.engine/<year>`, not project dependencies, and today's
+Chromium. `TVS=2020` does only one of the old ones. It compares every
 pair pixel by pixel and fails on a screen that differs by 6% or more; the side-by-side pictures (old on the
-left) are in `tests/old/out/`. Text is drawn slightly differently by the two engines, so a few percent is
+left) are in `tests/old/out/`. Text is drawn slightly differently by the engines, so a few percent is
 normal; a layout defect moves whole blocks. On Linux it needs `xvfb-run`.
 
 During each sweep `gaps.js` also measures the space between the items of every flex container and fails on one that
 is missing: a few pixels that the comparison lets through.
 
-Pictures show how a screen looks, not how it behaves. `OLD_TV=1 npm run test:ui` runs the UI scripts above in the
-same Chromium 76: `tests/old/as-playwright.js` stands in for Playwright (only `remote-tv` is left out, it needs a
+Pictures show how a screen looks, not how it behaves. `OLD_TV=2021 npm run test:ui` (or `2020`) runs the UI scripts above in the
+same engine: `tests/old/as-playwright.js` stands in for Playwright (only `remote-tv` is left out, it needs a
 phone browser next to the TV). Both are part of the full review.
