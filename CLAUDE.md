@@ -60,12 +60,16 @@ Overview and install steps are in `README.md`.
   `npm run sweep 0|1|2`, `npm run test:old`).
 - `npm run lint` must report nothing.
 - **On every change:** maximum performance and a polished UI. Navigation
-  is instant: no transition on focus, tab change or opening a layer (one
-  exception, asked for by the owner: rows of covers slide, `stripSnap`).
+  is instant: no transition on focus, tab change or opening a layer (two
+  exceptions, asked for by the owner: rows of covers slide, `stripSnap`, and
+  the list of episodes, `drawEps`).
   Animation only for things that wait or arrive (loading, notices). The
   app must never freeze.
 - **No colour-button functions.** Arrows, OK and Back only; long-press OK
   for favourites (on films and series: for favourites or "Assistir depois").
+- **Each TV has its own favourites, progress and backup: never sync them between TVs** (owner's rule, 29 Dec 2026: "never do
+  this"). The portal carries the list and nothing else.
+- **Holding Back leaves the app, on purpose** (owner's choice, 29 Dec 2026: he likes it). Do not "fix" it.
 - **Pagination is always infinite scroll**, through the windowed-list
   helpers.
 - **Numbers in Brazilian format** (`fmt()`: 1678 → 1.678).
@@ -176,7 +180,6 @@ playback:
 - **Navigation:** zones (`data-zone`, `data-zone-item`, exits via
   `data-up/down/left/right` and `ZONE_EXITS`); OK is handled on keyup,
   650 ms means long press.
-- **Guide:** memory only, 5 minutes per channel (`getEpg`); never on disk.
 - **Playback:** `playItem` → `startAvPlay`/`startHtml5`. Each open has a
   `player.token`; callbacks from older opens are ignored. Failure tries the
   other container (ts ↔ m3u8), then the next quality **with the same
@@ -242,6 +245,29 @@ playback:
     (0.22 s; 0.1 s with the arrow held), entering or patching a row does not (`stepIn`).
   - Its place depends only on the cover chosen: call `stripSnap(strip, el)` after anything that changes a row.
   - The covers of a category are a grid moved by whole rows: nothing is cut there, so nothing fades.
+- **Guide of the favourites (`openGuide`, `ui.guide`, class `guiding`, 3.17.0; owner's request, 29 Dec 2026: he goes through
+  the channels to see what is on):** the first entry of the live categories (`CAT_GUIDE`, never a list of channels: OK opens the
+  guide and `ui.live.cat` stays). It is a state of the live screen, not a layer: the three columns hide and `#preview` goes to
+  the top right corner (`layoutLive`), so preview, full screen, Back and the one connection work through the same code.
+  - Selected = a row and a moment (`g.row`, `g.t`); Up and Down keep the moment; `g.from` is the time at the left edge.
+  - Only the rows on screen exist (`g.els`), moved by `top`; a row's programmes are written only when their HTML changed
+    (`__cells`). Nothing slides there. `drawGuide` may be called at any time, by anything.
+  - OK on what is on: preview, again: full screen (the favourites are the zap list; leaving lands on the channel's row). OK on
+    a later programme: reminder. Holding OK: out of the favourites (asks).
+  - Everything that draws the live screen asks for `ui.guide` first (`refreshLive`, `applyPendingLive`, `leaveFullscreenUi`,
+    `tick`, `drawUnseen`, `layoutLive`); `switchTab` and `gotoChannel` close it (`hideGuide`).
+- **Programme guide in memory (`getEpg`, `epgOf`, `rollEpg`, `epgFresh`, `warmGuide`):** the guide of every favourite is asked
+  for in the background when the app opens (2.5 s after the list), when the favourites change, every 10 minutes and on coming
+  back: two channels at a time, the rows on screen first, API only, never with another app on screen. An answer is good for 5
+  minutes, and for an hour while it still says what is on and three more; `rollEpg` moves "now" on as programmes end. Read it
+  through `epgOf`, never `data.epgCache` directly.
+- **"Episódios novos das suas séries" (`CAT_EPS`, `newEps`, `findNewEps`, 3.17.0):** series of the user (`mySeries`: favourite,
+  "Assistir depois", started, with a watched episode) with an episode added in the last 7 days and not watched. After "Continuar".
+  Only series whose `added` is that recent are asked about (`get_series_info`), one at a time, 40 at most, waiting while
+  the remote is in use, and again only when `added` changes. In memory only.
+- **Out of "Continuar" by hand (`dropContinue`, 3.17.0):** holding OK inside "Continuar" asks with three answers
+  (`askConfirm`'s `onLast`, `ui.confirm.at` 0 to 2). It only hides the title there (`h: 1` in its `resume` record): the
+  stopping point stays, and watching it again brings it back. Use `continuing()` for that list.
 - **Lists follow the user (`listsChanged`, `refreshLists`):** anything
   that changes what a list is built from (favourite, film watched, stopping
   point, episode seen) calls `listsChanged(section)` or sets
@@ -302,6 +328,15 @@ playback:
     `#sh-mark` names the round button that has the focus.
   - **It empties itself:** `setWatched` takes a film out, `setSeen` a series with no episode left (specials do not
     count). Starting one does not.
+- **Names of films and series (`plainName`, 3.17.0):** year, quality and audio are out of the name on screen (they have their
+  own place); two titles with one name and different years carry `twin`, and their covers say the year. The search also
+  matches the year. `VOD_FORMAT` changes when what is stored of a title changes: saved lists are then parsed once more.
+- **Answers of the provider are not trusted to be well formed (3.17.0):** read lists with `entriesOf` (drops what is not an
+  object, takes numbered objects) and key maps by provider text with `bare()` (a channel may be called "constructor").
+- **An M3U address holds the login:** keys and ids of its items are `urlId(url)`, a hash; the address stays in `item.url`, in
+  memory. `plainKeys` converts what older versions saved, also on the way in and out of the backup.
+- **Nothing tries for ever:** a channel closed by the provider more than `FALLS_MAX` times in `FALLS_IN` counts as failing, and
+  the retries start over only after `STEADY` of playback; a film or episode has `VOD_TIMEOUT` to start or to come back.
 - **Titles:** `renderShowFacts` (card of details), `similarTo`, `nextToWatch`,
   `seen` (watched episodes; `setSeen` takes one id or a list and writes the
   file once), grid filters in `applyVodFilter`.
@@ -664,6 +699,10 @@ playback:
     (`pillSnap`, a CSS mask; owner's request). Versions use
     the same sheet: the button says only "Versões"; the line under the title lists all of them with the one in use
     filled (`renderShowVersions`; owner's request: tags of all versions together read as the one in use).
+  - **The list of episodes slides (`epFirst`, 3.17.0; owner's request, 29 Dec 2026, after the rows of covers):** the cursor keeps
+    the second place, one episode before it in view; only at the start and at the end of the season does it walk. Rows are
+    always whole there, so nothing fades. `drawEps` slides on a step only (0.22 s; 0.1 s held); a season opened, a mark or
+    coming back from the video does not. Test: `episode-slide`.
   - **Episode rows (`drawEps`, `showEp`, `EP_ROWS`):** absolutely placed; one row (`d.at`) is tall. Only the rows on
     screen and one beyond each edge exist, whatever the length of the season; moving changes two rows, scrolling
     moves the inner box. 3 rows, 4 at the reduced size, 3 at the enlarged. `epParts` gives the pieces of a row and
@@ -716,11 +755,12 @@ playback:
 ## Open items
 
 - Trailer: launch mode 1 (payload `{"values":"v=ID"}`) is the one confirmed on a real TV.
-- Deferred: manual ordering of favourites, EPG grid, profiles, in-app
-  trailer.
-- Planned: TMDB data (the user creates the key and puts it in
-  `config.js` himself; never ask to see it); sleep timer with a
-  selectable duration.
+- Deferred: manual ordering of favourites, profiles, in-app trailer.
+- Later, not now: TMDB data. The key is the owner's (never ask to see it) and cannot live in `config.js`, which the app no
+  longer reads: the portal would have to carry it.
+- Decided against (29 Dec 2026, do not propose again): sleep timer, "Ainda está assistindo?", rows by rating / length / "porque
+  você assistiu", learned skip of openings, simple mode, quality cap, subtitle size. The automatic preview (channel opened by
+  resting on it) was removed at his request: OK opens it.
 - Confirmed by the owner on the 2021 TV (23 Dec 2026, 3.9.6): favourites
   come back by themselves after a reinstall (`documents` survives it) and
   the live preview shows its picture. "Last seen" in the portal is right when
@@ -729,3 +769,4 @@ playback:
 - Not to be raised again (his decisions): the backup to a USB stick will not be tested on a TV; the last section of
   the search stays cut at the bottom of the screen.
 - Confirmed on the 2024 TV (28 Dec 2026): the next-episode card comes at the learned point (3.13.0).
+- Confirmed by the owner (29 Dec 2026): the rows of covers slide with no stutter (3.16).

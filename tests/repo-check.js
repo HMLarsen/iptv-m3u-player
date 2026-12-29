@@ -44,7 +44,13 @@ files.forEach(file => {
   while ((m = XC_URL.exec(text))) if (!SAFE_HOST.test(m[3])) problems.push('xc:// address with a login in ' + file + ' (host hidden)');
 });
 
-// 3. one version everywhere
+// 3. every file the app loads is in the list of packaged files (compat.js loads old.css by itself, on older TVs)
+const listed = (fs.readFileSync(path.join(root, 'app/tizen_web_project.yaml'), 'utf8').split(/^files:$/m)[1] || '').split(/^\S/m)[0].split('\n').map(l => l.replace(/^\s*-\s*/, '').trim()).filter(Boolean);
+['app/index.html', 'app/js/compat.js'].forEach(file => {
+  for (const m of fs.readFileSync(path.join(root, file), 'utf8').matchAll(/(?:src|href)="([^"$:#]+\.\w+)"/g)) if (!listed.includes(m[1])) problems.push(m[1] + ' (loaded by ' + file + ') is not in tizen_web_project.yaml');
+});
+
+// 4. one version everywhere
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const versions = {
   'app/js/app.js': (read('app/js/app.js').match(/const VERSION = '([^']+)'/) || [])[1],

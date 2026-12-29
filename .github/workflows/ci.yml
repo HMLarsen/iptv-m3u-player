@@ -52,7 +52,7 @@ jobs:
   ui:
     name: UI tests (headless Chromium, mock provider)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -73,7 +73,7 @@ jobs:
   old-tv:
     name: 2021 TV engine (Chromium 76) against today's, every screen at the three interface sizes
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -90,5 +90,28 @@ jobs:
         with:
           name: old-tv-screens
           path: tests/old/out/pair-*
+          retention-days: 7
+          if-no-files-found: ignore
+  ui-old-tv:
+    name: UI tests in the 2021 TV engine (Chromium 76)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # the tests fetch the engine themselves (tests/old/.engine); it needs a display
+      - run: sudo apt-get install -y xvfb libgtk-3-0 libnss3 libxss1
+      - run: npm run test:ui
+        env:
+          OLD_TV: '1'
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-old-tv-screens
+          path: tests/ui/out/
           retention-days: 7
           if-no-files-found: ignore

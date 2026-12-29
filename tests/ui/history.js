@@ -76,7 +76,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   check('one connection only, all along', await p.evaluate(() => __av.errors.length === 0), await p.evaluate(() => __av.errors.join(' / ')));
   await p.evaluate(() => { exitFullscreen(); stopVideo(); });
   // 7) in the preview box (not fullscreen) a closed stream also comes back in the same quality
-  await p.evaluate(() => { switchTab('live', true); const list = getIndex(data.live.items).visible; const it = list.filter(i => i.variants && i.variants.length > 1)[0]; it.sel = 0; QUICK_END = 600; playItem(it, { full: false, list }); }); await sleep(1500);
+  await p.evaluate(() => { switchTab('live', true); const list = getIndex(data.live.items).visible; const it = list.filter(i => i.variants && i.variants.length > 1)[0]; it.sel = 0; QUICK_END = 600; ui.falls = null; playItem(it, { full: false, list }); }); await sleep(1500);
   const pv = await st(); await p.evaluate(() => __av.end()); await sleep(1300); const pv2 = await st();
   check('preview: same quality again', pv2.q === pv.q && pv2.started && !pv2.full && pv2.opens === pv.opens + 1, JSON.stringify(pv2));
   check('preview: no fullscreen status, no loading', await p.evaluate(() => document.getElementById('full-status').classList.contains('hidden') && document.getElementById('loading').classList.contains('hidden')));

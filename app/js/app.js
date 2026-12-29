@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.16.2';
+const VERSION = '3.17.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -44,12 +44,7 @@ const LS_LISTS = 'mugarIptv.lists';   // list identity -> last time it was the l
  * data), hashed so that no login sits in a storage key. It is fixed when the app starts: the keys below carry
  * it, and opening another list restarts the app (listSettled) so that all of this is read again for that list.
  */
-function listIdOf(url) {
-  let text;
-  try {
-    const u = new URL(String(url || '').trim());
-    text = u.host.toLowerCase() + '|' + (u.searchParams.get('username') || u.username || u.pathname);   // the account in the query, the account of an xc address, or the file's path
-  } catch (e) { return 'none'; }
+function hash12(text) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
@@ -58,6 +53,14 @@ function listIdOf(url) {
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
   return ((h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0')).slice(0, 12);
+}
+function listIdOf(url) {
+  let text;
+  try {
+    const u = new URL(String(url || '').trim());
+    text = u.host.toLowerCase() + '|' + (u.searchParams.get('username') || u.username || u.pathname);   // the account in the query, the account of an xc address, or the file's path
+  } catch (e) { return 'none'; }
+  return hash12(text);
 }
 // The list this start of the app is for, in the same order init() picks what to open.
 const LIST_ID = (() => {
@@ -76,6 +79,10 @@ function listKey(base, id) { return base + '@' + (id || LIST_ID); }
 // Runs before anything is read. Data from before lists were kept apart belongs to the list in use; then the
 // lists unused for longest are dropped.
 let firstList = true;   // no list has ever been used on this TV (a new list on a used TV is not a fresh install)
+// Until 3.16.2 a channel, film or episode of an M3U list was known by its address, which can hold the login: what was
+// saved then (favourites, stopping points...) changes to the key in use now, a hash of that address.
+function urlId(url) { return 'u' + hash12(String(url)); }
+function plainKeys(text) { return text.includes('://') ? text.replace(/"(e|m:)?((?:https?|rtmps?|rtsp|udp|rtp|mms):\/\/(?:[^"\\]|\\.)*)"/g, (all, kind, url) => '"' + (kind || '') + urlId(url) + '"') : text; }
 (function prepareListData() {
   try { firstList = !localStorage.getItem(LS_LISTS); } catch (e) { /* treated as first */ }
   if (LIST_ID === 'none') return;
@@ -86,6 +93,7 @@ let firstList = true;   // no list has ever been used on this TV (a new list on 
       if (localStorage.getItem(listKey(base)) === null) localStorage.setItem(listKey(base), old);
       localStorage.removeItem(base);
     });
+    LIST_KEYS.forEach(base => { const raw = localStorage.getItem(listKey(base)), text = raw && plainKeys(raw); if (raw && text !== raw) localStorage.setItem(listKey(base), text); });
     let lists = {};
     try { lists = JSON.parse(localStorage.getItem(LS_LISTS)) || {}; } catch (e) { lists = {}; }
     if (typeof lists !== 'object' || Array.isArray(lists)) lists = {};
@@ -134,6 +142,8 @@ const ICONS = {
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   later: '<path d="M7 4.5h10V20l-5-4-5 4z"/>',
+  guide: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.7h17M3.5 14.3h17M9 9.7V19M14.5 9.7v4.6"/>',
+  fresh: '<rect x="3.5" y="8.5" width="17" height="11" rx="2"/><path d="M12 11.2v5.6M9.2 14h5.6M7 5.5h10"/>',
   laterOn: '<path class="fill" d="M7 4.5h10V20l-5-4-5 4z"/>',
   space: '<path d="M4 10v5.5h16V10"/>',
   del: '<path d="M9 5.5h11.5v13H9L3.5 12z"/><path d="m12.2 9.5 5 5M17.2 9.5l-5 5"/>',
@@ -148,12 +158,14 @@ function ic(name, lead) {
 }
 const CAT_CONT = '▶ Continuar assistindo';
 const CAT_LATER = '🔖 Assistir depois';
+const CAT_EPS = '🆕 Episódios novos';   // of the user's own series
+const CAT_GUIDE = '🗓 Guia dos favoritos';   // not a list of channels: opens the guide (openGuide)
 const CAT_NEW = '🆕 Novidades';   // the one name of what the provider added last, everywhere
 const CAT_ADULT = '🔒 Adultos';
 const CAT_HOME = '🏠 Início';
 const CAT_RECENT = '🕘 Recentes';
 const CAT_ICONS = {};
-CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_LATER] = 'later';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';CAT_ICONS[CAT_RECENT] = 'clock';
+CAT_ICONS[CAT_CONT] = 'play';CAT_ICONS[CAT_LATER] = 'later';CAT_ICONS[CAT_NEW] = 'recent';CAT_ICONS[CAT_EPS] = 'fresh';CAT_ICONS[CAT_GUIDE] = 'guide';CAT_ICONS[CAT_ADULT] = 'lock';CAT_ICONS[CAT_HOME] = 'home';CAT_ICONS[CAT_RECENT] = 'clock';
 // The provider starts every category with its section ("Canais |", "Filmes |", "Séries |"); on screen that prefix says nothing.
 function catPlain(name) { return String(name || '').replace(/^\s*(?:canais|filmes|s[eé]ries)\s*[|:–-]\s*/i, ''); }
 /*
@@ -196,6 +208,9 @@ let RECENT_AFTER = 20000;     // a channel counts as watched after playing this 
  */
 const KEEP = { resume: 800, seen: 600, films: 2800, later: 2000 };   // titles with a stopping point (films and series each), series with watched episodes, watched films, "Assistir depois" (each)
 const NEW_KEEP = 12 * 3600;   // "new" marks survive this long after a visit in the same session (s)
+let STEADY = 60000;            // playing this long, a channel that had fallen counts as back: the retries start over
+let FALLS_MAX = 8, FALLS_IN = 5 * 60 * 1000;   // closed by the provider this often in this time: no longer reopened at once, but as a failure
+let VOD_TIMEOUT = 45000;       // a film or an episode must start, or come back from buffering, within this time
 let QUICK_END = 8000;          // a live stream that ends sooner than this after starting did not really play
 const NEXT_LEAD = 25000;      // the "up next" card appears this long before the end, until the app learns better (see creditsLead)
 // Asking for the next episode this near the end means "the credits are running"; any earlier it teaches nothing.
@@ -249,7 +264,7 @@ const settings = loadJson(LS_SETTINGS, {});
 if (settings.sort !== 'list') settings.sort = 'az';
 if (typeof settings.aspect !== 'number' || !ASPECTS[settings.aspect]) settings.aspect = 0;
 if (settings.liveExt !== 'ts' && settings.liveExt !== 'm3u8') settings.liveExt = '';
-settings.autoPreview = !!settings.autoPreview;
+delete settings.autoPreview;   // an option until 3.16.2
 if (typeof settings.remSound !== 'number' || !(settings.remSound >= 0 && settings.remSound < 7)) settings.remSound = 1;   // the reminder's sound (REM_SOUNDS); 0 = none
 settings.group = settings.group !== false;
 settings.hideEpImages = settings.hideEpImages === true;   // off unless turned on in settings
@@ -283,8 +298,8 @@ const data = {
   live: { items: [], cats: [], raw: [] },
   movies: { items: [], cats: [], loaded: false, loading: false },
   series: { items: [], cats: [], loaded: false, loading: false },
-  epgXml: {},
-  epgCache: {},
+  epgXml: Object.create(null),
+  epgCache: Object.create(null),
   infoCache: {},
   sample: {}
 };
@@ -312,7 +327,7 @@ const player = {
   seekStreak: 0, seekDir: 0, seekAt: 0, tracks: null
 };
 
-const timers = { hero: null, toast: null, overlay: null, epg: null, tab: null, search: null, autoPrev: null, seekFlash: null };
+const timers = { hero: null, toast: null, overlay: null, epg: null, tab: null, search: null, seekFlash: null };
 
 const collator = (window.Intl && Intl.Collator)
   ? new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' }) : null;
@@ -456,33 +471,34 @@ function toggleLater(item) {
 function askList(item, here) {   // here: the list it is held in (inside "Assistir depois" the answer at hand is to take it out)
   if (!item) return;
   if (item.kind === 'live') { toggleFav(item); return; }
-  askConfirm(item.name, '', () => toggleFav(item, true), () => toggleLater(item));
+  const cont = here === CAT_CONT;   // inside "Continuar" the answer at hand is to take it out of there
+  askConfirm(item.name, '', () => toggleFav(item, true), () => toggleLater(item), cont ? () => dropContinue(item) : null);
   setHtml($('confirm-no'), ic(isLater(item) ? 'laterOn' : 'later', true) + (isLater(item) ? 'Tirar de Assistir depois' : 'Assistir depois'));
   setHtml($('confirm-yes'), '<b>' + (isFav(item) ? '★' : '☆') + '</b>' + (isFav(item) ? 'Tirar dos favoritos' : 'Favoritar'));
-  if (here === CAT_LATER) { ui.confirm.yes = false; drawConfirm(); }
+  if (cont) setHtml($('confirm-last'), ic('close', true) + 'Tirar de Continuar');
+  if (here === CAT_LATER) { ui.confirm.at = 0; drawConfirm(); }
 }
 /*
  * Yes / no question over any screen, video included. It does not take the focus: while it is open the
  * keys go only to it (Left/Right choose, OK answers, Back means no), and afterwards the focus is where it was.
  * "Não" is on the left; the answer that does what was asked is on the right and selected at first.
  */
-function askConfirm(text, yesLabel, onYes, onNo) {   // onNo: the left button does something too (askList); Back never does
-  ui.confirm = { yes: true, onYes, onNo, armed: !ok.down };   // opened by holding OK: wait for the release before taking an answer
+function askConfirm(text, yesLabel, onYes, onNo, onLast) {   // onNo: the left button does something too (askList); onLast: a third one, at the right; Back never does
+  ui.confirm = { at: onLast ? 2 : 1, onYes, onNo, onLast, armed: !ok.down };   // opened by holding OK: wait for the release before taking an answer
   $('confirm-text').textContent = text;
   $('confirm-yes').textContent = yesLabel; $('confirm-no').textContent = 'Não';
-  $('confirm').classList.toggle('two', !!onNo);
+  $('confirm').classList.toggle('two', !!onNo); $('confirm').classList.toggle('three', !!onLast);
   drawConfirm();
   $('confirm').classList.remove('hidden');
 }
 function drawConfirm() {
-  $('confirm-yes').classList.toggle('sel', ui.confirm.yes);
-  $('confirm-no').classList.toggle('sel', !ui.confirm.yes);
+  ['confirm-no', 'confirm-yes', 'confirm-last'].forEach((id, i) => { $(id).classList.toggle('sel', ui.confirm.at === i); });
 }
-function answerConfirm(yes) {
+function answerConfirm(at) {   // which button; -1: Back
   const c = ui.confirm;
   ui.confirm = null;
   $('confirm').classList.add('hidden');
-  if (yes) c.onYes(); else if (yes === false && c.onNo) c.onNo();
+  if (at === 1) c.onYes(); else if (at === 0 && c.onNo) c.onNo(); else if (at === 2) c.onLast();
 }
 function refreshFavMarks(item) {
   const fav = isFav(item);
@@ -511,7 +527,10 @@ function refreshFavMarks(item) {
  * selection to its neighbour.
  */
 const stale = { live: false, movies: false, series: false };
-function listsChanged(section) { stale[section] = true; refreshLists(); }
+function listsChanged(section) {
+  stale[section] = true; refreshLists();
+  if (section === 'series') findNewEps(); else if (section === 'live') warmGuide(1500);
+}
 function refreshLists() {
   const tab = ui.tab;
   if (!stale[tab] || ui.detail || ui.search || player.full || !data[tab] || !(tab === 'live' ? data.live.items.length : data[tab].loaded)) return false;
@@ -523,6 +542,7 @@ function refreshLists() {
 // Channels: only the favourites list is built from them (the "recent" list waits for the next visit, so it
 // does not move under the remote while zapping).
 function refreshLive() {
+  if (ui.guide) { refreshGuide(); return; }
   patchCats('live');
   if (ui.live.cat !== CAT_FAV || ui.live.query.trim()) return;
   const box = $('live-chans'), el = document.activeElement, had = !!el && el.parentNode === box;
@@ -756,9 +776,16 @@ function parseApi(buffer) {
   catch (e) { throw new Error('resposta inesperada do servidor', { cause: e }); }
 }
 async function apiGet(action, extra) { return parseApi(await apiBytes(action, extra)); }
+// The entries of a list as the provider sent it: an array, or an object numbered like one. Empty ones are left out,
+// so that a single bad entry never costs the whole list.
+function entriesOf(value) {
+  return (Array.isArray(value) ? value : (value && typeof value === 'object' ? Object.values(value) : [])).filter(e => e && typeof e === 'object');
+}
+// An index whose keys come from the provider: a plain {} already has a "constructor" and a "__proto__".
+const bare = () => Object.create(null);
 function catMap(list) {
-  const map = {};
-  (Array.isArray(list) ? list : []).forEach(c => { map[String(c.category_id)] = c.category_name || 'Sem categoria'; });
+  const map = bare();
+  entriesOf(list).forEach(c => { map[String(c.category_id)] = c.category_name || 'Sem categoria'; });
   return map;
 }
 function liveExt() {
@@ -967,11 +994,11 @@ async function fetchLive(known) {
   if (known && rawSig === known) return { same: true, account, rawSig };
 
   const catList = parseApi(texts[0]), cats = catMap(catList);
-  const parsed = parseApi(texts[1]), streams = Array.isArray(parsed) ? parsed : [];
+  const streams = entriesOf(parseApi(texts[1]));
   if (!streams.length) throw new Error('o provedor não devolveu nenhum canal');
   const sample = {
     live: streams.find(st => st.stream_icon) || streams[0],
-    liveCategory: Array.isArray(catList) ? catList[0] : null
+    liveCategory: entriesOf(catList)[0] || null
   };
   Object.assign(data.sample, sample);
   const items = await mapSliced(streams, (st, i) => ({
@@ -1057,6 +1084,7 @@ function applyPendingLive() {
   ui.focusedLive = null;
   renderAccount();
   if (ui.tab !== 'live') return;
+  if (ui.guide) { refreshGuide(); return; }
   if (!getIndex(data.live.items).cats[ui.live.cat] && ![CAT_ALL, CAT_FAV, CAT_RECENT, CAT_ADULT].includes(ui.live.cat)) ui.live.cat = CAT_ALL;
   patchCats('live');
   updateLiveList((a, b) => a.name === b.name && a.logo === b.logo && !a.variants === !b.variants && (!a.variants || variantLabel(a) === variantLabel(b)));
@@ -1115,7 +1143,7 @@ function schedulePreload() {
 function resetLibrary() {
   data.movies = { items: [], cats: [], loaded: false, loading: false };
   data.series = { items: [], cats: [], loaded: false, loading: false };
-  data.epgXml = {}; data.epgCache = {}; data.infoCache = {};
+  data.epgXml = bare(); data.epgCache = bare(); data.infoCache = {};
   ui.live.cat = CAT_ALL; ui.live.query = '';
   ui.vodState = { movies: { cat: CAT_HOME, query: '' }, series: { cat: CAT_HOME, query: '' } };
   $('live-search').value = ''; $('vod-search').value = '';
@@ -1125,7 +1153,7 @@ const NAME_MAX = 200;
 // A provider name, trimmed and bounded: nothing downstream (regular expressions, layout) sees an arbitrarily long string.
 function cleanName(value, fallback) { return String(value || fallback).trim().slice(0, NAME_MAX) || fallback; }
 const PLOT_MAX = 900, CAST_MAX = 360;   // what a list entry keeps of a series' synopsis (all the banner can show) and cast; the title page fetches the full ones
-const SERIES_FORMAT = 'p900/';   // starts the signature of a saved series list: one saved with shorter synopses counts as changed, once
+const VOD_FORMAT = 'n1/';   // starts the signature of a saved list of films or series: one saved in an older form (names with year and tags) counts as changed, once
 function clip(text, max) {
   text = String(text || '');
   return text.length > max ? text.slice(0, max).replace(/\s+\S*$/, '') + '…' : text;
@@ -1135,11 +1163,11 @@ async function fetchVod(kind, known) {
   const texts = await Promise.all(movies
     ? [apiBytes('get_vod_categories'), apiBytes('get_vod_streams')]
     : [apiBytes('get_series_categories'), apiBytes('get_series')]);
-  const rawSig = (kind === 'series' ? SERIES_FORMAT : '') + (await bytesSig(texts[0])) + '/' + (await bytesSig(texts[1]));
+  const rawSig = VOD_FORMAT + (await bytesSig(texts[0])) + '/' + (await bytesSig(texts[1]));
   if (known && rawSig === known) return { same: true, rawSig };
 
   const cats = catMap(parseApi(texts[0]));
-  const parsed = parseApi(texts[1]), list = Array.isArray(parsed) ? parsed : [];
+  const list = entriesOf(parseApi(texts[1]));
   const sample = {};
   sample[movies ? 'movie' : 'series'] = list[0] || null;
   Object.assign(data.sample, sample);
@@ -1168,10 +1196,16 @@ async function fetchVod(kind, known) {
         tmdb: tmdbOf(v)
       };
     }
-    item.v = P.parseVodName(item.name);
-    return item;
+    return plainName(item);
   });
   return { items, sig: signature(items), rawSig, sample };
+}
+// On screen a title has its name alone: the year, the audio and the quality the provider writes into it are shown in
+// their own places (item.v keeps them).
+function plainName(item) {
+  item.v = P.parseVodName(item.name);
+  item.name = item.v.base || item.name; item.year = item.year || item.v.year || '';
+  return item;
 }
 // Groups and installs a list. A newer call for the same library supersedes an older one still running.
 async function applyVod(kind, rawItems) {
@@ -1182,6 +1216,7 @@ async function applyVod(kind, rawItems) {
   lib.raw = rawItems;
   lib.items = items;
   lib.loaded = true;
+  if (kind === 'series') findNewEps();
   dropStaleIndexes();
   warmIndex(items);
   updateNewDots();
@@ -1218,7 +1253,7 @@ function loadVod(kind, silent) {
           if (data.source !== source || data[kind] !== lib || fresh.same) return;
           lib.rawSig = fresh.rawSig;
           saveCache(kind, fresh);
-          if (fresh.sig !== rec.sig || (kind === 'series' && (rec.rawSig || '').indexOf(SERIES_FORMAT) !== 0)) queueVodSwap(kind, fresh);
+          if (fresh.sig !== rec.sig || (kind === 'series' && (rec.rawSig || '').indexOf(VOD_FORMAT) !== 0)) queueVodSwap(kind, fresh);
         }).catch(() => {});
         return;
       }
@@ -1244,9 +1279,9 @@ function applyM3u(parsed, label) {
   data.account = null;
   data.sample = { m3u: parsed.channels[0] || null };
   resetLibrary();
-  const live = [], movies = [], seriesMap = {}, seriesList = [];
+  const live = [], movies = [], seriesMap = bare(), seriesList = [];
   parsed.channels.forEach((ch, i) => {
-    const url = ch.url || '';
+    const url = ch.url || '', id = urlId(url);   // never the address itself: it can hold the login, and keys are saved and go into the backup
     const isSeries = /\/series\//i.test(url);
     const isMovie = !isSeries && (/\/movie\//i.test(url) || /\.(mp4|mkv|avi|mov)(\?|$)/i.test(url));
     if (isSeries) {
@@ -1259,17 +1294,17 @@ function applyM3u(parsed, label) {
         };
         seriesList.push(s);
       }
-      (s.local[ep.season] || (s.local[ep.season] = [])).push({ id: url, num: ep.episode, title: ep.title, url });
+      (s.local[ep.season] || (s.local[ep.season] = [])).push({ id, num: ep.episode, title: ep.title, url });
     } else if (isMovie) {
-      movies.push({ kind: 'movie', key: 'm:' + url, id: url, url, name: ch.name, logo: ch.logo, cat: ch.group, order: i, adult: looksAdult(0, ch.group, ch.name) });
+      movies.push(plainName({ kind: 'movie', key: 'm:' + id, id, url, name: ch.name, logo: ch.logo, cat: ch.group, order: i, adult: looksAdult(0, ch.group, ch.name) }));
     } else {
-      live.push({ kind: 'live', key: url, id: url, url, name: ch.name, logo: ch.logo, cat: ch.group, epgId: ch.tvgId, order: i, adult: looksAdult(0, ch.group, ch.name) });
+      live.push({ kind: 'live', key: id, id, url, name: ch.name, logo: ch.logo, cat: ch.group, epgId: ch.tvgId, order: i, adult: looksAdult(0, ch.group, ch.name) });
     }
   });
 
   const oldFavs = loadJson(LS_FAVORITES, []);
   if (oldFavs && oldFavs.length) {
-    oldFavs.forEach(u => { favs.live[u] = 1; });
+    oldFavs.forEach(u => { favs.live[urlId(u)] = 1; });
     saveJson(LS_FAVS, favs);
     try { localStorage.removeItem(LS_FAVORITES); } catch (e) {}
   }
@@ -1318,7 +1353,7 @@ function loadXmltv(url) {
       : new TextDecoder('utf-8').decode(bytes);
   }).then(text => {
     data.epgXml = P.parseEPG(text, new Date());
-    if (ui.focusedLive) showLiveInfo(ui.focusedLive);
+    if (ui.guide) drawGuide(); else if (ui.focusedLive) showLiveInfo(ui.focusedLive);
   }).catch(() => {});
 }
 
@@ -1366,6 +1401,7 @@ function afterLoad(message) {
       }, 500);
     }
   }
+  warmGuide(1200);
   toast(message + (ui.seeded ? ' · ' + fmt(ui.seeded) + ' favoritos adicionados' : ''), ui.seeded ? 5000 : 0);
   ui.seeded = 0;
 }
@@ -1383,7 +1419,7 @@ function tmdbOf(v) {
 function catsOfEntry(entry, catNames) {
   const ids = Array.isArray(entry.category_ids) ? entry.category_ids : [];
   if (ids.length < 2) return null;
-  const out = {};
+  const out = bare();
   let n = 0;
   ids.forEach(id => { const name = catNames[String(id)]; if (name && !out[name]) { out[name] = 1; n++; } });
   return n > 1 ? out : null;
@@ -1400,13 +1436,13 @@ function catListOf(item) { return item.cats ? Object.keys(item.cats) : [item.cat
  * when the names or the years also match (posters are reused across titles).
  */
 async function groupVod(raw, kind) {
-  const byName = {}, groups = [];
-  const tmdbNames = {};
+  const byName = bare(), groups = [];
+  const tmdbNames = bare();
   await sliced(raw, it => {
     it.v = it.v || P.parseVodName(it.name);
     it.nameKey = it.nameKey || normalize(it.v.base);
     (byName[it.nameKey] || (byName[it.nameKey] = [])).push(it);
-    if (it.tmdb) (tmdbNames[it.tmdb] || (tmdbNames[it.tmdb] = {}))[it.nameKey] = 1;
+    if (it.tmdb) (tmdbNames[it.tmdb] || (tmdbNames[it.tmdb] = bare()))[it.nameKey] = 1;
   });
 
   await sliced(raw, it => {
@@ -1414,7 +1450,7 @@ async function groupVod(raw, kind) {
   });
   await sliced(raw, it => { if (it.tmdbBad) it.tmdb = ''; });
 
-  const yearSplit = {};
+  const yearSplit = bare();
   await sliced(Object.keys(byName), k => {
     const years = {};
     byName[k].forEach(it => { const y = it.v.year || it.year; if (y) years[y] = 1; });
@@ -1425,7 +1461,7 @@ async function groupVod(raw, kind) {
   const parent = raw.map((_, i) => i);
   const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   const union = (a, b) => { a = find(a); b = find(b); if (a !== b) parent[b] = a; };
-  const firstByTmdb = {}, slots = {};
+  const firstByTmdb = bare(), slots = bare();
   await sliced(raw, (it, i) => {
     it.idx = i;
 
@@ -1478,7 +1514,7 @@ async function groupVod(raw, kind) {
     return a === '' ? 1 : (a === 'dub' ? 2 : (a === 'dual' ? 3 : 4));
   };
   const out = await mapSliced(groups, g => {
-    if (g.list.length === 1) return g.list[0];
+    if (g.list.length === 1) { g.list[0].twin = yearSplit[g.list[0].nameKey]; return g.list[0]; }
     const list = g.list.map(it => {
       const v = it.v;
       return { item: it, label: versionText(v), audio: v.audio, res: v.res, cam: v.cam, ext: v.ext };
@@ -1493,7 +1529,7 @@ async function groupVod(raw, kind) {
     });
     const best = list[0].item;
     const key = (kind === 'movies' ? 'M' : 'S') + g.id;
-    const cats = {};
+    const cats = bare();
     let logo = '';
     let added = 0;
     let anyAdult = false;
@@ -1512,7 +1548,7 @@ async function groupVod(raw, kind) {
       kind: best.kind, key, id: best.id, name: best.v.base, logo, backdrop,
       cat: best.cat, cats, adult: anyAdult, added, order: best.order,
       rating: best.rating, year: best.year || best.v.year, genre: best.genre, plot, cast: best.cast,
-      variants: list, sel: 0
+      variants: list, sel: 0, twin: yearSplit[best.nameKey]   // twin: another title has the same name, from another year
     };
     const wanted = versionPref[key];
     list.forEach((v, n) => {
@@ -1602,6 +1638,7 @@ function redact(value) {
     if (/^(username|password)$/i.test(key)) return '•••';
     return v;
   }, 2) || 'null';
+  if (s.type !== 'xtream') text = text.replace(/(\w+:\/\/)[^/"\s]+[^"\s]*/g, '$1•••');   // an M3U list: its addresses can hold the login
   [s.username, s.password].forEach(secret => {
     if (secret) text = text.split(secret).join('•••').split(encodeURIComponent(secret)).join('•••');
   });
@@ -1717,7 +1754,7 @@ function openDiag() {
     const lib = data[pair[0]];
     const rawList = lib.raw || [];
     if (!rawList.length) return;
-    const byCat = {};
+    const byCat = bare();
     let byName = 0;
     let shown = 0;
     rawList.forEach(i => {
@@ -1738,7 +1775,7 @@ function openDiag() {
     if (groups.length) {
       lines.push('── ' + pair[1] + ': maiores agrupamentos ──');
       groups.forEach(g => {
-        lines.push('  ' + g.name + ' (' + g.variants.length + '): ' + g.variants.slice(0, 6).map(v => v.item.name).join(' | '));
+        lines.push('  ' + g.name + ' (' + g.variants.length + '): ' + g.variants.slice(0, 6).map(v => v.item.name + (g.kind === 'live' ? '' : ' · ' + v.label)).join(' | '));
       });
     }
   });
@@ -1777,7 +1814,7 @@ function closeDiag() {
 function rebuildLive() {
   const raw = data.live.raw || [];
   if (!settings.group) { data.live.items = raw; return; }
-  const groups = {}, out = [];
+  const groups = bare(), out = [];
   raw.forEach(it => {
     const q = P.parseQuality(it.name);
     const id = normalize(q.base);
@@ -1805,7 +1842,7 @@ function rebuildLive() {
     });
     const best = g.list[0].item;
     let logo = '';
-    const cats = {};
+    const cats = bare();
     let anyAdult = false;
     g.list.forEach(v => { if (!logo && v.item.logo) logo = v.item.logo; catListOf(v.item).forEach(c => { cats[c] = 1; }); if (v.item.adult) anyAdult = true; });
     const key = 'g:' + normalize(g.base);
@@ -1932,7 +1969,7 @@ function indexOrder() {
     : (a, b) => a.order - b.order;
 }
 function indexStart(items, sorted) {
-  return { src: items, mode: settings.sort, sorted, visible: [], adult: [], cats: {}, catOrder: [], byKey: {}, hasAdded: false, newest: null, seen: {} };
+  return { src: items, mode: settings.sort, sorted, visible: [], adult: [], cats: bare(), catOrder: [], byKey: bare(), hasAdded: false, newest: null, seen: bare() };
 }
 // Indexes positions [from, to) of the list (category order) and of its sorted copy (everything else).
 function indexRange(idx, from, to) {
@@ -2002,6 +2039,48 @@ async function sortSliced(list, order) {
 }
 function bucketOf(map, kind) { return kind === 'live' ? map.live : (kind === 'movies' ? map.movie : map.series); }
 
+// "Continuar": what was started, but for the titles taken out of there by hand (`h`). Their stopping point stays, so the
+// title page still offers to go on, and watching the title again (saveResume writes a new record) brings it back.
+function continuing(idx, kind) { const map = bucketOf(resume, kind) || {}; return pickByKeys(idx, map).filter(it => !map[it.key].h); }
+function dropContinue(item) {
+  const rec = (item.kind === 'movie' ? resume.movie : resume.series)[item.key];
+  if (!rec) return;
+  rec.h = 1;
+  saveJson(LS_RESUME, resume);
+  toast('"' + item.name + '" saiu de Continuar');
+  listsChanged(item.kind === 'movie' ? 'movies' : 'series');
+}
+
+/*
+ * "Episódios novos das suas séries": the user's series (favourite, "Assistir depois", started or with a watched episode)
+ * with an episode that came in the last EP_NEW and was not watched. The list says only when a series changed; which
+ * episodes are new comes with get_series_info, asked for in the background, one series at a time, only for those that
+ * changed lately and again only when they change (it opens no stream).
+ */
+const newEps = Object.create(null);   // series key -> { a: the change it was asked for, e: ids of its new episodes }
+function mySeries(idx) { return pickByKeys(idx, Object.assign({}, seen, resume.series, later.series, favs.series)); }
+function withNewEps(idx) {
+  return mySeries(idx).filter(it => newEps[it.key] && newEps[it.key].e.some(id => !isSeen(it.key, id))).sort((a, b) => b.added - a.added);
+}
+function findNewEps() { clearTimeout(timers.newEps); timers.newEps = setTimeout(askNewEps, 4000); }
+async function askNewEps() {
+  const lib = data.series, run = ui.newEpsRun = (ui.newEpsRun || 0) + 1;
+  if (!lib.loaded || !data.source || data.source.type !== 'xtream') return;
+  const since = Date.now() / 1000 - EP_NEW, due = mySeries(getIndex(lib.items)).filter(it => it.added > since && (newEps[it.key] || {}).a !== it.added)
+    .sort((a, b) => b.added - a.added).slice(0, 40);
+  let found = false;
+  for (const it of due) {
+    while (document.hidden || Date.now() - (ui.lastKey || 0) < 1500) await new Promise(done => setTimeout(done, 1500));   // never in the way of the remote
+    if (ui.newEpsRun !== run || data.series !== lib) return;
+    try {
+      const eps = [].concat(...Object.values(episodesOf(await apiGet('get_series_info', '&series_id=' + encodeURIComponent(currentVariant(it).id)))));
+      newEps[it.key] = { a: it.added, e: eps.filter(e => e.added > since).map(e => e.id) };
+      if (newEps[it.key].e.length) found = true;
+    } catch (e) { /* asked again the next time */ }
+  }
+  if (found && data.series === lib) listsChanged('series');
+}
+
 function pickByKeys(idx, map) {
   const out = [];
   if (!map) return out;
@@ -2026,12 +2105,14 @@ function buildCats(items, kind) {
   const idx = getIndex(items);
   let order = idx.catSorted;
   const favCount = pickByKeys(idx, bucketOf(favs, kind)).length;
-  const contCount = kind !== 'live' ? pickByKeys(idx, bucketOf(resume, kind)).length : 0;
+  const contCount = kind !== 'live' ? continuing(idx, kind).length : 0, epsCount = kind === 'series' ? withNewEps(idx).length : 0;
   const cats = kind !== 'live' ? [{ name: CAT_HOME, count: '' }] : [];
   if (kind !== 'live' && contCount) cats.push({ name: CAT_CONT, count: contCount });
+  if (epsCount) cats.push({ name: CAT_EPS, count: epsCount });
   if (kind !== 'live') cats.push({ name: CAT_LATER, count: pickByKeys(idx, bucketOf(later, kind)).length });
   cats.push({ name: CAT_FAV, count: favCount });
   if (kind === 'live') {
+    cats.unshift({ name: CAT_GUIDE, count: '' });
     const seenLately = recentChannels(idx).length;
     if (seenLately) cats.push({ name: CAT_RECENT, count: seenLately });
   }
@@ -2069,6 +2150,7 @@ function patchCats(which) {
   });
   if (!touched) return;
   const at = first ? Math.max(0, Array.prototype.indexOf.call(box.children, topRow)) : 0;
+  fitRows(box, CAT_PITCH, CAT_MARKS[box.id], false, true);   // a list shorter than the column grows and shrinks with its rows
   box.__first = Math.max(0, Math.min(at, cats.length - (box.__rows || 1))); box.scrollTop = box.__first * box.__pitch;
   rowMarks(box);
   if (had && document.activeElement.parentNode !== box) focusZone(zoneName(box));
@@ -2154,8 +2236,9 @@ function filterItems(items, cat, query, kind) {
   }
   if (cat === CAT_CONT) {
     const map = bucketOf(resume, kind) || {};
-    return pickByKeys(idx, map).sort((a, b) => ((map[b.key] || {}).t || 0) - ((map[a.key] || {}).t || 0));
+    return continuing(idx, kind).sort((a, b) => ((map[b.key] || {}).t || 0) - ((map[a.key] || {}).t || 0));
   }
+  if (cat === CAT_EPS) return withNewEps(idx);
   return idx.cats[cat] || [];
 }
 
@@ -2171,7 +2254,7 @@ function searchItems(pool, q) {
     const it = pool[i];
     const n = it.norm || (it.norm = normalize(it.name));
     let ok = true;
-    for (let t = 0; t < tokens.length; t++) if (!n.includes(tokens[t])) { ok = false; break; }
+    for (let t = 0; t < tokens.length; t++) if (!n.includes(tokens[t]) && it.year !== tokens[t]) { ok = false; break; }   // "duna 2021": the year is not in the name
     if (!ok) continue;
     if (n.startsWith(tokens[0]) && (tokens.length === 1 || words(n).startsWith(plain))) first.push(it);
     else if (n.includes(' ' + tokens[0])) word.push(it);
@@ -2532,12 +2615,13 @@ function epgCandidates(item) {
   });
   return out.slice(0, 3);
 }
+const EPG_LIMIT = 16;   // programmes asked for per channel: enough for an evening in the guide of the favourites
 function fetchShortEpg(src) {
-  return apiGet('get_short_epg', '&stream_id=' + encodeURIComponent(src.id) + '&limit=8').then(res => {
+  return apiGet('get_short_epg', '&stream_id=' + encodeURIComponent(src.id) + '&limit=' + EPG_LIMIT).then(res => {
     const now = Date.now();
-    const list = (res && Array.isArray(res.epg_listings) ? res.epg_listings : []).map(e => ({
+    const list = entriesOf(res && res.epg_listings).map(e => ({
       title: b64utf8(e.title) || 'Sem título',
-      desc: b64utf8(e.description),
+      desc: clip(b64utf8(e.description), 700),
       start: new Date((+e.start_timestamp) * 1000),
       stop: new Date((+e.stop_timestamp) * 1000)
     })).filter(p => !isNaN(p.start) && !isNaN(p.stop) && p.stop.getTime() > now)
@@ -2555,13 +2639,22 @@ function capInfoCache() {
   if (keys.length <= 60) return;
   keys.slice(0, keys.length - 40).forEach(k => { delete data.infoCache[k]; });
 }
-function capEpgCache() {
-  const keys = Object.keys(data.epgCache);
-  if (keys.length <= 300) return;
+// Programme guide: in memory only, never written to disk.
+// What a guide says now: programmes that ended leave and the next one takes the place of "now".
+function rollEpg(e) {
   const now = Date.now();
-  keys.forEach(k => { if (now - data.epgCache[k].at > 5 * 60 * 1000) delete data.epgCache[k]; });
+  if (e.now && e.now.stop <= now) e.now = null;
+  while (e.upcoming.length && e.upcoming[0].start <= now) { const p = e.upcoming.shift(); if (p.stop > now) e.now = p; }
+  return e;
 }
-// Programme guide: memory only, 5 minutes per channel, never written to disk.
+function epgOf(item) { const e = data.epgCache[currentVariant(item).key]; return e ? rollEpg(e) : null; }
+// An answer is good for five minutes, and for an hour while it still says what is on and what comes next (or while
+// the channel has no guide at all): going through the channels asks for nothing twice.
+function epgFresh(e) {
+  const age = e ? Date.now() - e.at : 1e9;
+  return age < 5 * 60 * 1000 || (age < 60 * 60 * 1000 && (e.none || (!!e.now && e.upcoming.length >= 3)));
+}
+const epgAsked = Object.create(null);   // channel -> who waits for the answer already on its way
 function getEpg(item, callback) {
   if (!item) return;
   const candidates = epgCandidates(item);
@@ -2569,23 +2662,29 @@ function getEpg(item, callback) {
   if (!data.source || data.source.type !== 'xtream') {
     let guide = null;
     candidates.forEach(c => { if (!guide && c.epgId && data.epgXml[c.epgId]) guide = data.epgXml[c.epgId]; });
-    callback(guide ? { now: guide.now, upcoming: guide.upcoming || (guide.next ? [guide.next] : []) } : null);
+    callback(guide ? rollEpg(guide) : null);
     return;
   }
-  const cached = data.epgCache[cur.key];
-  if (cached && Date.now() - cached.at < 5 * 60 * 1000) { callback(cached); return; }
+  const cached = epgOf(item);
+  if (epgFresh(cached)) { callback(cached); return; }
+  if (epgAsked[cur.key]) { epgAsked[cur.key].push(callback); return; }
+  const waiting = epgAsked[cur.key] = [callback], cache = data.epgCache;
+  const done = entry => {
+    delete epgAsked[cur.key];
+    if (entry && data.epgCache === cache) { cache[cur.key] = entry; capEpgCache(); }
+    waiting.forEach(tell => tell(entry));
+  };
   const tryNext = n => {
     fetchShortEpg(candidates[n]).then(entry => {
-      const empty = !entry.now && !entry.upcoming.length;
-      if (empty && n + 1 < candidates.length) { tryNext(n + 1); return; }
-      data.epgCache[cur.key] = entry;
-      capEpgCache();
-      callback(entry);
-    }).catch(() => {
-      if (n + 1 < candidates.length) tryNext(n + 1); else callback(null);
-    });
+      entry.none = !entry.now && !entry.upcoming.length;
+      if (entry.none && n + 1 < candidates.length) tryNext(n + 1); else done(entry);
+    }, () => { if (n + 1 < candidates.length) tryNext(n + 1); else done(null); });
   };
   tryNext(0);
+}
+function capEpgCache() {
+  const keys = Object.keys(data.epgCache);
+  if (keys.length > 300) keys.sort((a, b) => data.epgCache[a].at - data.epgCache[b].at).slice(0, 60).forEach(k => { delete data.epgCache[k]; });   // the oldest go
 }
 
 function showLiveInfo(item) {
@@ -2603,7 +2702,7 @@ function showLiveInfo(item) {
   updatePreviewBadge();
 
   clearTimeout(timers.epg);
-  const cached = data.epgCache[currentVariant(item).key];
+  const cached = epgFresh(epgOf(item));
   if (cached || !data.source || data.source.type !== 'xtream') {
     getEpg(item, guide => { if (ui.focusedLive === item) renderLiveEpg(guide); });
   } else {
@@ -2611,12 +2710,6 @@ function showLiveInfo(item) {
     timers.epg = setTimeout(() => {
       getEpg(item, guide => { if (ui.focusedLive === item) renderLiveEpg(guide); });
     }, 280);
-  }
-  clearTimeout(timers.autoPrev);
-  if (settings.autoPreview && player.item !== item) {
-    timers.autoPrev = setTimeout(() => {
-      if (ui.focusedLive === item && ui.tab === 'live' && !player.full) playItem(item, { full: false });
-    }, 1200);
   }
 }
 
@@ -2857,7 +2950,7 @@ function gotoChannel(item, full) {
   if (ui.search) { clearTimeout(timers.search); ui.search = null; $('vsearch').classList.add('hidden'); setHtml($('sres'), ''); }
   if (ui.detail) { clearTimeout(timers.similar); closeShow(); ui.detail = null; $('detail').classList.add('hidden'); }
   if (!player.full) leaveFullscreenUi();
-  if (ui.tab !== 'live') switchTab('live', false);
+  if (ui.tab !== 'live') switchTab('live', false); else hideGuide();
   ui.live.query = '';
   ui.live.cat = isFav(item) ? CAT_FAV : item.cat;
   renderCats('live'); renderLiveList(false);
@@ -3010,7 +3103,7 @@ function posterMarkup(item, named) {
     (isFav(item) ? '<span class="star">★</span>' : '') + (isLater(item) ? LATER_TAG : '') +
     (watched[item.key] && item.kind === 'movie' ? SEEN_TAG : '') +
     (pct ? '<span class="resume"><i style="width:' + pct + '%"></i></span>' : '') +
-    (named ? '</span><span class="title">' : '<span class="nm">') + escapeHtml(item.name) + '</span>' + (named ? '' : '</span>') + '</button>';
+    (named ? '</span><span class="title">' : '<span class="nm">') + escapeHtml(item.name) + (item.twin && item.year ? ' (' + escapeHtml(item.year) + ')' : '') + '</span>' + (named ? '' : '</span>') + '</button>';
 }
 // The bar on the covers already on screen, after something was watched.
 function syncResumeBars(box) {
@@ -3072,6 +3165,7 @@ function vodCatTitle(cat, kind) {
   if (cat === CAT_FAV) return 'Meus favoritos';
   if (cat === CAT_NEW) return 'Novidades';
   if (cat === CAT_CONT) return 'Continuar assistindo';
+  if (cat === CAT_EPS) return 'Episódios novos das suas séries';
   if (cat === CAT_LATER) return 'Assistir depois';
   if (cat === CAT_ALL) return kind === 'series' ? 'Todas as séries' : 'Todos os filmes';
   return catText(cat);
@@ -3176,7 +3270,7 @@ function vodRails(kind) {
   });
 
   // what was started, what is waiting, what is loved, then the catalogue
-  const rank = r => { const n = [CAT_CONT, CAT_LATER, CAT_FAV].indexOf(r.cat); return n < 0 ? 3 : n; };
+  const rank = r => { const n = [CAT_CONT, CAT_EPS, CAT_LATER, CAT_FAV].indexOf(r.cat); return n < 0 ? 4 : n; };
   return rails.map((r, i) => { r.i = i; return r; })
     .sort((a, b) => (rank(a) - rank(b)) || (a.i - b.i));
 }
@@ -3278,7 +3372,7 @@ function patchRails(anchored) {
     if (zoneName(strip) !== 'rail-' + i) {
       strip.setAttribute('data-zone', 'rail-' + i); strip.setAttribute('data-up', railUp(i)); strip.setAttribute('data-down', 'rail-' + (i + 1));
     }
-    if (rail.cat === CAT_FAV || rail.cat === CAT_CONT || rail.cat === CAT_LATER) patchStrip(o.el, strip, rail);
+    if (rail.cat === CAT_FAV || rail.cat === CAT_CONT || rail.cat === CAT_LATER || rail.cat === CAT_EPS) patchStrip(o.el, strip, rail);
   }
   // the same row stays in view (with the selection elsewhere, a page at its top stays at its top)
   let first = 0;
@@ -3435,6 +3529,7 @@ function vodByKey(key) { return getIndex(data[ui.vod.kind].items).byKey[key] || 
 
 function switchTab(tab, focusContent) {
   const previous = ui.tab;
+  hideGuide();
   ui.tab = tab; ui.strip = null;
   const tabs = document.querySelectorAll('.tab');
   for (let i = 0; i < tabs.length; i++) tabs[i].classList.toggle('active', tabs[i].getAttribute('data-tab') === tab);
@@ -3495,7 +3590,6 @@ function renderSettings() {
   $('set-remind-value').textContent = reminders.length ? fmt(reminders.length) + (reminders.length === 1 ? ' criado' : ' criados') : 'Nenhum';
   $('set-ext-value').textContent = settings.liveExt ? (settings.liveExt === 'm3u8' ? 'HLS (m3u8)' : 'MPEG-TS (ts)')
     : 'Padrão (MPEG-TS)';
-  $('set-autoprev-value').textContent = settings.autoPreview ? 'Ligado' : 'Desligado';
   $('set-remsound-value').textContent = REM_SOUNDS[settings.remSound].label;
   $('set-backup-value').textContent = !fsOk() ? 'Indisponível'
     : backup.failed ? 'Falhou, vai tentar de novo' : 'Automática ligada';
@@ -3541,12 +3635,10 @@ const dRows = rows => rows.map(r => '<i class="d-row">' + r + '</i>').join('');
 const dGrid = (cols, n) => '<div class="d-grid" style="--c:' + cols + '">' + new Array(n + 1).join('<i></i>') + '</div>';
 // films and series as they are laid out: the banner, then the row(s) of covers
 const dVod = (cols, n) => '<div class="d-vod"><u></u>' + dGrid(cols, n) + '</div>';
-const dLive = playing => '<div class="d-live"><div>' + dRows(['Globo', '<b>HBO</b>', 'Telecine']) + '</div>' +
-  '<div class="d-prev' + (playing ? ' play' : '') + '">' + (playing ? ic('play') : 'OK') + '</div></div>';
 const KEY_HELP = [
   ['Nas listas', [
     ['OK', 'No canal abre a prévia; de novo, a tela cheia'],
-    ['Segurar OK', 'Favoritos ou Assistir depois; episódio: assistido'],
+    ['Segurar OK', 'Escolhe em que lista fica; episódio: assistido'],
     ['▶', 'No canal: qualidades, prévia e "A seguir"'],
     ['Voltar', 'Volta um passo; numa lista, vai para a caixa de busca']
   ]],
@@ -3594,13 +3686,6 @@ const SET_INFO = {
     opts: () => [['MPEG-TS', 'Fluxo contínuo de vídeo, com menos atraso em relação à transmissão.', settings.liveExt !== 'm3u8'],
       ['HLS (m3u8)', 'Vídeo entregue em pequenos trechos. Tolera melhor uma rede instável, com um pouco mais de atraso.', settings.liveExt === 'm3u8']]
   },
-  'set-autoprev': {
-    sec: 'Imagem e reprodução',
-    text: ['Controla quando a prévia começa a tocar na lista de canais.'],
-    demo: () => dItem(dLive(false), 'Desligado', !settings.autoPreview) + dItem(dLive(true), 'Ligado', settings.autoPreview),
-    opts: () => [['Ligado', 'A prévia começa sozinha um instante depois de o cursor parar no canal.', settings.autoPreview],
-      ['Desligado', 'A prévia só começa quando você aperta OK no canal.', !settings.autoPreview]]
-  },
   'set-trailer': {
     sec: 'Imagem e reprodução',
     text: ['O trailer abre no aplicativo do YouTube da TV. Cada modelo de TV aceita um jeito diferente de receber o vídeo: se o trailer não abrir, troque de modo e tente de novo.'],
@@ -3638,7 +3723,7 @@ const SET_INFO = {
   'set-remind': {
     sec: 'Lembretes',
     text: ['O lembrete avisa 2 minutos antes de o programa começar, em qualquer tela do app.',
-      'Para criar um, abra as opções do canal na TV ao vivo e escolha um programa em "A seguir".'],
+      'Para criar um, escolha um programa que ainda vai começar: no Guia dos favoritos ou em "A seguir", ao lado do canal.'],
     actions: () => {
       if (!reminders.length) return '<p class="sc-empty">Nenhum lembrete criado.</p>';
       const today = new Date().toDateString();
@@ -3891,6 +3976,28 @@ function setVodVariant(index) {
   closeSide(true); renderShowVersions(); updateDetailButtons();
 }
 
+// The episodes of a get_series_info answer, per season. When the provider does not say when it added one, its date counts.
+function episodesOf(res) {
+  const seasons = bare(), episodes = (res && res.episodes) || {};
+  Object.keys(episodes).forEach(season => {
+    seasons[season] = entriesOf(episodes[season]).map(e => {
+      const info = e.info || {}, date = String(info.release_date || info.releasedate || info.air_date || '');
+      return {
+        id: e.id,
+        num: +e.episode_num || 0,
+        title: e.title || '',
+        ext: e.container_extension || 'mp4',
+        duration: info.duration || '',
+        added: +e.added || (Date.parse(date) || 0) / 1000,
+        plot: String(info.plot || ''),
+        image: fixLogo(info.movie_image || info.cover_big || ''),
+        date,
+        rating: +info.rating || 0
+      };
+    });
+  });
+  return seasons;
+}
 function fillDetail(item, res, switching) {
   let info = res.info || {};
   if (switching && ui.detail.info) {   // same work: keep what is already shown wherever this version says nothing
@@ -3912,23 +4019,7 @@ function fillDetail(item, res, switching) {
   if (item.kind === 'movie') renderFilm();
   else {
     ui.seriesFields = seriesFields(item.name, res);
-    const seasons = {};
-    const episodes = res.episodes || {};
-    Object.keys(episodes).forEach(season => {
-      const list = Array.isArray(episodes[season]) ? episodes[season] : [];
-      seasons[season] = list.map(e => ({
-        id: e.id,
-        num: +e.episode_num || 0,
-        title: e.title || '',
-        ext: e.container_extension || 'mp4',
-        duration: e.info && e.info.duration ? e.info.duration : '',
-        added: +e.added || 0,
-        plot: String((e.info && e.info.plot) || ''),
-        image: fixLogo((e.info && (e.info.movie_image || e.info.cover_big)) || ''),
-        date: String((e.info && (e.info.release_date || e.info.releasedate || e.info.air_date)) || ''),
-        rating: +(e.info && e.info.rating) || 0
-      }));
-    });
+    const seasons = episodesOf(res);
     const about = {};
     (Array.isArray(res.seasons) ? res.seasons : []).forEach(sn => {
       if (sn && sn.season_number !== undefined) about[String(sn.season_number)] = { air: String(sn.air_date || ''), cover: fixLogo(sn.cover_big || sn.cover || ''), overview: String(sn.overview || '').trim() };
@@ -4422,8 +4513,7 @@ function setSeason(k, at) {
   }
   renderShowSeasonText(); renderShowMarks();
   epBox().__of = null;
-  // one row above the chosen one stays in view when there is room: what came before, this one, what comes next
-  d.at = at; d.first = Math.max(0, Math.min(at - 1, eps.length - epSize().n));
+  d.at = at;
   drawEps();
 }
 
@@ -4432,9 +4522,15 @@ function setSeason(k, at) {
  * of synopsis. All sizes are fixed, so the box always holds a whole number of rows and moving the cursor
  * changes two rows; scrolling moves only the inner box, by whole rows. Only the rows on screen and one beyond
  * each edge exist, whatever the length of the season.
+ * The list slides under the cursor like the rows of covers (3.17.0; the owner's request, 29 Dec 2026): the cursor keeps the
+ * second place, with the episode before it and what comes next in view, and only at the start and at the end of the
+ * season does it walk. The place of the list depends on nothing but the episode chosen (epFirst). A step first gives the
+ * tall row's extra height from one row to its neighbour, which moves no other, and then the box slides by one row: a
+ * transform, the compositor's work alone. Anything but a step (another season, coming back from the video) does not slide.
  */
 const EP_ROWS = [{ n: 3, h: 124, big: 168 }, { n: 4, h: 128, big: 178 }, { n: 3, h: 124, big: 168 }], EP_GAP = 10;   // by interface size: rows on screen, height of a row and of the tall one
 const epSize = () => EP_ROWS[settings.uiScale] || EP_ROWS[0];
+const epFirst = (at, count) => Math.max(0, Math.min(at - 1, count - epSize().n));   // the first row on screen
 // The parts of a row, each written on its own, so a row that changes keeps its picture and the focus.
 function epParts(d, e, index, season, short) {
   const key = d.item.key, done = isSeen(key, e.id), part = done ? null : epPart(key, e.id);
@@ -4468,8 +4564,10 @@ function epRowPatch(el, p) {
 }
 function drawEps() {
   const d = ui.detail, zone = $('sh-eps'), box = epBox(), list = d.seasons[d.season], s = epSize(), of = d.item.key + '|' + d.season;
+  d.first = epFirst(d.at, list.length);
+  const other = box.__of !== of, slide = !other && Math.abs(d.first - box.__first) === 1 && zone.contains(document.activeElement);
   const from = Math.max(0, d.first - 1), to = Math.min(list.length, d.first + s.n + 1), have = {};
-  if (box.__of !== of) {   // another season (or series): the list is another one
+  if (other) {   // another season (or series): the list is another one
     box.__of = of; setHtml(box, '');
     const pic = h => 'height:' + (h - 28) + 'px;width:' + Math.round((h - 28) * 16 / 9) + 'px';
     zone.style.height = (s.n - 1) * (s.h + EP_GAP) + s.big + 'px';
@@ -4493,7 +4591,11 @@ function drawEps() {
     el.style.top = i * (s.h + EP_GAP) + (i > d.at ? s.big - s.h : 0) + 'px'; el.style.height = (big ? s.big : s.h) + 'px';
     if (el.__big !== big) { el.__big = big; el.children[1].style.cssText = box.__pic[big ? 1 : 0]; }
   }
-  box.style.transform = 'translateY(' + (-d.first * (s.h + EP_GAP)) + 'px)';
+  if (other || box.__first !== d.first) {
+    box.style.transition = !slide ? 'none' : keyRepeat ? 'transform .1s linear' : '';   // with the arrow held the list keeps up with the cursor
+    box.style.transform = 'translateY(' + (-d.first * (s.h + EP_GAP)) + 'px)';
+    box.__first = d.first;
+  }
   setMarks(zone, d.first > 0, d.first + s.n < list.length);
   epPicturesSoon(box);
 }
@@ -4502,8 +4604,7 @@ function showEp(index, focus) {
   const d = ui.detail, list = d && d.seasons && d.seasons[d.season];
   if (!list || !list.length) return false;
   index = Math.max(0, Math.min(list.length - 1, index));
-  const n = epSize().n, first = Math.max(0, Math.min(index < d.first ? index : (index > d.first + n - 1 ? index - n + 1 : d.first), list.length - 1));
-  if (index !== d.at || first !== d.first || !epBox().firstChild) { d.at = index; d.first = first; drawEps(); }
+  if (index !== d.at || !epBox().firstChild) { d.at = index; drawEps(); }
   const row = epBox().querySelector('[data-ep="' + index + '"]');
   if (focus && row !== document.activeElement) row.focus({ preventScroll: true });
   $('sh-eps').scrollTop = 0;
@@ -4721,6 +4822,223 @@ function showAfterPlayer() {
   showEp(p.index, true);
 }
 
+/* ---------- guide of the favourites ----------
+ * The owner's favourite channels one under the other, with what is on now and what comes next side by side (3.17.0; his
+ * request, 29 Dec 2026: he likes to go through the channels to see what is on). It is a state of the live screen (class
+ * `guiding`), not a layer: the preview, the full screen and everything about playback stay the same, and the one
+ * connection too. Nothing is opened to draw it.
+ * - Entered from the first category of the live screen. OK on what is on now previews the channel, OK again opens the
+ *   full screen, as in the channel list; OK on a later programme creates or removes its reminder.
+ * - What is selected is a row and a moment (`t`): going up and down keeps the moment. `from` is the time at the left edge.
+ * - Only the rows on screen exist; one that stays is the same element, and its programmes are written only when they
+ *   change (`__cells`).
+ * - The programmes of the favourites are asked for in the background when the app opens (warmGuide), so the guide and the
+ *   channel sheets are ready before they are looked at.
+ */
+const HALF_HOUR = 30 * 60 * 1000, GUIDE_DAY = 24 * 60 * 60 * 1000;
+const GUIDE_SPAN = [150, 180, 120];   // minutes on screen, per interface size
+const GUIDE_COL = 320;                // width of the channels' column (CSS: .grow .gch)
+const GUIDE_PIC = [292, 340, 236];    // height of the preview, per interface size
+const GUIDE_MAX = 120;                // favourites whose guide is kept ready
+const halfHour = t => Math.floor(t / HALF_HOUR) * HALF_HOUR;
+const guideChannels = () => filterItems(data.live.items, CAT_FAV, '', 'live');
+
+// Asks for the programmes of the favourites, two channels at a time, the rows on screen first. Those already known cost
+// nothing, so it is called whenever something may be missing.
+function warmGuide(wait) {
+  clearTimeout(timers.warm);
+  timers.warm = setTimeout(() => {
+    const run = ui.warmRun = (ui.warmRun || 0) + 1;
+    ui.warmedAt = Date.now(); ui.warmFailed = new Set();
+    if (!data.source || data.source.type !== 'xtream' || document.hidden) return;
+    const left = new Set(guideChannels().slice(0, GUIDE_MAX));
+    const next = () => {
+      if (ui.warmRun !== run || document.hidden) return;
+      const g = ui.guide, seen = g ? g.list.slice(g.top, g.top + g.rows).filter(it => left.has(it)) : [];
+      const item = seen[0] || left.values().next().value;
+      if (!item) return;
+      left.delete(item);
+      if (epgFresh(epgOf(item))) { next(); return; }
+      getEpg(item, entry => {
+        if (!entry) ui.warmFailed.add(item.key);
+        if (ui.guide && !player.full) drawGuide();
+        setTimeout(next, 60);
+      });
+    };
+    next(); next();
+  }, wait);
+}
+
+function openGuide() {
+  const list = guideChannels(), on = list.indexOf(player.item) !== -1 ? player.item : ui.focusedLive;
+  ui.guide = { list, row: Math.max(0, list.indexOf(on)), top: 0, rows: 1, t: Date.now(), from: 0, els: new Map() };
+  $('screen-live').classList.add('guiding'); $('guide').classList.remove('hidden');
+  layoutLive(); layoutGuide();
+  warmGuide(0);
+  if (!guideFocus()) focusZone('tabs');
+}
+// Out of the guide, without drawing the lists that come back (closeGuide does).
+function hideGuide() {
+  if (!ui.guide) return false;
+  ui.guide = null;
+  $('screen-live').classList.remove('guiding', 'bare'); $('guide').classList.add('hidden');
+  setHtml($('g-rows'), '');
+  layoutLive();
+  return true;
+}
+function closeGuide() {
+  if (!hideGuide()) return;
+  renderCats('live'); renderLiveList(false); stale.live = false;
+  const item = ui.focusedLive, row = item && ensureLiveRendered(item);
+  if (row) $('live-chans').__last = row;
+  if (item) showLiveInfo(item);
+  if (!focusEl($('live-cats').querySelector('[data-cat="' + cssEscape(CAT_GUIDE) + '"]'))) focusZone('live-cats');
+}
+function layoutGuide() {
+  const g = ui.guide, box = $('g-rows');
+  const width = box.clientWidth - GUIDE_COL, room = $('guide').clientHeight - box.offsetTop - 12;
+  g.rows = Math.max(1, Math.floor(room / 84)); g.pitch = Math.floor(room / g.rows);
+  g.span = (GUIDE_SPAN[settings.uiScale] || GUIDE_SPAN[0]) * 60000; g.px = width / g.span;   // pixels per millisecond
+  box.style.height = (g.rows * g.pitch) + 'px'; box.style.setProperty('--g-row', (g.pitch - 8) + 'px');
+  $('g-line').style.height = (g.rows * g.pitch) + 'px';
+  $('screen-live').classList.toggle('bare', !g.list.length && !player.item);
+  $('g-empty').classList.toggle('hidden', g.list.length > 0); $('g-info').classList.toggle('hidden', !g.list.length); $('g-ruler').classList.toggle('hidden', !g.list.length);
+  box.__above = null; box.__below = null;
+  placeMarks(box, ['g-up', 'g-down'], g.rows * g.pitch);
+  drawGuide();
+}
+
+// The day of a channel from the half hour in course on, with no holes: programmes (`p`), and stretches without one.
+function guideCells(item) {
+  const base = halfHour(Date.now()), end = base + GUIDE_DAY, out = [];
+  let e;
+  if (data.source && data.source.type === 'xtream') e = epgOf(item); else getEpg(item, entry => { e = entry; });
+  if (!e && data.source && data.source.type === 'xtream' && !ui.warmFailed.has(item.key)) return [{ a: base, b: end, wait: true }];
+  let at = base;
+  (e ? (e.now ? [e.now] : []).concat(e.upcoming) : []).forEach(p => {
+    const b = +p.stop;
+    let a = Math.max(+p.start, at);
+    if (b <= a || a >= end) return;
+    if (a > Date.now() || a - at <= 3 * 60000) {   // before what is on now nothing is drawn; a few minutes without a programme are not worth a box
+      if (a - at > 3 * 60000) out.push({ a: at, b: a }); else a = at;
+    }
+    out.push({ a, b, p }); at = b;
+  });
+  if (at < end) out.push({ a: at, b: end });
+  return out;
+}
+function guideCell(item, t) { const cells = guideCells(item); return cells.find(c => c.a <= t && c.b > t) || cells[0]; }
+const guideItem = () => ui.guide.list[ui.guide.row];
+const guideOnNow = c => c.a <= Date.now() && c.b > Date.now();
+
+function guideCellsHtml(item) {
+  const g = ui.guide, to = g.from + g.span;
+  return guideCells(item).filter(c => c.b > g.from && c.a < to).map(c => {
+    const x = Math.round((Math.max(c.a, g.from) - g.from) * g.px), w = Math.round((Math.min(c.b, to) - g.from) * g.px) - x - 6;
+    const on = !!c.p && hasReminder(item.key, +c.p.start);
+    return '<button class="gcell' + (c.p ? '' : ' none') + (c.wait ? ' wait' : '') + (guideOnNow(c) ? ' now' : '') + (on ? ' on' : '') + (w < 64 ? ' thin' : '') +
+      '" data-focusable data-a="' + c.a + '" style="left:' + x + 'px;width:' + Math.max(w, 8) + 'px">' +
+      '<span class="gt">' + (c.wait ? '' : (c.p ? (on ? ic('bell', true) : '') + escapeHtml(c.p.title) : 'Sem programação')) + '</span>' +
+      (c.p ? '<span class="gh">' + formatClock(c.p.start) + (w > 190 ? ' – ' + formatClock(c.p.stop) : '') + '</span>' : '') + '</button>';
+  }).join('');
+}
+function drawGuide() {
+  const g = ui.guide, box = $('g-rows'), base = halfHour(Date.now());
+  const had = box.contains(document.activeElement);
+  if (g.from < base) g.from = base;
+  if (g.t < Date.now()) g.t = Date.now();
+  g.row = Math.max(0, Math.min(g.row, g.list.length - 1));
+  g.top = Math.max(0, Math.min(Math.max(g.row - g.rows + 1, Math.min(g.top, g.row)), g.list.length - g.rows));
+  const shown = g.list.slice(g.top, g.top + g.rows), keep = new Set(shown.map(it => it.key));
+  g.els.forEach((el, key) => { if (!keep.has(key)) { el.remove(); g.els.delete(key); } });
+  shown.forEach((item, i) => {
+    let el = g.els.get(item.key);
+    if (!el) {
+      addHtml(box, 'beforeend', '<div class="grow"><div class="gch"><span class="logo">' + escapeHtml(initialOf(item.name)) + (item.logo ? logoImg(item.logo, 'src') : '') +
+        '</span><span class="gn">' + escapeHtml(item.name) + '</span></div><div class="gcells"></div></div>');
+      g.els.set(item.key, el = box.lastElementChild);
+    }
+    el.style.top = (i * g.pitch) + 'px';
+    el.classList.toggle('at', g.top + i === g.row);
+    el.classList.toggle('playing', player.item === item);
+    const html = guideCellsHtml(item);
+    if (el.__cells !== html) { el.__cells = html; setHtml(el.lastElementChild, html); }
+  });
+  setMarks(box, g.top > 0, g.top + g.rows < g.list.length);
+  if (g.ruled !== g.from) {   // the hours over the programmes
+    g.ruled = g.from;
+    let html = '';
+    for (let t = g.from; t < g.from + g.span; t += HALF_HOUR) html += '<span style="left:' + Math.round(GUIDE_COL + (t - g.from) * g.px) + 'px">' + formatClock(new Date(t)) + '</span>';
+    setHtml($('g-ruler'), html);
+  }
+  const line = Date.now() - g.from;
+  $('g-line').classList.toggle('hidden', !g.list.length || line < 0 || line > g.span);
+  $('g-line').style.left = Math.round($('g-rows').offsetLeft + GUIDE_COL + line * g.px) + 'px';
+  if (had) guideFocus(); else guideInfo();
+}
+function guideFocus() {
+  const g = ui.guide, item = guideItem(), row = item && g.els.get(item.key);
+  if (!row) return false;
+  const el = row.querySelector('[data-a="' + guideCell(item, g.t).a + '"]') || row.querySelector('.gcell');
+  if (!el) return false;
+  el.focus({ preventScroll: true });
+  guideInfo();
+  return true;
+}
+// Over the programmes: what is selected, whole.
+function guideInfo() {
+  const g = ui.guide, item = guideItem();
+  if (!item) return;
+  const c = guideCell(item, g.t), p = c.p, now = guideOnNow(c), mins = p ? Math.round((+p.start - Date.now()) / 60000) : 0;
+  if (ui.focusedLive !== item) { ui.focusedLive = item; showPreviewCover(item); }
+  const put = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  put('g-chan', item.name + (item.variants ? '  ·  ' + variantLabel(item) : ''));
+  put('g-title', p ? p.title : (c.wait ? 'Carregando a programação…' : 'Sem programação neste horário'));
+  put('g-time', p ? formatClock(p.start) + ' – ' + formatClock(p.stop) : '');
+  put('g-left', !p ? '' : (now ? minutesLeft(p.stop - Date.now()) : 'começa em ' + (mins < 60 ? Math.max(1, mins) + ' min' : Math.floor(mins / 60) + 'h' + (mins % 60 ? ' ' + mins % 60 + 'min' : ''))));
+  put('g-desc', p ? p.desc || '' : '');
+  $('g-info').classList.toggle('long', $('g-title').offsetHeight > 60);   // two lines of title: the synopsis gives one
+  $('g-pill').classList.toggle('hidden', !p || !now);
+  $('g-prog').classList.toggle('hidden', !p || !now);
+  if (p && now) $('g-bar').style.width = progressOf(p) + '%';
+  $('g-rem').className = !p || now ? 'hidden' : 'rem-act';
+  $('g-when').classList.toggle('on', !!p && !now && hasReminder(item.key, +p.start));
+}
+function guideMove(dir) {
+  const g = ui.guide, item = guideItem();
+  if (!item) { if (dir === 'up') focusZone('tabs'); return; }
+  if (dir === 'up' || dir === 'down') {
+    if (dir === 'up' && g.row === 0) { focusZone('tabs'); return; }
+    g.row = Math.min(g.list.length - 1, g.row + (dir === 'up' ? -1 : 1));
+  } else {
+    const cells = guideCells(item), at = cells.findIndex(c => c.a <= g.t && c.b > g.t), c = cells[at + (dir === 'right' ? 1 : -1)];
+    if (!c || (dir === 'right' && !c.p && at + 2 >= cells.length)) return;   // beyond the last programme there is nothing
+    g.t = guideOnNow(c) ? Date.now() : c.a + Math.min(5 * 60000, (c.b - c.a) / 2);   // a little into it: the other channels start theirs a few minutes apart
+    if (c.a < g.from) g.from = Math.max(halfHour(Date.now()), halfHour(c.a));
+    else if (c.a > g.from + g.span - 45 * 60000) g.from = halfHour(c.a) - HALF_HOUR;   // it comes into view with room for its name
+  }
+  drawGuide();
+}
+function guideOk() {
+  const item = guideItem();
+  if (!item) return;
+  const c = guideCell(item, ui.guide.t);
+  if (guideOnNow(c)) {
+    if (player.item === item) enterFullscreen(); else { playItem(item, { full: false, list: ui.guide.list }); drawGuide(); }
+  } else if (c.p) { toggleReminder(item, c.p); drawGuide(); }
+}
+// The favourites changed, or the list of channels did: the same rows, but for those that came or went.
+function refreshGuide() {
+  const g = ui.guide, at = guideItem(), key = at && at.key;
+  g.list = guideChannels();
+  const i = g.list.findIndex(it => it.key === key);
+  if (i !== -1) g.row = i;
+  const had = $('g-rows').contains(document.activeElement) || document.activeElement === document.body;
+  layoutGuide();
+  if (had && !guideFocus()) focusZone('tabs');
+}
+function guideTick() { const g = ui.guide; if (g.t <= Date.now() + 60000) g.t = Date.now(); drawGuide(); }
+
 /* ---------- backup ----------
  * Favourites, progress, watched marks, recent channels, reminders and settings
  * are copied to a file in the TV's own storage whenever they change (at most
@@ -4810,7 +5128,7 @@ function backupValues() {
       const key = localStorage.key(i), cut = key.indexOf('@');
       if (cut < 0 ? !BACKUP_GLOBAL.includes(key) : !LIST_KEYS.includes(key.slice(0, cut))) continue;
       const raw = localStorage.getItem(key);
-      if (raw !== null) out[key] = raw;
+      if (raw !== null) out[key] = cut < 0 ? raw : plainKeys(raw);   // no list address, not even in what an old version saved
     }
   } catch (e) { /* storage unavailable */ }
   return out;
@@ -4862,7 +5180,7 @@ function backupApply(text) {
     else if (!plain(value)) continue;
     if (base === 'mugarIptv.favs' && !(plain(value.live) && plain(value.movie) && plain(value.series))) continue;
     if ((base === 'mugarIptv.resume' || base === 'mugarIptv.later') && !(plain(value.movie) && plain(value.series))) continue;
-    good.push([key, raw]);
+    good.push([key, perList ? plainKeys(raw) : raw]);
   }
   if (!good.length) return false;
   try { good.forEach(pair => { localStorage.setItem(pair[0], pair[1]); }); } catch (e) { return false; }
@@ -4970,6 +5288,13 @@ function applyUiScale() {
  */
 function layoutLive() {
   const box = $('preview'), col = box.parentNode;
+  if (ui.guide) {
+    const h = GUIDE_PIC[settings.uiScale] || GUIDE_PIC[0];
+    box.style.width = Math.round(h * 16 / 9) + 'px'; box.style.height = h + 'px';
+    $('guide').style.setProperty('--g-pic', Math.round(h * 16 / 9) + 'px'); $('guide').style.setProperty('--g-top', (h + 6) + 'px');
+    if (player.item && !player.full) applyRect(previewRect());
+    return;
+  }
   const top = (box.getBoundingClientRect().top - col.getBoundingClientRect().top) / uiScale();
   const room = col.clientHeight - $('live-info').offsetHeight - top;
   if (!(room > 120) || !col.clientWidth) return;
@@ -5051,7 +5376,7 @@ function playItem(item, opts) {
     player.openTimer = setTimeout(() => {
       if (player.item === item && !player.started) onPlaybackError('não abriu em ' + (OPEN_TIMEOUT / 1000) + ' s', true);
     }, OPEN_TIMEOUT);
-  }
+  } else player.openTimer = setTimeout(() => { if (player.item === item && !player.started) onPlaybackError('não abriu em ' + (VOD_TIMEOUT / 1000) + ' s', true); }, VOD_TIMEOUT);
 
   if (player.usingAv) startAvPlay(); else startHtml5();
 }
@@ -5077,7 +5402,10 @@ function onPlaybackStarted() {
     clearTimeout(timers.recent);
     timers.recent = setTimeout(() => { if (player.item === playing && player.started) noteRecent(playing); }, RECENT_AFTER);
   }
-  ui.retryCount = 0;
+  // the count of retries starts over only once it has played for a while: one that keeps falling is given up in the end
+  const back = player.item;
+  clearTimeout(timers.steady);
+  timers.steady = setTimeout(() => { if (player.item === back && player.started) ui.retryCount = 0; }, STEADY);
   player.autoCycle = false;
   clearTimeout(player.openTimer);
   setLoading(false);
@@ -5164,7 +5492,9 @@ function onLiveEnded() {
   if (!item || player.failed) return;
   const ran = player.started && player.startedAt ? Date.now() - player.startedAt : 0;
   if (ran < QUICK_END) ui.endedFast = (ui.endedFast || 0) + 1; else ui.endedFast = 0;
-  if (!player.started || ui.endedFast >= 3) { ui.endedFast = 0; onPlaybackError('transmissão encerrada', true); return; }
+  const now = Date.now(), falls = ((ui.falls || {}).key === item.key ? ui.falls.at : []).concat(now).filter(t => now - t < FALLS_IN);
+  ui.falls = { key: item.key, at: falls };
+  if (!player.started || ui.endedFast >= 3 || falls.length > FALLS_MAX) { ui.endedFast = 0; onPlaybackError('transmissão encerrada', true); return; }
   const entry = auditPlayback('queda', item, 'transmissão encerrada');
   entry.act = 'Reconectou na mesma qualidade';
   clearTimeout(player.openTimer);
@@ -5541,6 +5871,10 @@ function startAvPlay() {
         if (player.token !== token) return;
         if (player.full && !player.started && item.kind !== 'live') setLoading(true, 'Carregando…');
 
+        if (item.kind !== 'live' && player.started) {
+          clearTimeout(player.stallTimer);
+          player.stallTimer = setTimeout(() => { if (player.token === token && !player.paused) onPlaybackError('sinal parou', true); }, VOD_TIMEOUT);
+        }
         if (item.kind === 'live' && player.started) {
           clearTimeout(player.stallTimer);
           player.stallTimer = setTimeout(() => { if (player.token === token) onPlaybackError('sinal parou', true); }, STALL_TIMEOUT);
@@ -5776,7 +6110,7 @@ function enterFullscreen() {
 // before anything of it is seen.
 function drawnUnseen() { if (document.body.classList.contains('fullscreen')) ui.unseen = true; }
 function drawUnseen() {
-  if (!ui.unseen) return;
+  if (!ui.unseen || ui.guide) return;
   ui.unseen = false;
   if (ui.tab === 'live') { layoutLive(); renderCats('live'); renderLiveList(false); }
   else if (ui.tab !== 'settings') { renderCats('vod'); renderVod(false); }
@@ -5797,6 +6131,14 @@ function leaveFullscreenUi() {
   }
   if (ui.tab === 'live') {
     refreshLists();   // a favourite marked during the video: the favourites list shows it
+    if (ui.guide) {   // back on the channel that was playing
+      const at = ui.guide.list.indexOf(player.item);
+      if (at !== -1) ui.guide.row = at;
+      ui.guide.t = Date.now(); ui.guide.from = 0;
+      drawGuide();
+      if (!guideFocus()) focusZone('tabs');
+      return;
+    }
     const item = player.item || ui.focusedLive;
     const row = item && ensureLiveRendered(item);
     if (row) row.focus();
@@ -6290,7 +6632,7 @@ function zoneOf(el) {
 function zoneName(zone) { return zone.getAttribute('data-zone') || zone.getAttribute('data-zone-item'); }
 function zoneEl(name) {
   if (name === '@main') {
-    name = ui.tab === 'live' ? 'live-chans' : (ui.tab === 'settings' ? 'settings' : (vodHomeActive() ? 'rail-0' : 'vod-grid'));
+    name = ui.tab === 'live' ? (ui.guide ? 'guide' : 'live-chans') : (ui.tab === 'settings' ? 'settings' : (vodHomeActive() ? 'rail-0' : 'vod-grid'));
     const el = zoneEl(name);
     if (el && zoneItems(el).length) return el;
     name = ui.tab === 'live' ? 'live-cats' : 'vod-cats';
@@ -6320,6 +6662,7 @@ function focusZone(name) {
   const zone = zoneEl(name);
   if (!zone || !isVisible(zone)) return false;
   if (name === 'sh-eps') return showEp(ui.detail.at, true);
+  if (zone.id === 'g-rows') return guideFocus();
   const items = zoneItems(zone);
   if (!items.length) return false;
   const has = el => !!el && Array.prototype.indexOf.call(items, el) !== -1;
@@ -6367,6 +6710,7 @@ function move(dir) {
   const current = document.activeElement;
   const zone = zoneOf(current);
   if (!zone) { focusDefault(); return; }
+  if (zone.id === 'g-rows') { guideMove(dir); return; }
   if (isSeries() && !player.full && moveShow(dir, zone)) return;
   const items = zoneItems(zone);
   const i = Array.prototype.indexOf.call(items, current);
@@ -6524,6 +6868,7 @@ function activate(el, fromMouse) {
   if (name === 'live-cats' || name === 'vod-cats') {
     const cat = el.getAttribute('data-cat');
     if (name === 'live-cats') {
+      if (cat === CAT_GUIDE) { openGuide(); return; }
       ui.live.cat = cat; saveLast(); renderCats('live'); renderLiveList(false);
       if (!focusZone('live-chans')) focusZone('live-cats');
     } else {
@@ -6532,6 +6877,7 @@ function activate(el, fromMouse) {
     }
     return;
   }
+  if (name === 'guide') { guideOk(); return; }
   if (name === 'live-chans') {
     const item = liveByKey(el.getAttribute('data-key'));
     if (!item) return;
@@ -6647,6 +6993,7 @@ function longPress(el) {
   const zone = zoneOf(el);
   const name = zone ? zoneName(zone) : '';
   if (name === 'live-chans') toggleFav(liveByKey(el.getAttribute('data-key')));
+  else if (name === 'guide') toggleFav(guideItem());
   else if (isSeries() && !player.full && ui.detail.seasons && (name === 'sh-seasons' || (name === 'sh-side' && el.hasAttribute('data-season')))) {
     markSeason(el.getAttribute('data-season'));
     if (name === 'sh-side') patchSide(el);
@@ -6703,20 +7050,9 @@ function openSearch(scope) {
   order.forEach(kind => {
     if (kind !== 'live' && !data[kind].loaded) loadVod(kind, true).then(() => { if (ui.search) renderSearch(); });
   });
-  if (order.includes('live')) prefetchFavEpg();
+  if (order.includes('live')) warmGuide(300);   // the search looks into the guide of the favourites too
 }
 
-function prefetchFavEpg() {
-  const queue = pickByKeys(getIndex(data.live.items), favs.live).slice(0, 40);
-  const step = () => {
-    const item = queue.shift();
-    if (!item || !ui.search) return;
-    const cached = data.epgCache[currentVariant(item).key];
-    if (cached && Date.now() - cached.at < 5 * 60 * 1000) { step(); return; }
-    getEpg(item, () => { setTimeout(step, 120); });
-  };
-  step();
-}
 function closeSearch() {
   clearTimeout(timers.search);
   const scope = ui.search ? ui.search.scope : '';
@@ -6863,7 +7199,7 @@ function searchLive(q) {
   for (let i = 0; i < idx.visible.length; i++) {
     const it = idx.visible[i];
     if (seen[it.key]) continue;
-    const e = data.epgCache[currentVariant(it).key];
+    const e = epgOf(it);
     if (!e) continue;
     const progs = [];
     if (e.now && e.now.stop > now) progs.push({ p: e.now, label: 'agora: ' });
@@ -7436,9 +7772,9 @@ function onKeyDown(event) {
   }
   if (ui.confirm) {
     event.preventDefault();
-    if (code === KEY.LEFT || code === KEY.RIGHT) { ui.confirm.yes = code === KEY.RIGHT; drawConfirm(); }
-    else if (code === KEY.ENTER) { if (!event.repeat && ui.confirm.armed) { ok.down = false; ok.long = true; answerConfirm(ui.confirm.yes); } }
-    else if (code === KEY.BACK || code === KEY.ESC) answerConfirm(null);
+    if (code === KEY.LEFT || code === KEY.RIGHT) { ui.confirm.at = Math.max(0, Math.min(ui.confirm.onLast ? 2 : 1, ui.confirm.at + (code === KEY.RIGHT ? 1 : -1))); drawConfirm(); }
+    else if (code === KEY.ENTER) { if (!event.repeat && ui.confirm.armed) { ok.down = false; ok.long = true; answerConfirm(ui.confirm.at); } }
+    else if (code === KEY.BACK || code === KEY.ESC) answerConfirm(-1);
     return;
   }
   if (ui.reminder && (code === KEY.UP || code === KEY.DOWN) && ui.reminder.length > 1) {
@@ -7644,7 +7980,7 @@ function openChannelPanel() {
   showOverlay('menu');
   const now = Date.now();
   openPanel('chans', 'Canais · ' + fmt(list.length), list.slice(from, to).map(c => {
-    const e = data.epgCache[currentVariant(c).key];
+    const e = epgOf(c);
     const prog = e && e.now && e.now.stop > now ? e.now.title : '';
     return '<button class="panel-item chan-pick' + (c === item ? ' active' : '') + '" data-focusable data-chan="' + escapeHtml(c.key) + '">' +
       '<span class="n">' + escapeHtml(c.name) + '</span>' + (prog ? '<span class="p">' + escapeHtml(prog) + '</span>' : '') + '</button>';
@@ -7669,6 +8005,7 @@ function goBack() {
   if (ui.search) { searchBack(); return; }
   const zone = zoneOf(document.activeElement);
   const name = zone ? zoneName(zone) : '';
+  if (name === 'guide' || (ui.guide && !ui.guide.list.length)) { closeGuide(); return; }
   if (name === 'set-card' && $(ui.setId)) { ui.remAll = 0; focusEl($(ui.setId)); showSetCard(ui.setId); return; }
   if ((name === 'live-quals' || name === 'live-preview' || name === 'live-next') && focusZone('live-chans')) return;
   if (name === 'live-chans' || name === 'live-search') {
@@ -7830,10 +8167,6 @@ function bindUi() {
     saveSettings(); renderSettings(); showSetCard('set-remsound');
     playRemSound(settings.remSound);
   });
-  $('set-autoprev').addEventListener('click', () => {
-    settings.autoPreview = !settings.autoPreview;
-    saveSettings(); renderSettings();
-  });
   $('set-epimg').addEventListener('click', () => {
     settings.hideEpImages = !settings.hideEpImages;
     saveSettings(); renderSettings();
@@ -7892,6 +8225,7 @@ function bindUi() {
       if (Date.now() - (ui.lastRefresh || 0) > REFRESH_EVERY) setTimeout(refreshCatalog, 3000);
       remoteDue();   // back on screen: the owner may have changed this TV's list meanwhile
       liveConnect();
+      warmGuide(2500);
     }
   });
   setInterval(() => {
@@ -7926,13 +8260,12 @@ function tick() {
   checkReminders(date.getTime());
 
   if ((!player.item || player.ended) && !ui.reminder && $('setup').classList.contains('hidden') && date.getTime() - (ui.lastKey || splashAt) > SAVER_AFTER) showSaver(date, now, day);
+  if (Date.now() - (ui.warmedAt || 0) > 10 * 60 * 1000) warmGuide(0);
+  if (ui.guide) { if (!player.full && ui.tab === 'live') guideTick(); return; }
   if (ui.tab === 'live' && ui.focusedLive && !player.full) {
-    const epgKey = currentVariant(ui.focusedLive).key;
-    const cached = data.epgCache[epgKey];
-    if (cached && cached.now) {
-      if (cached.now.stop.getTime() <= Date.now()) { delete data.epgCache[epgKey]; showLiveInfo(ui.focusedLive); }
-      else $('info-now-bar').style.width = progressOf(cached.now) + '%';
-    }
+    const e = data.epgCache[currentVariant(ui.focusedLive).key], was = e && e.now;
+    if (was && epgOf(ui.focusedLive).now === was) $('info-now-bar').style.width = progressOf(was) + '%';
+    else if (was) showLiveInfo(ui.focusedLive);   // it ended: the next one is on
   }
 }
 

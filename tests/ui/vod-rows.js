@@ -35,7 +35,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     for (const kind of ['movies', 'series']) {
       await p.evaluate(([sc, kind]) => { settings.uiScale = sc; applyUiScale(); ui.vodState[kind].cat = CAT_HOME; ui.vodState[kind].query = ''; switchTab(kind, true); }, [sc, kind]); await sleep(600);
       const h = await look();
-      check(kind + ' home: banner on top, ' + want + ' whole row(s) under it' + tag, !!h.hero && h.rows === want && h.cut === 0 && h.hero.b <= h.box.t + 1 && h.box.b <= h.colBottom + 1 && h.box.b <= 1080 && h.heroTitle === h.focus && h.heroTitle !== '', h);
+      check(kind + ' home: banner on top, ' + want + ' whole row(s) under it' + tag, !!h.hero && h.rows === want && h.cut === 0 && h.hero.b <= h.box.t + 1 && h.box.b <= h.colBottom + 1 && h.box.b <= 1080 && h.heroTitle === h.focus.replace(/ \(\d{4}\)$/, '') && h.heroTitle !== '', h);
       check(kind + ' home: the banner takes its share and the covers stay close to 2:3' + tag, h.hero.h > 250 && h.hero.h > (sc === 1 ? 0.45 : 0.7) * h.box.h && h.ratio > 1.4 && h.ratio < 1.6, { hero: h.hero.h, box: h.box.h, ratio: h.ratio });
       check(kind + ' home: arrows on the heading line, never over the covers' + tag, h.marks.length === 1 && h.marksOverCovers === 0 && h.marksOnHead, h.marks);
       // down: the next row takes the place, still whole; the banner follows the selected title

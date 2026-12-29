@@ -136,7 +136,7 @@
    * within 24 h is dropped while reading.
    */
   function parseEPG(text, now) {
-    const guide = {};
+    const guide = Object.create(null);   // named by the list: a plain {} already has a "constructor"
     if (!text) return guide;
     now = now || new Date();
     const horizon = now.getTime() + 24 * 60 * 60 * 1000;

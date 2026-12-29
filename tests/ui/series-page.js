@@ -82,6 +82,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(s => { if (ui.detail) closeDetail(); settings.uiScale = s; applyUiScale(); }, sc);
     await open('Série U'); await forget(); await key('ArrowDown', 2); const one = await at();
     check('one season: from the tabs straight to the episodes (size ' + sc + ')', one.zone === 'sh-eps' && one.ep === '0', one);
+    await p.evaluate(() => { const st = document.createElement('style'); st.textContent = '#sh-eps .in { transition: none !important; }'; document.head.appendChild(st); });   // where each step ends; the slide itself: episode-slide.js
     const seen0 = []; let bad = 0; for (let i = 0; i < 39; i++) { await p.keyboard.press('ArrowDown'); const r = await rows(); if (r.cut || r.n !== r.want || +r.big !== i + 1 || r.gaps !== '10' || r.scrolled || r.dom > r.want + 2 || r.text || !r.inScreen) { bad++; if (bad < 3) seen0.push(r); } }
     check('40 episodes: whole rows at every step, the cursor always on a tall one (size ' + sc + ')', !bad, seen0);
     await key('ArrowDown'); check('stops at the last one (size ' + sc + ')', (await at()).ep === '39');

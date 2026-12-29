@@ -53,7 +53,8 @@ assert.strictEqual(guide['globo.br'].now.stop.getTime(), new Date('2026-12-13T16
 assert.strictEqual(guide['globo.br'].next.title, 'Vale a Pena');
 assert.strictEqual(guide['esporte.br'].now.title, 'Futebol ao vivo');
 assert.strictEqual(guide['esporte.br'].next, null);
-assert.deepStrictEqual(parseEPG('', now), {});
+assert.deepStrictEqual(Object.keys(parseEPG('', now)), []);
+assert.strictEqual(parseEPG('', now).constructor, undefined);   // a channel may be called anything
 assert.strictEqual(
   parseXmltvTime('20261213120000 +0000').getTime(),
   new Date('2026-12-13T09:00:00-03:00').getTime()

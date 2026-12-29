@@ -302,6 +302,12 @@ try {
   for (let i = 0; i < 6; i++) locked = (await api('login', { auth: 'errada' + i }, { headers: { 'CF-Connecting-IP': '203.0.113.9' } })).status;
   const tries = snapshot(server).tries.find(t => t.until > 0);
   check('five wrong passwords lock that address, for 15 minutes the first time', locked === 429 && !!tries && tries.until - Math.floor(Date.now() / 1000) > 800);
+  // many tries at the same moment (each is counted before the password is looked at) and tries sent by a page of another site
+  const from = ip => ({ headers: { 'CF-Connecting-IP': ip } });
+  const burst = await Promise.all(Array.from({ length: 40 }, (_, i) => api('login', { auth: 'junto' + i }, from('203.0.113.10')).then(r => r.status)));
+  check('forty wrong passwords at once: five answers, the rest refused', burst.filter(s => s === 401).length === 5 && burst.filter(s => s === 429).length === 35, burst.join());
+  const plain = []; for (let i = 0; i < 7; i++) plain.push((await api('login', { auth: 'x' }, { headers: { 'Content-Type': 'text/plain', 'CF-Connecting-IP': '203.0.113.11' } })).status);
+  check('another site cannot spend the owner\'s tries', plain.every(s => s === 415) && (await api('login', { auth: 'x' }, from('203.0.113.11'))).status === 401, plain.join());
   check('the owner, from another address, is not locked out', (await api('login', { auth: 'x' }, { headers: { 'CF-Connecting-IP': '192.0.2.44' } })).status === 401);
   await page.fill('#login-pass', PASS); await page.click('#login-go');
   await page.waitForSelector('#view-main:not(.hidden)', { timeout: 30000 });

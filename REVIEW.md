@@ -93,7 +93,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    few of its screenshots.
 8. **Screen sweep.** Run `npm run sweep 0`, `npm run sweep 1` and
    `npm run sweep 2` (normal, reduced, enlarged: all three, always). It
-   photographs every screen and state into `tests/sweep/out/` (about 73
+   photographs every screen and state into `tests/sweep/out/` (about 113
    shots per size); `OLD_TV=1` does the same in the 2021 TV's engine, and
    `npm run test:old` compares the two. Look at all of them,
    a few at a time, as a user would on the TV, and note:
@@ -120,7 +120,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    - any new list, or new thing the user can mark, gets a case in that test in the same change.
    - on the TV: favourite and unfavourite in "Início", in a category and in "Favoritos"; open and close a title page; go
      along a row of "Início" to its end and back, press by press and with the arrow held (`row-slide` checks the places,
-     only the TV shows whether the slide is smooth).
+     only the TV shows whether the slide is smooth); the same along a season (`episode-slide`).
 10. **Remote server and portal.** Read `remote/README.md` and check each point of "Protection against
    outsiders" and "Data safety" against the code (`remote/src/worker.js`, `remote/public/portal.js`):
    - every owner endpoint needs a session; device endpoints need the TV's token; nothing readable without
@@ -142,6 +142,33 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Guide of the favourites and what an outside review found, 29 December 2026 (3.17.0).** Another AI reviewed the project; each of
+its claims was reproduced before anything was changed, and the owner chose what to do (what he refused is in `CLAUDE.md`, "Open
+items"). Confirmed and fixed, each with a test:
+
+- One empty entry in the provider's answer, or a channel called "constructor", left the TV with no channels at all.
+- A channel closed by the provider every few seconds was reopened for ever (40 falls, 41 opens); a film that never opened
+  waited for ever.
+- The login of an M3U list was in the backup file and on the diagnostics screen (never on an Xtream list, which is the owner's).
+- Portal: 60 wrong passwords at the same time were all checked before the lock; another site could spend the owner's tries.
+  **He has to redeploy.**
+- `js/compat.js` and `css/old.css` were missing from the list of packaged files; `tests/repo-check.js` now compares the
+  list with what the page loads.
+- The UI scripts now run in the 2021 TV's engine on GitHub too.
+
+New: the guide, its programmes loaded in the background, new episodes of the user's series, a title out of "Continuar", the
+list of episodes that slides. Found while looking at the pictures: the column of categories did not grow when a category came
+in while it was on screen (`patchCats` measures again now).
+
+- Measured with the CPU slowed 6x: open the guide 30 ms, one channel down 6 ms, one programme aside 7 ms, one episode down 8 ms
+  (medians); the slide of the episodes adds about 7 ms of work to a step. The other times of `npm run perf` are those of 3.16.2,
+  measured side by side on the same machine (one run alone varies up to twice: compare several). The guide of 100 favourites arrives in 3 s from the test provider. Four long rounds: 837 nodes after the first
+  and after the last.
+- Checks: 35 UI scripts in today's engine and 34 in Chromium 76, 113 screens per size in both engines, server and portal, CodeQL with
+  the two known results. The comparison found the preview 20 px out of place on the 2021 TV: a hidden item after the last
+  column. **A new item in a row goes before its last visible one** (`gaps.js` says so).
+- **When reviewing: anything new on the live screen must be tried with the guide open** (`ui.guide`).
 
 **Full review, 28 December 2026 (3.16.2),** after a week of requests (3.13.0 to 3.16.1).
 

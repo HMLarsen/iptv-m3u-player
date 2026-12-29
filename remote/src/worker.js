@@ -103,23 +103,23 @@ function bearer(request) {
 const addressOf = request => request.headers.get('CF-Connecting-IP') || 'local';
 
 /* ---------- wrong tries, counted per network address: a stranger guessing locks out only himself ---------- */
+// Each try is counted before the password is looked at, in one statement: any number of tries sent at the same moment
+// still gives at most MAX_FAILS answers. A right password erases the count (`cleared`).
 async function tries(db, kind, request) {
-  const who = await sha256('try|' + kind + '|' + addressOf(request));
-  const row = await db.prepare('SELECT fails, until, locks, last FROM tries WHERE who = ?').bind(who).first();
-  return { who, row, wait: row && row.until > now() ? row.until - now() : 0 };
-}
-async function failed(db, t) {
-  const fresh = !t.row || now() - t.row.last > LOCK_MAX;   // a day without mistakes starts over
-  const fails = (fresh ? 0 : t.row.fails) + 1, locks = fresh ? 0 : t.row.locks;
-  const lock = fails >= MAX_FAILS;
-  const until = lock ? now() + Math.min(LOCK_MAX, LOCK_BASE * Math.pow(2, locks)) : 0;
-  await db.batch([
-    db.prepare('DELETE FROM tries WHERE last < ?').bind(now() - 2 * LOCK_MAX),
-    db.prepare('INSERT INTO tries (who, fails, until, locks, last) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(who) DO UPDATE SET fails = ?2, until = ?3, locks = ?4, last = ?5')
-      .bind(t.who, lock ? 0 : fails, until, lock ? locks + 1 : locks, now()),
+  const who = await sha256('try|' + kind + '|' + addressOf(request)), at = now();
+  const done = await db.batch([
+    db.prepare('DELETE FROM tries WHERE last < ?').bind(at - 2 * LOCK_MAX),
+    db.prepare(`INSERT INTO tries (who, fails, until, locks, last) VALUES (?1, 1, 0, 0, ?2)
+      ON CONFLICT(who) DO UPDATE SET last = ?2,
+        fails = CASE WHEN until > ?2 THEN MAX(fails, ?3) + 1 WHEN until > 0 OR ?2 - last > ?4 THEN 1 ELSE fails + 1 END,
+        until = CASE WHEN until > ?2 THEN until WHEN until = 0 AND ?2 - last <= ?4 AND fails + 1 >= ?3 THEN ?2 + MIN(?4, ?5 << MIN(locks, 7)) ELSE 0 END,
+        locks = CASE WHEN until > ?2 THEN locks WHEN ?2 - last > ?4 THEN 0 WHEN until = 0 AND fails + 1 >= ?3 THEN locks + 1 ELSE locks END
+      RETURNING fails, until`).bind(who, at, MAX_FAILS, LOCK_MAX, LOCK_BASE),
   ]);
+  const row = done[1].results[0];
+  return { who, wait: row.fails > MAX_FAILS ? Math.max(1, row.until - at) : 0 };
 }
-const cleared = (db, t) => t.row ? db.prepare('DELETE FROM tries WHERE who = ?').bind(t.who).run() : null;
+const cleared = (db, t) => db.prepare('DELETE FROM tries WHERE who = ?').bind(t.who).run();
 const lockedOut = wait => json({ error: 'muitas tentativas erradas; espere ' + Math.ceil(wait / 60) + ' min' }, 429);
 
 /* ---------- sessions ---------- */
@@ -207,17 +207,20 @@ async function owner(request, env, ctx, path) {
     return json(account ? { setup: true, salt: account.salt, iter: account.iter } : { setup: false });
   }
   if (method !== 'POST') return json({ error: 'not found' }, 404);
+  // a page of another site can only send plain text here without asking first (and it is never allowed): it cannot
+  // spend the owner's tries for him
+  if (!/^application\/json\b/i.test(request.headers.get('Content-Type') || '')) return json({ error: 'pedido inválido' }, 415);
   const body = await readBody(request);
   if (body.tooBig) return json({ error: 'pedido grande demais' }, 413);
   const data = body.value;
   if (!data) return json({ error: 'pedido inválido' }, 400);
 
   if (path === 'setup') {
+    if (await db.prepare('SELECT id FROM account WHERE id = 1').first()) return json({ error: 'a conta já existe' }, 409);
     const t = await tries(db, 'setup', request);
     if (t.wait) return lockedOut(t.wait);
-    if (await db.prepare('SELECT id FROM account WHERE id = 1').first()) return json({ error: 'a conta já existe' }, 409);
     // without SETUP_CODE (deleted after the account is made) nobody can ever create one
-    if (!env.SETUP_CODE || !same(String(data.code || ''), String(env.SETUP_CODE))) { await failed(db, t); return json({ error: 'código de instalação errado' }, 403); }
+    if (!env.SETUP_CODE || !same(String(data.code || ''), String(env.SETUP_CODE))) return json({ error: 'código de instalação errado' }, 403);
     if (!blob(data.salt, 64) || !blob(data.auth, 64) || !blob(data.vault, 256) || !(data.iter >= 100000 && data.iter <= 5000000)) return json({ error: 'dados inválidos' }, 400);
     const made = await db.prepare('INSERT OR IGNORE INTO account (id, salt, iter, auth_hash, vault) VALUES (1, ?, ?, ?, ?)').bind(data.salt, Math.floor(data.iter), await sha256(data.auth), data.vault).run();
     if (!made.meta || !made.meta.changes) return json({ error: 'a conta já existe' }, 409);
@@ -228,7 +231,7 @@ async function owner(request, env, ctx, path) {
     const t = await tries(db, 'login', request);
     if (t.wait) return lockedOut(t.wait);
     const account = await db.prepare('SELECT auth_hash, vault FROM account WHERE id = 1').first();
-    if (!account || !blob(data.auth, 64) || !same(await sha256(data.auth), account.auth_hash)) { await failed(db, t); return json({ error: 'senha errada' }, 401); }
+    if (!account || !blob(data.auth, 64) || !same(await sha256(data.auth), account.auth_hash)) return json({ error: 'senha errada' }, 401);
     await cleared(db, t);
     return json({ session: await openSession(db), vault: account.vault });
   }
@@ -251,13 +254,13 @@ async function owner(request, env, ctx, path) {
     const t = await tries(db, 'login', request);
     if (t.wait) return lockedOut(t.wait);
     const account = await db.prepare('SELECT auth_hash FROM account WHERE id = 1').first();
-    if (!blob(data.old, 64) || !same(await sha256(data.old), account.auth_hash)) { await failed(db, t); return json({ error: 'senha atual errada' }, 401); }
+    if (!blob(data.old, 64) || !same(await sha256(data.old), account.auth_hash)) return json({ error: 'senha atual errada' }, 401);
+    await cleared(db, t);
     if (!blob(data.salt, 64) || !blob(data.auth, 64) || !blob(data.vault, 256) || !(data.iter >= 100000 && data.iter <= 5000000)) return json({ error: 'dados inválidos' }, 400);
     await db.batch([
       db.prepare('UPDATE account SET salt = ?, iter = ?, auth_hash = ?, vault = ? WHERE id = 1').bind(data.salt, Math.floor(data.iter), await sha256(data.auth), data.vault),
       db.prepare('DELETE FROM sessions WHERE token_hash <> ?').bind(await sha256(session)),
     ]);
-    await cleared(db, t);
     ring(env, ctx, { closeOwners: true });
     return json({ ok: true });
   }

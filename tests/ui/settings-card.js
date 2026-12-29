@@ -42,11 +42,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => focusEl(document.getElementById('set-keys')));
   check('shortcuts card', (await p.evaluate(() => document.querySelectorAll('#set-card .sc-keys li').length)) >= 9);
   // the drawn example follows the value
-  await p.evaluate(() => focusEl(document.getElementById('set-autoprev')));
+  await p.evaluate(() => focusEl(document.getElementById('set-group')));
   const before = await p.evaluate(() => document.querySelector('#set-card .d-item.on span').textContent + '/' + document.querySelector('#set-card .sc-now b').textContent + '/' + document.querySelector('#set-card .sc-opts .on dt').textContent);
   await p.keyboard.press('Enter'); await sleep(200);
   const after = await p.evaluate(() => document.querySelector('#set-card .d-item.on span').textContent + '/' + document.querySelector('#set-card .sc-now b').textContent + '/' + document.activeElement.id);
-  check('example and value follow the change', before !== after && /set-autoprev$/.test(after), before + ' -> ' + after);
+  check('example and value follow the change', before !== after && /set-group$/.test(after), before + ' -> ' + after);
   await p.keyboard.press('Enter'); await sleep(150);
   // reminders: into the card, delete one, delete all (two presses), Back returns to the option
   await p.evaluate(() => focusEl(document.getElementById('set-remind'))); await sleep(150);

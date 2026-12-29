@@ -27,10 +27,12 @@ trust_anchor: []
 
 # list of files in web project (.html,.css etc) and resources
 files:
+  - css/old.css
   - css/style.css
   - icon.png
   - index.html
   - js/app.js
+  - js/compat.js
   - js/qr.js
   - js/parser.js
   - logo.png

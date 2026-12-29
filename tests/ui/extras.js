@@ -37,11 +37,11 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
     playItem(it, { full: true, list }); await wait(1200); showOverlay('menu'); await wait(300);
     const box = document.getElementById('player-menu'), kids = [...box.children], star = box.querySelector('[data-action="fav"]');
     const br = box.getBoundingClientRect(), icons = [...box.querySelectorAll('.side')], lastRight = icons[icons.length - 1].getBoundingClientRect().right, lastIsIcon = box.lastElementChild === icons[icons.length - 1], sides = icons.map(x => x.getAttribute('data-action')).join(), groupGap = Math.round(icons[0].getBoundingClientRect().left - icons[0].previousElementSibling.getBoundingClientRect().right);
-    const was = isFav(it); star.focus(); activate(star); await wait(150); if (ui.confirm) answerConfirm(true);   // removing asks first
+    const was = isFav(it); star.focus(); activate(star); await wait(150); if (ui.confirm) answerConfirm(1);   // removing asks first
     await wait(250);
     const now = document.getElementById('player-menu').querySelector('[data-action="fav"]');
     const res = { last: lastIsIcon, text: star.textContent, label: star.getAttribute('aria-label'), rightGap: Math.round(br.right - lastRight), gapBefore: groupGap, sides, first: document.getElementById('player-menu').querySelector('button').getAttribute('data-action'), toggled: isFav(it) !== was, redrawn: now.classList.contains('on') === isFav(it), focusKept: document.activeElement === now };
-    activate(now); await wait(150); if (ui.confirm) answerConfirm(true); await wait(200);
+    activate(now); await wait(150); if (ui.confirm) answerConfirm(1); await wait(200);
     return res;
   });
   check('icon buttons (format, star, signal) anchored right, apart from the rest', menu.last && menu.text.length === 1 && !!menu.label && menu.rightGap <= 12 && menu.gapBefore > 60 && menu.sides === 'aspect,fav,signal', JSON.stringify(menu));

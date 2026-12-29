@@ -88,6 +88,9 @@ A forgotten password cannot be reset: the vault key is lost with it. Delete the 
 - Wrong passwords (and set-up codes) are counted per network address (the address Cloudflare reports, which
   a client cannot choose): 5 wrong, then a lock of 15 minutes that doubles each time, up to 24 hours. A
   stranger guessing locks out only himself, not the owner.
+- Each try is counted before the password is looked at, in one statement (`tries`): any number of them sent at the
+  same moment still gets five answers. The owner's endpoints take JSON only, so a page of another site cannot send
+  wrong passwords from the owner's own address to lock him out.
 - Each guess also costs the guesser 600,000 PBKDF2 rounds, and the server never holds anything that would let
   a guess be checked offline.
 - The set-up code works only while there is no account. **After creating the account, delete it:**

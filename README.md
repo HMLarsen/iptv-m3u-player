@@ -42,6 +42,10 @@ arrows, OK and Back; there are no colour-button functions.
   reopened automatically (every 10 s, then 30 s) for up to 5 minutes.
 - MPEG-TS by default, with HLS as a per-channel fallback.
 - Reopens on the last channel and category.
+- **Guide of the favourites** (first entry of the categories): the favourite channels one under the other with
+  what is on now and what comes next, hour by hour, and the preview beside the programme selected. OK on what is on
+  opens the preview, OK again the full screen; OK on a later programme sets its reminder; holding OK takes the channel out of
+  the favourites. The programmes of the favourites are loaded in the background as soon as the app opens.
 
 **Movies and series**
 - One layout for "Início" and for every category: the banner of the
@@ -138,6 +142,10 @@ arrows, OK and Back; there are no colour-button functions.
   at different points of a series do not lose their place.
 - **Spoilers:** Ajustes → "Esconder spoilers de episódio não visto"
   hides picture and synopsis of the episodes not watched yet.
+- **"Episódios novos das suas séries":** a row in "Início" (and a category) with the series you follow (favourite, "Assistir
+  depois", started) that got an episode in the last 7 days you have not watched.
+- **Out of "Continuar assistindo":** hold OK on a title there. The point where it stopped is kept; watching it again brings it back.
+- **The list of episodes slides under the cursor**, like the rows of covers: the episode before stays in view.
 - **Arrows on lists:** every list that scrolls (channels, categories,
   films, series, episodes, settings) shows a small floating arrow at the
   edge where there is more to see; category lists never cut a row.
@@ -226,7 +234,7 @@ design, the protection against outsiders, backups and the protocol.
 |---|---|---|---|
 | Channel, movie and series catalogue | IndexedDB | no expiry | Shown from cache on launch and re-fetched in the background; repeated every hour while the app stays open and on resume. A changed list is swapped in when nothing is playing. "Reload list" clears it. |
 | Account info (expiry date) | with the channel catalogue | no expiry | Every launch. |
-| Programme guide (now / next) | memory | 5 minutes per channel | Re-fetched when the channel is focused after that, or as soon as the current programme ends. Never written to disk. |
+| Programme guide | memory | 5 minutes per channel, up to 1 hour while it still covers what is on and the next three programmes | The favourites are loaded in the background when the app opens and kept fresh; other channels when focused. Never written to disk. |
 | Synopsis, cast, seasons, episodes | memory | until the app closes | Fetched the first time a title is opened. |
 | Artwork | the TV browser's HTTP cache | set by the image server | Automatic. |
 | Favourites, resume points, watched episodes, reminders, settings, last channel, chosen quality/version, error history | localStorage | permanent (size-capped) | User actions and normal use. |

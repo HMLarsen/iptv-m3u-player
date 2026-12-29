@@ -34,6 +34,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // series: open title pages
     await p.evaluate(() => switchTab('series', true)); await sleep(300);
     await p.evaluate(async () => { const list = data.series.items.filter(i => !i.adult); for (let i = 0; i < 12; i++) { openDetail(list[i % list.length]); await new Promise(r => setTimeout(r, 120)); closeDetail(); } });
+    // the guide of the favourites: in and out, every channel, hours to the right and back; a long season up and down
+    await p.evaluate(async () => { switchTab('live', true); const v = getIndex(data.live.items).visible; for (let i = 0; i < 60; i++) favs.live[v[i * 4].key] = 1; for (let n = 0; n < 6; n++) { openGuide(); for (let i = 0; i < 60; i++) { guideMove(i % 6 === 5 ? 'right' : 'down'); if (i % 10 === 9) await new Promise(r => setTimeout(r, 30)); } closeGuide(); }
+      switchTab('series', true); openDetail(data.series.items.find(x => x.name.indexOf('Série U') === 0)); await new Promise(r => setTimeout(r, 700)); focusZone('sh-eps'); for (let i = 0; i < 80; i++) { showEp(ui.detail.at + (i < 40 ? 1 : -1), true); if (i % 8 === 7) await new Promise(r => setTimeout(r, 40)); } closeDetail(); });
     // catalogue revalidation
     await p.evaluate(() => { ui.lastRefresh = 0; refreshCatalog(); }); await sleep(1500);
     await p.evaluate(() => switchTab('live', true)); await sleep(300);

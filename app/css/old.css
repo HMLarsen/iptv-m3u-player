@@ -53,8 +53,6 @@
 .no-fgap .d-item > :not(:last-child) { margin-bottom: 8px; }
 .no-fgap .d-screen > :not(:last-child) { margin-bottom: 6px; }
 .no-fgap .d-row > :not(:last-child) { margin-right: 5px; }
-.no-fgap .d-live > :not(:last-child) { margin-right: 8px; }
-.no-fgap .d-live > div:first-child > :not(:last-child) { margin-bottom: 5px; }
 .no-fgap .sc-keys > :not(:last-child) { margin-bottom: 6px; }
 .no-fgap .sc-keys li > :not(:last-child) { margin-right: 12px; }
 .no-fgap .sc-steps > :not(:last-child) { margin-bottom: 10px; }
@@ -95,6 +93,8 @@
 .no-fgap #un-act > :not(:last-child) { margin-right: 16px; }
 .no-fgap #un-sim > :not(:last-child) { margin-right: 16px; }
 .no-fgap .ui-big .film #sh-act > :not(:last-child) { margin-right: 12px; }
+.no-fgap #g-when > :not(:last-child) { margin-right: 16px; }
+.no-fgap .gch > :not(:last-child) { margin-right: 14px; }
 /* inset */
 .no-inset #app { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset .chan .logo img { top: 0; right: 0; bottom: 0; left: 0; }
@@ -155,3 +155,5 @@
 .no-fgap .pair-card > .pair-text { margin-right: 0; }
 .no-fgap #pair-code { margin-left: 56px; }
 .no-fgap .sc-act.all > .ico { margin-right: calc(16px + .42em); }   /* a loose text beside it; .42em is the icon's own margin */
+/* the third answer of the question is hidden most of the time: no space kept for it */
+.no-fgap #confirm:not(.three) #confirm-yes { margin-right: 0; }

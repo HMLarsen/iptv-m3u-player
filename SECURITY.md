@@ -5,8 +5,9 @@
 - The list URL, which contains the provider username and password. It lives
   in the TV's local storage, and encrypted on the owner's remote server
   (`remote/`), which cannot read it. It is
-  never written to the disk cache, the error history or the diagnostics
-  screen.
+  never written to the disk cache, the error history, the backup or the diagnostics
+  screen. In an M3U list every address can hold the login: what is saved of its
+  channels and titles is a hash of the address (`tests/ui/odd-lists.js`).
 - Provider data (names, artwork addresses, guide, synopses). It is treated
   as untrusted: it is escaped before reaching the page, and
   `tests/ui/hostile.js` checks that.
@@ -15,7 +16,8 @@
   encrypted lists and names; the owner's password and the keys never reach it;
   each TV's key is agreed with the portal (ECDH) and the TV's QR code holds
   nothing secret. Wrong passwords lock the address that typed them, with locks
-  that double up to a day. Nothing is readable without the password. Details
+  that double up to a day; a try is counted before the password is checked, so many at
+  once do not pass, and other sites cannot spend the owner's tries. Nothing is readable without the password. Details
   and the limits of the free plan: `remote/README.md`, "Protection against
   outsiders".
 

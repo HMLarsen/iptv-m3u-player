@@ -33,6 +33,23 @@
 
     <!-- ================= Live TV ================= -->
     <main id="screen-live" class="screen">
+      <!-- guide of the favourites: it takes the place of the three columns, and the preview goes to its top right corner.
+           First here, so that the preview stays the last item of the row (margins of old.css) -->
+      <section id="guide" class="hidden">
+        <div id="g-info">
+          <p id="g-chan"></p>
+          <h2 id="g-title"></h2>
+          <div id="g-when"><span id="g-pill" class="pill">AGORA</span><span id="g-time"></span><span id="g-left"></span><span id="g-rem"></span></div>
+          <div id="g-prog" class="progress"><div id="g-bar"></div></div>
+          <p id="g-desc"></p>
+        </div>
+        <div id="g-ruler"></div>
+        <i id="g-line"></i>
+        <div id="g-rows" data-zone="guide" data-up="tabs"></div>
+        <i id="g-up" class="more-rows up hidden"></i><i id="g-down" class="more-rows down hidden"></i>
+        <p id="g-empty" class="empty hidden">Nenhum canal favorito ainda. Segure OK em um canal para favoritar.</p>
+      </section>
+
       <aside class="col-cats">
         <div id="live-cats" class="list" data-zone="live-cats" data-up="tabs" data-right="live-chans"></div>
         <i id="lc-up" class="more-rows up hidden"></i><i id="lc-down" class="more-rows down hidden"></i>
@@ -150,9 +167,6 @@
           </button>
           <button class="setting" id="set-ext" data-focusable>
             <span class="s-title">Formato do stream ao vivo</span><span class="s-value" id="set-ext-value"></span>
-          </button>
-          <button class="setting" id="set-autoprev" data-focusable>
-            <span class="s-title">Prévia automática do canal</span><span class="s-value" id="set-autoprev-value"></span>
           </button>
           <button class="setting" id="set-trailer" data-focusable>
             <span class="s-title">Trailer no YouTube</span><span class="s-value" id="set-trailer-value"></span>
@@ -412,7 +426,7 @@
   <div id="confirm" class="hidden">
     <div class="confirm-card">
       <p id="confirm-text"></p>
-      <div class="confirm-btns"><span id="confirm-no">Não</span><span id="confirm-yes" class="sel"></span></div>
+      <div class="confirm-btns"><span id="confirm-no">Não</span><span id="confirm-yes" class="sel"></span><span id="confirm-last"></span></div>
       <small id="confirm-hint">Voltar para cancelar</small>
     </div>
   </div>
