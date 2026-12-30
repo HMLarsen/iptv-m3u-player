@@ -10,6 +10,9 @@ Overview and install steps are in `README.md`.
 - **After every change, check whether it needs a step in `REVIEW.md` (the full review) and a line in the
   docs (`README.md`, this file, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`), and do it in the same
   change.** The owner should never have to ask for it.
+- **Commit straight to `main`, never to a branch of your own** (owner's rule, 30 Dec 2026). A branch or a pull request only when he
+  asks for one. So everything is checked here before the push (`npm run check` and the UI scripts the change touches, in the
+  engines of the three TVs), and he is told to pull once GitHub's run on `main` is green.
 - **Never ask for, read, print or overwrite the list URL or any password.**
   A leftover `app/js/config.js` on the owner's PC (no longer used by the app, still git-ignored) holds the
   URL with the provider credentials. Do not open it. `app/Debug/`, `app/.tizen-rds/` and any
@@ -828,4 +831,4 @@ playback:
 - Confirmed by the owner (29 Dec 2026): the rows of covers slide with no stutter (3.16).
 - Confirmed by the owner on the 2024 TV (30 Dec 2026): everything of 3.17 to 3.18.1 (the update that keeps favourites, the guide of the
   favourites, the lists that slide, back to the first item, new episodes, held keys).
-- Confirmed by the owner on the 2021 TV (30 Dec 2026): 3.19.0, updated straight from 3.12.3.
+- Confirmed by the owner on the 2021 TV (30 Dec 2026): 3.19.0, updated straight from 3.12.3, and the red dot of 3.19.1.
