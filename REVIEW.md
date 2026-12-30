@@ -65,7 +65,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    with the bulk catalogue (`npm run perf`, and a CPU profile where a
    number looks high). Look for: long tasks, work repeated on every start,
    anything fetched or parsed that is then thrown away, memory that grows
-   in `tests/ui/soak.js` (`ROUNDS=20 OLD_TV=2020` for a night of use on the oldest TV).
+   in `tests/ui/soak.js` (`ROUNDS=20 OLD_TV=2020` for a night of use on the oldest TV), and **anything still drawn with the app
+   left alone** (`tests/old/rest.js`, at the end of the soak and all along the random keys): it wastes the TV hour after hour, and
+   neither the pictures nor the memory show it.
    Then **random keys** (`npm run test:keys`, a few minutes each): several seeds in the engine of each TV, and some with
    `BAD_NET=1`, where the provider's answers stop half way, are cut, late or refused. It presses keys all over the app while
    lists change, reminders come and streams fall, and says which rule was broken, where, and by which keys.
@@ -151,7 +153,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
-**Full review of the whole app, 30 December 2026 (3.19.2),** from the first line to the last, hours before the first install on the 2020 TV. `app.js`,
+**Full review of the whole app, 30 December 2026 (3.19.2 and 3.19.3),** from the first line to the last, hours before the first install on the 2020 TV. `app.js`,
 the server and the portal were read again from beginning to end, and the app was then attacked in two ways it had never been:
 a provider that stops in the middle of an answer, and random keys all over the app. What was found, each thing reproduced first:
 
@@ -177,6 +179,11 @@ a provider that stops in the middle of an answer, and random keys all over the a
 - **Random keys** (`npm run test:keys`, new): about 5,000 bursts of keys in the engines of the three TVs and in today's, at the three sizes,
   1,100 of them over a bad line: nothing stuck, nothing cut, the cursor never lost, one stream at most, nothing growing. The only trouble it met came
   from its own shortcuts, which no key can reach (a film opened with no page behind it left no cursor for four seconds; closed anyway).
+- **The app left alone went on drawing 60 times a second (3.19.3):** found in a page of the 2020 engine forgotten open after the soak. An animation
+  whose element goes away just as it begins is waited for for ever by the engines of 2020 and 2021. The guide of the favourites closed in the
+  middle of a slide did it about once in 150 times, and it lasted until the app was closed, video in full screen included. Not in the 2024
+  engine. Now `glide` cancels what did not end and the clock begins a tiny animation every 20 s, which frees the engine
+  (`nudge`): 10 times out of 10 in 45 rounds. The soak and the random keys look at it now.
 - Checks: 39 UI scripts in today's engine and in the engine of each TV; 123 screens per size in the four engines, those of the 2020 engine
   looked at one by one at the three sizes; an update from eight older versions, uninstalled in between, with nothing lost; the server and the portal; opened from a file with the rules of the package, as on
   the TV, in the three engines; CodeQL with

@@ -22,6 +22,7 @@ const CSS_KNOWN = {
 const JS_KNOWN = {
   DecompressionStream: 'a .gz guide: without it the list has no guide (README, known limitations)', postTask: 'asked for first; setTimeout otherwise',
   indexedDB: 'window.indexedDB, old', transition: 'style.transition, old', maxHeight: 'style.maxHeight, old',
+  playState: 'of what animate() gives back: old, the data counts from the day the interface had a name of its own; read in the 2020 engine by list-slide',
 };
 // names of the app's own that a newer interface also has
 'at last variants added cast run local h first side token tracks l destroy'.split(' ').forEach(name => { JS_KNOWN[name] = 'a name of the app'; });

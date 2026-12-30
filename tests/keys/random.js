@@ -1,7 +1,7 @@
 // Random keys through the whole app, held and not, mixed with what happens on a real TV: the lists change, a reminder comes,
 // a stream falls or does not open, the app goes behind another one, a film nears its end. After each burst of keys the app must
 // still obey its rules (see `check`): the cursor is somewhere, on the screen, whole and in the layer on top; no row is cut;
-// the page never scrolls; no stream is open with nothing playing or with the app hidden; nothing grows.
+// the page never scrolls; no stream is open with nothing playing or with the app hidden; nothing grows; left alone, it rests.
 //   npm run test:keys                    seed 1, 300 bursts (about 3 minutes)
 //   SEED=7 BURSTS=1000 npm run test:keys
 //   OLD_TV=2020 npm run test:keys        in the engine of a TV
@@ -9,7 +9,7 @@
 // The same seed gives the same keys, though not always the same moments. It is for the full review (REVIEW.md), not for GitHub.
 const { spawn } = require('child_process');
 const http = require('http'), fs = require('fs'), path = require('path');
-const engine = require('../old/engine');
+const engine = require('../old/engine'), atRest = require('../old/rest');
 const UI = path.join(__dirname, '..', 'ui'), PORT = 8777, FRONT = PORT + 1;
 const SEED = +process.env.SEED || 1, BURSTS = +process.env.BURSTS || 300, BATCH = 25, BAD = !!process.env.BAD_NET;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -145,6 +145,10 @@ async function burst([from, count, bad]) {
     if (BAD) { rules.length = 0; for (let i = 0; i < 4; i++) rules.push({ on: [/epg/, /vod_info/, /series_info/, /live_streams/, /vod_streams/, /get_series$/, /account/, /categories/, /./][roll(9)], how: ['stops', 'cut', 'late', 'status', 'refused'][roll(5)], times: 1 + roll(12) }); }
     last = await p.evaluate(burst, [from, Math.min(BATCH, BURSTS - from), BAD]);
     last.wrong.forEach(text => { const kind = text.split('  [')[0].replace(/\d+/g, '#'); if (!found.has(kind)) found.set(kind, text); });
+    if (!found.has('rest')) {   // the remote left alone: nothing goes on being drawn
+      await sleep(900); const rest = await atRest(p);
+      if (!rest.ok) found.set('rest', 'it never rests: drawn ' + rest.drawn + ' times in 0.4 s  [after burst ' + (from + BATCH) + '; ' + await p.evaluate(() => ui.tab + '; ' + window.__trail.slice(-40).join(', ')) + ']');
+    }
   }
   if (BAD) {   // the line is good again: everything comes by itself, and nothing is stuck
     rules.length = 0; await sleep(16000);

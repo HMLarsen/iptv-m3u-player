@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.19.2';
+const VERSION = '3.19.3';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2734,8 +2734,18 @@ function glide(box, moves, done) {
   const how = keyRepeat ? { duration: 100, easing: 'linear' } : { duration: GLIDE, easing: GLIDE_CURVE };   // with the arrow held the list keeps up with the cursor
   const now = box.__glide = moves.map(([el, dx, dy, apart]) => ({ el, apart, run: el.animate([
     { transform: 'translate(' + (apart ? dx : far(dx, x)) + 'px,' + (apart ? dy : far(dy, y)) + 'px)' }, { transform: 'translate(0,0)' }], how) }));
-  box.__glideEnd = setTimeout(() => { if (box.__glide === now) box.__glide = null; if (done) done(); }, how.duration + 40);
+  box.__glideEnd = setTimeout(() => { if (box.__glide === now) box.__glide = null; if (done) done(); setTimeout(endGlide, 600, now); }, how.duration + 40);
 }
+function endGlide(moves) { moves.forEach(m => { if (m.run.playState !== 'finished') m.run.cancel(); }); }   // see nudge
+/*
+ * The engines of 2020 and 2021 wait for ever for the first picture of an animation whose element went away just as it began (a
+ * list left at once in the middle of a slide, a title page opened and closed), and draw the page 60 times a second meanwhile,
+ * for nothing, until the app is closed. Another animation that begins makes them forget it, as long as it was cancelled: they
+ * do that by themselves to the ones of the CSS, and `glide` to its own. So the clock (tick, every 20 s) begins one that
+ * nobody sees. Newer engines do not need it.
+ */
+const OLD_ENGINE = document.documentElement.classList.contains('old-engine');   // Chromium 76 and 69 (compat.js)
+function nudge() { if (OLD_ENGINE) $('nudge').animate([{ opacity: 0 }, { opacity: 0.01 }], 60); }
 // The children `from` to `to` of a box that went down (or up, negative) by `dist`.
 function glideRows(box, from, to, dist) {
   const moves = [];
@@ -5182,7 +5192,7 @@ function hideGuide() {
   if (!ui.guide) return false;
   ui.guide = null;
   $('screen-live').classList.remove('guiding', 'bare'); $('guide').classList.add('hidden');
-  setHtml($('g-rows'), ''); clearTimeout($('g-ruler').__glideEnd);
+  setHtml($('g-rows'), '');
   layoutLive();
   return true;
 }
@@ -5665,7 +5675,7 @@ function applyRect(rect) {
 }
 // 2021 and older TVs play the sound but draw no picture when a window smaller than the screen uses the "letterbox"
 // method: there the preview always fills its 16:9 box, and the chosen format applies to the whole screen only.
-const FILL_SMALL = document.documentElement.classList.contains('old-engine');
+const FILL_SMALL = OLD_ENGINE;
 function applyAspect() {
   const mode = ASPECTS[settings.aspect];
   if (player.usingAv) { try { av().setDisplayMethod(FILL_SMALL && !player.full ? 'PLAYER_DISPLAY_MODE_FULL_SCREEN' : mode.av); } catch (e) {} }
@@ -8713,6 +8723,7 @@ function showSaver(date, time, day) {
 }
 function hideSaver() { ui.saver = false; $('saver').classList.add('hidden'); }
 function tick() {
+  nudge();
   const date = new Date();
   const now = formatClock(date);
 

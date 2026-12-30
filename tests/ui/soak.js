@@ -39,6 +39,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // the guide of the favourites: in and out, every channel, hours to the right and back; a long season up and down
     await p.evaluate(async () => { switchTab('live', true); const v = getIndex(data.live.items).visible; for (let i = 0; i < 60; i++) favs.live[v[i * 4].key] = 1; for (let n = 0; n < 6; n++) { openGuide(); for (let i = 0; i < 60; i++) { guideMove(i % 6 === 5 ? 'right' : 'down'); if (i % 10 === 9) await new Promise(r => setTimeout(r, 30)); } closeGuide(); }
       switchTab('series', true); openDetail(data.series.items.find(x => x.name.indexOf('Série U') === 0)); await new Promise(r => setTimeout(r, 700)); focusZone('sh-eps'); for (let i = 0; i < 80; i++) { showEp(ui.detail.at + (i < 40 ? 1 : -1), true); if (i % 8 === 7) await new Promise(r => setTimeout(r, 40)); } closeDetail(); });
+    // every list left in the middle of a slide, at every moment of it
+    await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), down = n => { for (let i = 0; i < n; i++) move('down'); };
+      for (let i = 0; i < 40; i++) { switchTab('live', true); openGuide(); await wait(30); for (let n = 0; n <= i % 3; n++) { guideMove(i % 2 ? 'right' : 'down'); if (!(i % 2)) down(ui.guide.rows); await wait(i * 7 % 50); } closeGuide(); }
+      for (let i = 0; i < 12; i++) { switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); down(12); await wait(i * 7 % 50); switchTab('movies', true); ui.vodState.movies.cat = i % 2 ? CAT_ALL : CAT_HOME; renderCats('vod'); renderVod(false); focusVodContent(); down(3); await wait(i * 7 % 50); } });
     // catalogue revalidation
     await p.evaluate(() => { ui.lastRefresh = 0; refreshCatalog(); }); await sleep(1500);
     await p.evaluate(() => switchTab('live', true)); await sleep(300);
@@ -48,6 +52,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (let r = 1; r <= ROUNDS; r++) { await round(); all.push(await stat()); console.log('after round', r, JSON.stringify(all[r - 1])); }
   const one = all[0], end = all[ROUNDS - 1];
   if (end.heapMB > one.heapMB + 3 || end.nodes > one.nodes + 80) console.log('LASTERROR it grows with use: ' + JSON.stringify([one, end]));
+  await sleep(1500); const rest = await require('../old/rest')(p); console.log('at rest: drawn', rest.drawn, 'times in 0.4 s', rest.moving);
+  if (!rest.ok) console.log('LASTERROR it never rests: something goes on being drawn with nothing on the way');
   console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors)));
   await browser.close();
   if (errs.length) process.exit(1);

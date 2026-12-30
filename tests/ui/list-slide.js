@@ -58,8 +58,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(() => { const e = epgOf(guideItem()); window.__long = e.now; e.now.stop = new Date(+e.now.stop + 6 * 3600000); e.upcoming.length = 0; guideMove('up'); }); await sleep(350);
     s = await p.evaluate(async () => { const out = { shifts: 0, jumps: [], held: [], wide: 0 }, g = ui.guide;
       for (let i = 0; i < 4; i++) { const from = g.from, seen = () => { const o = {}; g.els.forEach((el, key) => el.querySelectorAll('.gcell').forEach(c => { const t = c.querySelector('.gt').getBoundingClientRect(), box = el.lastElementChild.getBoundingClientRect(); if (!c.classList.contains('thin') && t.left >= box.left - 1 && t.left < box.right - 60) o[key + c.getAttribute('data-a')] = t.left; })); return o; };
-        const a = seen(); guideMove('right'); const b = seen(); if (g.from === from) continue; out.shifts++; Object.keys(a).forEach(k => { if (k in b && Math.abs(a[k] - b[k]) > 3) out.jumps.push([k.slice(-6), Math.round(a[k]), Math.round(b[k])]); });
+        const a = seen(); guideMove('right'); const b = seen(), runs = $('g-ruler').__glide || []; if (g.from === from) continue; out.shifts++; Object.keys(a).forEach(k => { if (k in b && Math.abs(a[k] - b[k]) > 3) out.jumps.push([k.slice(-6), Math.round(a[k]), Math.round(b[k])]); });
         if (!g.wide) out.wide++; await new Promise(r => setTimeout(r, 420)); if (g.wide || $('g-ruler').__glide) out.held.push('left');
+        for (let n = 0; n < 40 && runs.some(m => !/finished|idle/.test(m.run.playState)); n++) await new Promise(r => setTimeout(r, 60));   // a machine with a lot to do begins it late
         for (let n = 0, last = ''; n < 40; n++) { const at = JSON.stringify(seen()); if (at === last) break; last = at; await new Promise(r => setTimeout(r, 60)); } }   // at rest, however late the slide began
       const cells = [...document.querySelectorAll('.gcells')].map(b => { const R = b.getBoundingClientRect(); return [...b.querySelectorAll('.gcell')].every(c => { const q = c.getBoundingClientRect(); return q.left >= R.left - 1 && q.right <= R.right + 1; }); }); out.whole = cells.every(Boolean); out.focus = document.activeElement.classList.contains('gcell'); return out; });
     check('guide: the hours slide, no text jumps, and at rest every programme is cut at the edges' + t, s.shifts > 0 && !s.jumps.length && !s.wide && !s.held.length && s.whole && s.focus, s);
@@ -80,6 +81,28 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     s = await p.evaluate(() => { focusZone('sh-seasons'); const still = getComputedStyle(pillBox()).transitionDuration, was = pillBox().__x; for (let i = 0; i < 6; i++) move('right'); return [still, getComputedStyle(pillBox()).transitionDuration, was !== pillBox().__x]; }); check('seasons: the row of pills slides' + t, s[1] === '0.22s' && s[2], s);
     await p.evaluate(() => closeDetail());
   }
+  // a list left in the middle of a slide: its slide is ended, whatever happens to what was moving. In the engines of 2020 and
+  // 2021 one whose elements went away as it began was drawn for ever (seen once in some 200 times: rest.js, in the soak)
+  const left = await p.evaluate(async () => {
+    const out = [], wait = ms => new Promise(r => setTimeout(r, ms)); let way = '';
+    const LISTS = {
+      'guide, hours': ['g-ruler', () => { switchTab('live', true); openGuide(); }, () => guideMove('right'), () => closeGuide()],
+      'guide, channels': ['g-rows', () => { switchTab('live', true); openGuide(); way = ui.guide.row > ui.guide.list.length / 2 ? 'up' : 'down'; }, () => guideMove(way), () => closeGuide()],
+      channels: ['live-chans', () => { switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }, () => move('down'), () => switchTab('movies', true)],
+      covers: ['vod-grid', () => { switchTab('movies', true); ui.vodState.movies.cat = CAT_ALL; renderCats('vod'); renderVod(false); focusVodContent(); }, () => move('down'), () => switchTab('live', true)],
+      'covers under a title': ['vod-grid', () => { switchTab('movies', true); focusVodContent(); }, () => move('down'), () => { openDetail(data.movies.items[0]); closeDetail(); }]
+    };
+    for (const name of Object.keys(LISTS)) for (const ms of [0, 20, 60]) {
+      const [id, go, step, leave] = LISTS[name], box = $(id); go(); await wait(60);
+      for (let i = 0; i < 20 && !box.__glide; i++) step();
+      const runs = box.__glide; if (!runs) { out.push(name + ': did not slide'); continue; }
+      await wait(ms); leave(); await wait(1000);
+      const on = runs.filter(m => m.run.playState !== 'finished' && m.run.playState !== 'idle').length;
+      if (on || box.__glide) out.push(name + ' after ' + ms + ' ms: ' + on + ' still going' + (box.__glide ? ', kept' : ''));
+    }
+    return out;
+  });
+  check('a list left in the middle of a slide leaves nothing going', !left.length, left);
   // a TV that cannot keep up with the arrow held: after three late frames the list no longer slides while it is held; pressed, it still does
   const heavy = await p.evaluate(async () => { glideLate = 0; glideOff = 0; switchTab('live', true); focusZone('live-chans'); for (let i = 0; i < 14; i++) move('down'); await new Promise(r => setTimeout(r, 400)); window.__runs = []; const busy = ms => { const t = performance.now(); while (performance.now() - t < ms) { /* a slow TV */ } }, press = (t, rep) => document.dispatchEvent(new KeyboardEvent(t, { keyCode: 40, bubbles: true, cancelable: true, repeat: rep })), n = [];
     press('keydown', false); for (let i = 0; i < 8; i++) { window.__runs = []; press('keydown', true); n.push(window.__runs.length > 0 ? 1 : 0); busy(80); await new Promise(r => setTimeout(r, 60)); } press('keyup'); await new Promise(r => setTimeout(r, 400)); window.__runs = []; press('keydown', false); press('keyup'); const pressed = window.__runs.length > 0;

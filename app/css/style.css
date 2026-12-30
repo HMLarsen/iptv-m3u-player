@@ -722,6 +722,8 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #vod-filter button.on { background: rgba(255, 215, 94, .2); color: var(--accent); }
 #vod-filter button:focus { border-color: var(--accent); background: var(--accent); color: #1a1206; }
 #diag h2 b { font-weight: inherit; }
+#nudge { position: fixed; left: 0; top: 0; width: 1px; height: 1px; }   /* see nudge() in app.js */
+
 /* ---------- screen saver ---------- */
 #saver { position: fixed; inset: 0; z-index: 20; background: #000; }
 #saver-box { position: absolute; left: 60px; top: 60px; display: flex; flex-direction: column; gap: 4px; color: #6f5aa8; transition: transform 2s ease-in-out; }

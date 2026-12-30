@@ -291,6 +291,12 @@ playback:
     the column of categories.
   - Guide: a row that leaves waits in `g.leaving` until it is out of sight; while the hours slide `g.wide` holds the times drawn
     and a programme cut by the left edge carries its text on a way of its own (`data-c`), so no text jumps.
+  - **Left alone, the app draws nothing (`nudge`, `endGlide`, 3.19.3):** an animation whose element goes away just as it begins (the
+    guide closed in the middle of a slide: about once in 150 times) made the engines of 2020 and 2021 draw the page 60 times a
+    second, for nothing, until the app was closed. Now `glide` cancels what did not end, and every turn of the clock begins a
+    tiny animation nobody sees, which makes those engines forget the cancelled ones. Never cancel a slide and take its elements away in the same
+    breath (that made it 1 in 80), and never call `el.animate` outside these two. `tests/old/rest.js` counts what is
+    drawn with nothing going on: in the soak and in the random keys.
   - `GLIDE = 0` in a test that measures places. Test: `list-slide`.
 - **Guide of the favourites (`openGuide`, `ui.guide`, class `guiding`, 3.17.0; owner's request, 29 Dec 2026: he goes through
   the channels to see what is on):** the first entry of the live categories (`CAT_GUIDE`, never a list of channels: OK opens the
@@ -857,5 +863,5 @@ playback:
 - Confirmed by the owner on the 2024 TV (30 Dec 2026): everything of 3.17 to 3.18.1 (the update that keeps favourites, the guide of the
   favourites, the lists that slide, back to the first item, new episodes, held keys).
 - Confirmed by the owner on the 2021 TV (30 Dec 2026): 3.19.0, updated straight from 3.12.3, and the red dot of 3.19.1.
-- Not on a TV yet: 3.19.2, and the app itself on the 2020 TV (its first install: picture in the preview and in full screen, 4K, sound, the
+- Not on a TV yet: 3.19.2 and 3.19.3, and the app itself on the 2020 TV (its first install: picture in the preview and in full screen, 4K, sound, the
   certificate of the portal, the slides).

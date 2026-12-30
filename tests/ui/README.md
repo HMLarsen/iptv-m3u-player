@@ -50,7 +50,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `search` | unified search (channels, movies, series) and search by programme |
 | `row-slide` | rows of covers at the three sizes, in "Início" and in the search: the cursor's place, the start, the end, the way back, short rows, the arrow held, fades only over cut covers, a title that leaves, when it slides |
 | `episode-slide` | the list of episodes at the three sizes: the cursor's place, the start, the end, the way back, the arrow held, no jump in the middle of a step, a mark and another season that must not slide, short seasons |
-| `list-slide` | lists that slide by a step, at the three sizes: rows of "Início", covers of a category, channels, search, seasons, guide (channels and hours): from where they were, never back, held, a step on top of another, no slide on a jump, nothing left behind; and the way back to the first item in the guide and in the episodes (stop and notice, another press, held key, short season). `GLIDE = 0` turns the slide off in a script that measures places |
+| `list-slide` | lists that slide by a step, at the three sizes: rows of "Início", covers of a category, channels, search, seasons, guide (channels and hours): from where they were, never back, held, a step on top of another, no slide on a jump, nothing left behind; and the way back to the first item in the guide and in the episodes (stop and notice, another press, held key, short season); a list left in the middle of a slide leaves nothing going. `GLIDE = 0` turns the slide off in a script that measures places |
 | `guide` | guide of the favourites: loaded before it opens and nothing asked twice, layout at the three sizes, arrows, preview, full screen and back, reminders, a favourite that leaves, time going by, empty, provider down, one connection only, the red dot of the channel that is on |
 | `your-lists` | a title taken out of "Continuar" (three answers, only its cover goes, stopping point kept, back when watched), and "Episódios novos das suas séries" (who is asked about, once, its place, when it leaves) |
 | `odd-lists` | odd entries and names in every answer, clean names and years, the login of an M3U list in no copy or screen, a channel that keeps falling and a film that never opens stop trying |
@@ -73,7 +73,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `history` | closed stream reconnects in the same quality; other failures change quality; history table |
 | `settings` | measured resolution, error history, access code change, screen saver |
 | `marquee` | sliding text for single-line labels |
-| `soak` | repeated heavy use while watching memory and DOM size; fails when they grow after the first round (`ROUNDS=20`: a night of use) |
+| `soak` | repeated heavy use while watching memory and DOM size; fails when they grow after the first round (`ROUNDS=20`: a night of use), or when something goes on being drawn once the app is left alone (`tests/old/rest.js`) |
 
 What these tests **cannot** prove: the behaviour of the real TV player, of a
 real provider, or performance on the device.
@@ -109,6 +109,8 @@ leave it out of the picture, and it is far too small to move the percentage. Eac
 only in one of the pages, or has the cursor only in one (`CLOCK` in `compare.js`: what moves with the clock, left out). A text may
 take one line more in one engine, which depends on the fonts of the machine. The edge of what has the cursor must be in both
 pictures too, like the marks.
+
+`rest.js` counts how many times the page is drawn with nothing going on (the soak and the random keys use it, in any engine).
 
 Pictures show how a screen looks, not how it behaves. `OLD_TV=2021 npm run test:ui` (or `2020`, `2024`) runs the UI scripts above in the
 same engine: `tests/old/as-playwright.js` stands in for Playwright. In `remote-tv` the TVs are that engine and the
