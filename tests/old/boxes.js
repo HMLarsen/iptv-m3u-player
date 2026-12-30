@@ -4,10 +4,10 @@
 module.exports = () => {
   const out = {}, W = innerWidth, H = innerHeight;
   const seen = c => !!c && c !== 'transparent' && !/^rgba\(.*, 0\)$/.test(c);
-  const draws = (el, st) => /^(IMG|svg|INPUT|BUTTON)$/.test(el.tagName) || el === document.activeElement
+  const text = el => [].some.call(el.childNodes, n => n.nodeType === 3 && n.data.trim());
+  const draws = (el, st) => /^(IMG|svg|INPUT|BUTTON)$/.test(el.tagName) || el === document.activeElement || text(el)
     || seen(st.backgroundColor) || st.backgroundImage !== 'none' || st.boxShadow !== 'none'
-    || ['Top', 'Right', 'Bottom', 'Left'].some(s => parseFloat(st['border' + s + 'Width']) > 0 && seen(st['border' + s + 'Color']))
-    || [].some.call(el.childNodes, n => n.nodeType === 3 && n.data.trim());
+    || ['Top', 'Right', 'Bottom', 'Left'].some(s => parseFloat(st['border' + s + 'Width']) > 0 && seen(st['border' + s + 'Color']));
   const walk = (el, name) => {
     for (let i = 0; i < el.children.length; i++) {
       const k = el.children[i], own = k.id ? '#' + k.id : name + '>' + i;
@@ -17,7 +17,7 @@ module.exports = () => {
       const r = k.getBoundingClientRect();
       // (a wheel that turns has another box at every moment)
       if (st.visibility !== 'hidden' && st.animationIterationCount !== 'infinite' && r.right > 0 && r.bottom > 0 && r.left < W && r.top < H && draws(k, st)) {
-        out[own] = [r.left, r.top, r.width, r.height].map(Math.round).concat(k === document.activeElement ? 1 : 0);
+        out[own] = [r.left, r.top, r.width, r.height].map(Math.round).concat(k === document.activeElement ? 1 : 0, text(k) ? 1 : 0);
       }
       if (k.tagName !== 'svg') walk(k, own);
     }

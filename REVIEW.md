@@ -182,6 +182,9 @@ first time and updated on the 2021 one, neither of them tried there first. So it
 - **Measured:** 20 rounds of the soak in the 2020 engine: 8.5 to 9.6 MB, 843 nodes from the first to the last; what grows is the
   browser's own recording for the test (looked at in two heap snapshots). `npm run perf` in the 2020 engine, CPU six times
   slower: channels in 1.5 s, everything in 4.5 s, longest stretch without answering 74 ms, 31.9 MB at the end (19.7 MB in today's).
+- Checks: 36 UI scripts in today's engine and in the engine of each TV, 115 screens per size in the four engines (no box out of
+  place, every cursor and mark painted, largest difference 5.3 %, all of it text), the server and the portal, CodeQL, no
+  vulnerability in the dependencies (`minimatch`, used by lint only, had one announced that night).
 - **Not verified, needs the TVs:** everything of 3.17 and 3.18 on any of them; on the 2020 one also the picture in the preview,
   4K, sound, the certificate of the server and the copy after a reinstall.
 

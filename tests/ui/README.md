@@ -98,8 +98,9 @@ leave it out of the picture, and it is far too small to move the percentage. Eac
 
 `boxes.js` notes the place and the size of everything that is drawn or has the cursor, about 12,000 boxes per size, and
 `compare.js` puts them side by side: a `BOX` line is an element that stands more than a few pixels away, has another size, is
-only in one of the pages, or has the cursor only in one (`CLOCK` in `compare.js`: what moves with the clock, left out). The edge
-of what has the cursor must be in both pictures too, like the marks.
+only in one of the pages, or has the cursor only in one (`CLOCK` in `compare.js`: what moves with the clock, left out). A text may
+take one line more in one engine, which depends on the fonts of the machine. The edge of what has the cursor must be in both
+pictures too, like the marks.
 
 Pictures show how a screen looks, not how it behaves. `OLD_TV=2021 npm run test:ui` (or `2020`, `2024`) runs the UI scripts above in the
 same engine: `tests/old/as-playwright.js` stands in for Playwright. In `remote-tv` the TVs are that engine and the

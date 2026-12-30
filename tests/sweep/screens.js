@@ -84,7 +84,8 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { cycleFilter('clear'); openDetail(getIndex(data.movies.items).visible[5]); }); await sleep(700); await shot('film-page'); await ev(() => $('sh-more-wrap').classList.add('hidden')); await sleep(100); await shot('film-page-nothing-similar'); await ev(() => $('sh-more-wrap').classList.remove('hidden')); await key('ArrowUp'); await shot('film-star'); await key('ArrowDown');
   await key('ArrowDown', 2); await shot('film-page-similar');
   await ev(() => document.getElementById('sh-play').click()); await sleep(1200); await ev(() => { __av.setPos(1500000); showOverlay('bar'); }); await shot('film-overlay');
-  await key('ArrowRight', 4); await shot('film-seeking'); await key('Enter'); await sleep(300); await ev(() => showOverlay('menu')); await shot('film-menu');
+  // (0.8 s after the last press the film goes there by itself: held back, or on a busy machine the OK below would find it done and pause)
+  await key('ArrowRight', 4); await ev(() => clearTimeout(player.seekTimer)); await shot('film-seeking'); await key('Enter'); await sleep(300); await ev(() => showOverlay('menu')); await shot('film-menu');
   await ev(() => menuAction('about')); await shot('film-panel-about'); await key('Escape'); await ev(() => menuAction('subs')); await shot('film-panel-subtitles'); await key('Escape');
   await ev(() => menuAction('pause')); await shot('film-paused'); await ev(() => { menuAction('pause'); hideOverlay(); });
   await ev(() => { __av.setPos(player.dur - 15000); }); await sleep(1300); await shot('film-end'); await ev(() => { dismissUpNext(); exitFullscreen(); }); await sleep(400); await shot('film-page-resume');

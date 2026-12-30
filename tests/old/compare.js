@@ -22,7 +22,9 @@ const notes = (dir, kind) => Object.assign({}, ...SIZES.map(size => path.join(di
 const PAINTED = 16;   // how far the mean colour of the place may be from today's engine (0 to 255); a missing arrow gives 25 or more
 // What follows the clock is somewhere else some minutes later, when the other engine has its turn, and notices come and go
 const CLOCK = /^#(player-bar|info-now-bar|g-bar|g-line|toast|reminder)\b/;
-// Boxes that are not the same in both pages, one line per element: a few pixels are how each engine measures a text
+// Boxes that are not the same in both pages, one line per element. A few pixels are how each engine measures a text; one that
+// ends right at the edge may even take a line more in one of them, with some fonts: LINE is what a text may differ in height
+const LINE = 45;
 function boxes(here, today) {
   const found = new Map();
   const note = (shot, name, text) => { const known = found.get(name); if (known) known.more++; else found.set(name, { shot, text, more: 0 }); };
@@ -34,7 +36,10 @@ function boxes(here, today) {
       const kind = name.replace(/>\d+/g, '>*'), u = a[name], v = b[name];
       if (!u || !v) note(shot, kind, u ? 'only here, ' + say(u) : 'not here, ' + say(v) + ' in today\'s');
       else if (u[4] !== v[4]) note(shot, kind, u[4] ? 'has the cursor only here' : 'has the cursor only in today\'s');
-      else if (Math.abs(u[0] - v[0]) > 8 || Math.abs(u[2] - v[2]) > 8 || Math.abs(u[1] - v[1]) > 3 || Math.abs(u[3] - v[3]) > 3) note(shot, kind, say(u) + ' instead of ' + say(v));
+      else {
+        const wide = u[5] ? 12 : 8, high = u[5] ? LINE : 3;
+        if (Math.abs(u[0] - v[0]) > wide || Math.abs(u[2] - v[2]) > wide || Math.abs(u[1] - v[1]) > high || Math.abs(u[3] - v[3]) > high) note(shot, kind, say(u) + ' instead of ' + say(v));
+      }
     }
   }
   return [...found].map(([name, f]) => name + ': ' + f.text + ' (' + f.shot + (f.more ? ' and ' + f.more + ' more' : '') + ')');
