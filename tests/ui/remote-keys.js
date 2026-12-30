@@ -14,7 +14,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.addInitScript(fs.readFileSync(path.join(__dirname, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
   await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(1500);
-  const press = async code => { await p.evaluate(c => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: c, which: c, bubbles: true, cancelable: true })), code); await sleep(350); };
+  const press = async code => { await p.evaluate(c => ['keydown', 'keyup'].forEach(t => document.dispatchEvent(new KeyboardEvent(t, { keyCode: c, which: c, bubbles: true, cancelable: true }))), code); await sleep(350); };
 
   const keys = await p.evaluate(() => ({ ok: ui.keys.ok, no: ui.keys.no, asked: tizen.tvinputdevice.asked.length }));
   console.log('granted :', keys.ok.join(), '| not:', keys.no.join());
@@ -53,6 +53,25 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('episode :', [e0, e1, e2, e3, e4.i].join(' > '), '|', e4.note);
   if (e1 !== e0 + 1 || e2 !== e0 || e3 !== e0 - 1 || e4.i !== 0 || !/primeiro/.test(e4.note)) bad('next / previous keys must change episode and say so at the first one');
   if (await p.evaluate(() => __av.live() > 1)) bad('one stream at a time (episodes)');
+  // ---- a key that is held, on a TV that marks its repeats and on one that does not: one pause, one episode, one stream
+  for (const marked of [true, false]) {
+    const h = await p.evaluate(async marked => { const wait = ms => new Promise(r => setTimeout(r, ms)), ev = (t, c, rep) => document.dispatchEvent(new KeyboardEvent(t, { keyCode: c, which: c, bubbles: true, cancelable: true, repeat: !!rep && marked })), out = {};
+      const hold = async (c, n) => { for (let i = 0; i < n; i++) { ev('keydown', c, i > 0); await wait(i ? 90 : 450); } ev('keyup', c); await wait(120); };
+      if (player.paused) { togglePause(); await wait(100); } hideOverlay();
+      await hold(10252, 6); out.pausedOnce = player.paused; await hold(10252, 5); out.wentOn = !player.paused;
+      const at = player.item.index, opens = __av.opens(); await hold(10233, 6); await wait(1300); out.next = player.item.index - at; out.opens = __av.opens() - opens; await hold(10232, 6); await wait(1300); out.back = player.item.index - at;
+      const pos = player.pos; await hold(417, 6); out.scrubs = player.seekPending !== null && player.seekPending - pos > 60000; await wait(1800);
+      return out; }, marked);
+    console.log('held    :', marked ? 'marked  ' : 'unmarked', JSON.stringify(h));
+    if (!h.pausedOnce || !h.wentOn || h.next !== 1 || h.opens !== 1 || h.back !== 0 || !h.scrubs) bad('a held key must count as one press (repeats ' + (marked ? 'marked' : 'not marked') + ')');
+  }
+  // the way back to the start of the channels: never from a held key, marked or not; from a separate press it does
+  const wrapHeld = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), ev = t => document.dispatchEvent(new KeyboardEvent(t, { keyCode: 40, which: 40, bubbles: true, cancelable: true }));
+    exitFullscreen(); stopVideo(); closeDetail(); switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); await wait(200); const box = $('live-chans'); winShow(box, box.__win.list.length - 1); focusEl(box.lastElementChild); await wait(300);
+    const last = () => document.activeElement.getAttribute('data-key') === box.__win.list[box.__win.list.length - 1].key; const out = [last()];
+    for (let i = 0; i < 14; i++) { ev('keydown'); await wait(90); } out.push(last()); ev('keyup'); await wait(500); ev('keydown'); ev('keyup'); await wait(500); out.push(last()); return out.join(); });
+  console.log('wrap    :', wrapHeld); if (wrapHeld !== 'true,true,false') bad('a held key that the TV does not mark must not go back to the start: ' + wrapHeld);
+  await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); switchTab('series', true); await wait(500); openDetail(data.series.items.find(i => /Dark/.test(i.name))); await wait(900); playEpisode(ui.detail.seasonKeys[0], 0, 0); await wait(900); });
   await p.evaluate(() => { exitFullscreen(); stopVideo(); closeDetail(); });
   // ---- removing a favourite asks first, everywhere; adding does not
   const fav = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)); const out = {};

@@ -74,9 +74,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(() => closeDetail());
   }
   // a TV that cannot keep up with the arrow held: after three late frames the list no longer slides while it is held; pressed, it still does
-  const heavy = await p.evaluate(async () => { glideLate = 0; switchTab('live', true); focusZone('live-chans'); for (let i = 0; i < 14; i++) move('down'); await new Promise(r => setTimeout(r, 400)); window.__runs = []; const busy = ms => { const t = performance.now(); while (performance.now() - t < ms) { /* a slow TV */ } }, press = (t, rep) => document.dispatchEvent(new KeyboardEvent(t, { keyCode: 40, bubbles: true, cancelable: true, repeat: rep })), n = [];
-    press('keydown', false); for (let i = 0; i < 8; i++) { window.__runs = []; press('keydown', true); n.push(window.__runs.length > 0 ? 1 : 0); busy(80); await new Promise(r => setTimeout(r, 60)); } press('keyup'); await new Promise(r => setTimeout(r, 400)); window.__runs = []; press('keydown', false); press('keyup'); const pressed = window.__runs.length > 0; glideLate = 0; return n.join('') + ' ' + pressed; });
-  check('a TV that cannot keep up stops sliding while the arrow is held, and only then', /^1{3}1?0{4,5} true$/.test(heavy), heavy);
+  const heavy = await p.evaluate(async () => { glideLate = 0; glideOff = 0; switchTab('live', true); focusZone('live-chans'); for (let i = 0; i < 14; i++) move('down'); await new Promise(r => setTimeout(r, 400)); window.__runs = []; const busy = ms => { const t = performance.now(); while (performance.now() - t < ms) { /* a slow TV */ } }, press = (t, rep) => document.dispatchEvent(new KeyboardEvent(t, { keyCode: 40, bubbles: true, cancelable: true, repeat: rep })), n = [];
+    press('keydown', false); for (let i = 0; i < 8; i++) { window.__runs = []; press('keydown', true); n.push(window.__runs.length > 0 ? 1 : 0); busy(80); await new Promise(r => setTimeout(r, 60)); } press('keyup'); await new Promise(r => setTimeout(r, 400)); window.__runs = []; press('keydown', false); press('keyup'); const pressed = window.__runs.length > 0;
+    // later it tries again: what was slow may have been a list being read at the start
+    glideOff = Date.now() - 1; await new Promise(r => setTimeout(r, 400)); press('keydown', false); window.__runs = []; press('keydown', true); const again = window.__runs.length > 0; press('keyup'); glideLate = 0; glideOff = 0; return n.join('') + ' ' + pressed + ' ' + again; });
+  check('a TV that cannot keep up stops sliding while the arrow is held, only then, and tries again later', /^1{3}1?0{4,5} true true$/.test(heavy), heavy);
   check('nothing slides with the slide turned off', await p.evaluate(() => { GLIDE = 0; window.__runs = []; switchTab('live', true); focusZone('live-chans'); for (let i = 0; i < 30; i++) move('down'); return window.__runs.length === 0; }));
 
   check('no page error', !errs.length, errs);

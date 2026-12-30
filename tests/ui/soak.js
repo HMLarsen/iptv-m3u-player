@@ -8,7 +8,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await sleep(2500);
-  const stat = async () => p.evaluate(() => { if (window.gc) { gc(); gc(); } __av.log.length = 0; return { heapMB: +(performance.memory.usedJSHeapSize / 1048576).toFixed(1), nodes: document.getElementsByTagName('*').length, idx: indexCache.length, epg: Object.keys(data.epgCache).length, info: Object.keys(data.infoCache).length, err: ui.lastError || '' }; });
+  // memory after a real clean-up, asked of the browser itself: the same in the older engines
+  const cdp = p.raw ? await p.raw.target().createCDPSession() : await p.context().newCDPSession(p);
+  const stat = async () => { await cdp.send('HeapProfiler.collectGarbage'); await cdp.send('HeapProfiler.collectGarbage'); const heapMB = +((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576).toFixed(1); return Object.assign({ heapMB }, await p.evaluate(() => { __av.log.length = 0; return { nodes: document.getElementsByTagName('*').length, idx: indexCache.length, epg: Object.keys(data.epgCache).length, info: Object.keys(data.infoCache).length, err: ui.lastError || '' }; })); };
   await p.evaluate(() => switchTab('movies', true)); await sleep(1500); await p.evaluate(() => switchTab('series', true)); await sleep(1500); await p.evaluate(() => switchTab('live', true)); await sleep(500);
   console.log('start      ', JSON.stringify(await stat()));
   const round = async () => {
@@ -41,7 +43,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await p.evaluate(() => { ui.lastRefresh = 0; refreshCatalog(); }); await sleep(1500);
     await p.evaluate(() => switchTab('live', true)); await sleep(300);
   };
-  for (let r = 1; r <= 4; r++) { await round(); console.log('after round', r, JSON.stringify(await stat())); }
+  // ROUNDS=20 for a night of use; what the first round leaves is the measure of the others
+  const ROUNDS = +process.env.ROUNDS || 4, all = [];
+  for (let r = 1; r <= ROUNDS; r++) { await round(); all.push(await stat()); console.log('after round', r, JSON.stringify(all[r - 1])); }
+  const one = all[0], end = all[ROUNDS - 1];
+  if (end.heapMB > one.heapMB + 3 || end.nodes > one.nodes + 80) console.log('LASTERROR it grows with use: ' + JSON.stringify([one, end]));
   console.log('errs', errs, await p.evaluate(() => JSON.stringify(__av.errors)));
   await browser.close();
   if (errs.length) process.exit(1);

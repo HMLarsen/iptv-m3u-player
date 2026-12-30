@@ -33,7 +33,9 @@ Overview and install steps are in `README.md`.
   - **JavaScript:** ES2019 syntax (no `?.`, no `??`: lint parses at 2019);
     no built-in newer than Chromium 69 unless checked first (lint blocks
     the usual ones: `.at()`, `replaceAll`, `Object.fromEntries`, `matchAll`,
-    `globalThis`, ...). `Array.prototype.sort` does not keep the order of equal
+    `globalThis`, ...; `npm run check:features` looks up every name of the CSS and
+    the scripts in MDN's data and fails on anything newer that is not in its list
+    with the reason it is safe). `Array.prototype.sort` does not keep the order of equal
     items before Chromium 70: `compat.js` replaces it there, and only there.
   - **CSS:** `app/js/compat.js` runs in `<head>`, marks `<html>` with what
     the engine lacks (`no-fgap`, `no-inset`, `no-ar`, `no-clip`, `no-has`)
@@ -184,6 +186,10 @@ playback:
 - **Navigation:** zones (`data-zone`, `data-zone-item`, exits via
   `data-up/down/left/right` and `ZONE_EXITS`); OK is handled on keyup,
   650 ms means long press.
+- **A held key (`isHeld`, `keyRepeat`, 3.18.1):** never read `event.repeat`: some TVs send a held key as a run of key-downs
+  that nothing marks. The same key down again with no key-up in between is the same press. A held key never pauses twice,
+  never opens a second episode, never goes back to the start of a list, never closes the bar. In a test a press is a
+  key-down **and** a key-up.
 - **Playback:** `playItem` → `startAvPlay`/`startHtml5`. Each open has a
   `player.token`; callbacks from older opens are ignored. Failure tries the
   other container (ts ↔ m3u8), then the next quality **with the same
@@ -257,7 +263,7 @@ playback:
     on screen is then drawn from where it was, by a transform that the compositor runs alone (`el.animate`). A step on top of
     another starts from where things are seen. Nothing is left on the elements afterwards.
   - With the arrow held, a TV that cannot keep up (`glideLate`: three frames in a row later than 60 ms) stops sliding while it
-    is held, until the app starts again. Pressed one by one, lists still slide.
+    is held, for ten minutes (`glideOff`), then tries again. Pressed one by one, lists still slide.
   - Only a step slides: never a jump (another category, back to the top, back from the video, a patch).
   - It never slides: the cursor from item to item, a cover growing, tabs, layers, the lists over the video, the settings and
     the column of categories.
@@ -769,7 +775,8 @@ playback:
   AVPlay). When behaviour changes, update or add a script. `hostile`
   (provider markup), `layout` (text overflow at every size) and `cache`
   guard things that are easy to break without noticing.
-- `npm run perf` before and after anything that touches loading or lists.
+- `npm run perf` before and after anything that touches loading or lists (`OLD_TV=2020`: in the oldest TV's engine).
+- `npm run test:update` before a version that changes what is stored, or how: nothing the user saved may be lost.
 - **Full review:** when asked for a full review, follow `REVIEW.md` step by
   step and finish by updating it.
 - Those tests prove nothing about the real TV. Do not claim something works

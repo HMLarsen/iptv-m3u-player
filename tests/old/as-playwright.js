@@ -20,7 +20,10 @@ async function newPage() {
     waitForNavigation: o => raw.waitForNavigation(o),
     waitForTimeout: ms => new Promise(r => setTimeout(r, ms)),
     reload: o => raw.reload(Object.assign({ waitUntil: 'load', timeout: 60000 }, o || {})),
-    addInitScript: script => raw.evaluateOnNewDocument(typeof script === 'function' ? call(script) : down(script)),
+    // (puppeteer's own waits in a separate world of the page, which Electron 4 does not have)
+    waitForSelector: (selector, o) => raw.waitForFunction('(function () { var e = document.querySelector(' + JSON.stringify(selector) + '); return !!e && (' + !!(o && o.state === 'attached')
+      + ' || (e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden")); }())', { timeout: (o && o.timeout) || 30000, polling: 100 }),
+    addInitScript: (script, arg) => raw.evaluateOnNewDocument(typeof script === 'function' ? call(script, arg) : down(script)),
     keyboard: { press: k => raw.keyboard.press(k), down: k => raw.keyboard.down(k), up: k => raw.keyboard.up(k) },
     url: () => raw.url(),
     close,
@@ -29,9 +32,10 @@ async function newPage() {
 const chromium = { launch: async () => {
   const pages = [];
   const open = async () => { const p = await newPage(); pages.push(p); return p; };
-  return { newPage: open, newContext: async () => ({ newPage: open, close: async () => {} }), version: () => engine.chromium + '.0', close: async () => { for (const p of pages) await p.__close(); } };
+  return { newPage: open, newContext: async () => ({ newPage: open, newCDPSession: page => page.raw.target().createCDPSession(), close: async () => {} }), version: () => engine.chromium + '.0', close: async () => { for (const p of pages) await p.__close(); } };
 } };
-const load = Module._load;
+// `today`: the real Playwright, for a script that also needs the owner's phone (remote-tv.js)
+const load = Module._load, today = () => load('playwright', module, false);
 Module._load = function (name) {
-  return name === 'playwright' ? { chromium, devices: {} } : load.apply(this, arguments);
+  return name === 'playwright' ? { chromium, devices: {}, today } : load.apply(this, arguments);
 };

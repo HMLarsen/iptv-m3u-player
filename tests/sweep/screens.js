@@ -28,7 +28,13 @@ fs.mkdirSync(OUT, { recursive: true });
     for (const line of await p.evaluate(gaps)) if (!tight.has(line)) tight.set(line, name); };
   const key = async (k, times = 1) => { for (let i = 0; i < times; i++) { await p.keyboard.press(k); await sleep(90); } };
   const ev = (f, a) => p.evaluate(f, a);
-  await ev(sc => { settings.uiScale = sc; applyUiScale(); }, scale);
+  // the other sizes are used first, in every section: what a size leaves behind must not show in the next one (on the
+  // 2020 TV a row squeezed at one size stayed squeezed at another, and pictures taken from the start did not show it)
+  for (const sc of [0, 1, 2].filter(x => x !== scale).concat(scale)) {
+    await ev(s => { settings.uiScale = s; applyUiScale(); }, sc);
+    for (const kind of ['movies', 'series']) { await ev(k => { ui.vodState[k].cat = CAT_ALL; switchTab(k, true); }, kind); await sleep(250); await ev(k => { ui.vodState[k].cat = CAT_HOME; renderCats('vod'); renderVod(false); focusVodContent(); }, kind); await sleep(250); }
+    await ev(() => switchTab('live', true)); await sleep(250);
+  }
 
   // ---- live TV
   await ev(() => { switchTab('live', true); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await key('ArrowDown', 3); await sleep(900); await shot('live-list');

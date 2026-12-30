@@ -55,7 +55,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `end-cards` | the card over the last seconds: next episode, next season, end of the series, end of a film; the time learned for each season (what teaches it, the last answer wins, refused twice, never changing the episode by itself); the picture asked for before the card, and no place for one that is missing or broken; countdown, stopped by an arrow, Back, the video ending with the card up (connection closed, nothing starts), leaving the app meanwhile, one connection, the card whole at the three sizes |
 | `titles-and-filters` | grid filters, film page (button order, main button as wide as its text, versions, card of details), similar titles |
 | `skeleton` | cover placeholders, title page placeholders (shaped chips, facts and pills; heading and covers of the similar row) with a slow and a failing provider, nothing animated |
-| `remote-keys` | privilege present, keys asked one by one, play/pause, forward/back, next/previous, channel up/down; removing a favourite asks first ("Não" on the left, removal selected) |
+| `remote-keys` | privilege present, keys asked one by one, play/pause, forward/back, next/previous, channel up/down; a held key on a TV that marks its repeats and on one that does not (one pause, one episode, one stream, never back to the start of a list); removing a favourite asks first ("Não" on the left, removal selected) |
 | `scroll-marks` | channels and programmes over the video (whole rows, arrows, three sizes); the channel list after a reminder answered over a channel or a film; arrows on channels, film grid, categories and settings (start, middle, end, short list) at two sizes; category rows never cut and filling the column; last item needs two separate presses to go back to the top; notices without full stop; no gradient strip at button edges; removed imgur logo hidden in fullscreen; Up / Down at the edge of the fullscreen bar close it; provider data lists the episode fields without addresses; home banner picture; series sampler; limits of what the app remembers |
 | `routes` | Back retraces title pages opened from similar titles, also after playing and from the search |
 | `top-bar` | the top bar opens a section only with OK: passing over it opens nothing and stops no preview; Down and Up go to the open section |
@@ -65,13 +65,15 @@ wrong state, or when the app records an internal error. Screenshots go to
 | `history` | closed stream reconnects in the same quality; other failures change quality; history table |
 | `settings` | measured resolution, error history, access code change, screen saver |
 | `marquee` | sliding text for single-line labels |
-| `soak` | repeated heavy use while watching memory and DOM size |
+| `soak` | repeated heavy use while watching memory and DOM size; fails when they grow after the first round (`ROUNDS=20`: a night of use) |
 
 What these tests **cannot** prove: the behaviour of the real TV player, of a
 real provider, or performance on the device.
 
 Load and memory measurements with a provider-sized catalogue are separate:
-`npm run perf` (see `tests/perf/load.js`).
+`npm run perf` (see `tests/perf/load.js`). So is the rehearsal of an update, `npm run test:update` (`tests/update/`): each
+older version comes out of git, gets a user's data, is "uninstalled" like the TV tool does, and today's app must find
+everything in the copies.
 
 ## The older TVs (`tests/old/`)
 
@@ -84,8 +86,9 @@ left) are in `tests/old/out/`. Text is drawn slightly differently by the engines
 normal; a layout defect moves whole blocks. On Linux it needs `xvfb-run`.
 
 During each sweep `gaps.js` also measures the space between the items of every flex container and fails on one that
-is missing: a few pixels that the comparison lets through.
+is missing: a few pixels that the comparison lets through. It fails too on a row squeezed below its own content (engines
+before Chromium 72). The sweep uses the three sizes before it photographs one, so what a size leaves behind shows.
 
 Pictures show how a screen looks, not how it behaves. `OLD_TV=2021 npm run test:ui` (or `2020`) runs the UI scripts above in the
-same engine: `tests/old/as-playwright.js` stands in for Playwright (only `remote-tv` is left out, it needs a
-phone browser next to the TV). Both are part of the full review.
+same engine: `tests/old/as-playwright.js` stands in for Playwright. In `remote-tv` the TVs are the older engine and the
+phone is today's browser: an older TV is paired for real, with the portal and the server. Both are part of the full review.

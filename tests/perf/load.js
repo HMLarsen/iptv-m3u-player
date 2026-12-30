@@ -2,8 +2,10 @@
 // 6,000 series, 1,800 channels) and a slowed-down CPU, to approximate the TV.
 //   npm run perf            CPU slowed 6x
 //   RATE=4 npm run perf     another slow-down factor
+//   OLD_TV=2020 npm run perf     in the engine of an older TV (2021, 2020): the oldest is the one to watch
 // It reports; it does not pass or fail. "long tasks" are stretches over 50 ms in which the
 // interface could not react: the fewer and the shorter, the better.
+if (process.env.OLD_TV) require('../old/as-playwright');
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const fs = require('fs'), path = require('path');

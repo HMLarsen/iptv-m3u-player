@@ -3,7 +3,8 @@
 // code; it is paired and given lists from a phone; it hears every change at once; it refuses a list that does
 // not open; it waits for a video to end; it survives the server going away; it is removed and paired again;
 // two TVs follow one list. Nothing here may unpair a TV by mistake or lose its list.
-const { chromium, devices } = require('playwright');
+// With OLD_TV the TVs are the older engine and the phone is today's browser: it is how an older TV is paired for real.
+const engine = require('playwright'), { chromium, devices } = engine.today ? engine.today() : engine;
 const fs = require('fs');
 const path = require('path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -12,7 +13,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const PORT = 8795;
   let server = await startServer(PORT, 'codigo');
   const portalUrl = server.base;
-  const b = await chromium.launch();
+  const b = await chromium.launch(), tvs = engine.today ? await engine.chromium.launch() : b;
   const errs = [];
   const fail = msg => console.log('LASTERROR ' + msg);
   const until = async (fn, ms) => { const end = Date.now() + (ms || 15000); while (Date.now() < end) { try { if (await fn()) return true; } catch (e) { /* page reloading */ } await sleep(150); } return false; };
@@ -20,7 +21,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const TV = 'http://localhost:8765/';
 
   async function openTv(name) {
-    const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 } });
+    const ctx = await tvs.newContext({ viewport: { width: 1920, height: 1080 } });
     const page = await ctx.newPage();
     page.on('pageerror', e => errs.push(name + ': ' + e.message));
     await page.addInitScript(fs.readFileSync(path.join(__dirname, 'avmock.js'), 'utf8'));
@@ -213,5 +214,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   if (errs.length) fail('page errors: ' + errs.join(' | '));
   console.log('remote-tv', JSON.stringify({ code: q1.code, qrVersion: q1.version }));
+  if (tvs !== b) await tvs.close();
   await b.close(); await server.stop();
 })().catch(e => { console.log('LASTERROR ' + e.message); process.exit(1); });

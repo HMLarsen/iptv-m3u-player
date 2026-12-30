@@ -1,7 +1,8 @@
 /*
  * Older TVs. The app is written for today's engine (Chromium 108 on 2024 TVs) and must work the same on
- * 2021 TVs (Tizen 6.0, Chromium 76) and 2020 TVs (Tizen 5.5, Chromium 69). This runs in <head>, before anything is drawn: it marks <html> with each
- * feature the engine lacks and, only then, adds css/old.css, whose rules all start with those marks.
+ * 2021 TVs (Tizen 6.0, Chromium 76) and 2020 TVs (Tizen 5.5, Chromium 69). This runs in <head>, before anything is
+ * drawn: it marks <html> with each feature the engine lacks and, only then, adds css/old.css, whose rules all start
+ * with those marks.
  * A current TV does one small check and loads nothing more.
  */
 (function () {
@@ -18,7 +19,7 @@
   if (!css('inset: 0')) missing.push('no-inset');                 // Chromium 87
   if (!css('aspect-ratio: 1')) missing.push('no-ar');             // Chromium 88
   if (!css('overflow: clip')) missing.push('no-clip');            // Chromium 90
-  if (!css('selector(:has(a))')) missing.push('no-has');          // Chromium 105
+  if (!css('selector(:has(a))')) missing.push('no-has');          // Chromium 105. No rule needs it today: it keeps TVs up to 2023 among the older ones (FILL_SMALL)
   if (missing.length) {
     root.className += (root.className ? ' ' : '') + missing.join(' ') + ' old-engine';
     document.write('<link rel="stylesheet" href="css/old.css">');   // parsed here, so it is in place before the first paint

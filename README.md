@@ -292,10 +292,14 @@ slow, so the rule is that the interface must always be able to react:
   the first visit to Films or Series is as fast as the next ones.
 - Nothing is loaded from the network at start-up except the provider API:
   no CDN scripts. A `.gz` guide is inflated by the browser
-  (`DecompressionStream`). hls.js exists only for desktop testing and is
+  (`DecompressionStream`, 2024 TV only). hls.js exists only for desktop testing and is
   fetched on first use, pinned and verified with Subresource Integrity.
 - `npm run perf` measures start-up, navigation and memory with a
-  provider-sized mock catalogue and a slowed-down CPU.
+  provider-sized mock catalogue and a slowed-down CPU (`OLD_TV=2020 npm run perf`:
+  in the engine of the oldest TV).
+- A key that is held counts as one press where more would do harm: pausing, going
+  back to the start of a list, opening the next episode. The app finds out by
+  itself, because some TVs do not mark the repeats of a held key.
 
 ## Security
 
@@ -333,6 +337,9 @@ tests/
   parser.test.js           parser tests
   ui/                      UI tests (mock provider + fake AVPlay)
   perf/load.js             load and memory measurements
+  sweep/screens.js         photographs every screen and state
+  old/                     the engines of the 2021 and 2020 TVs
+  update/rehearsal.js      an update from older versions: nothing may be lost
 eslint.config.mjs          lint and static security rules
 .github/                   CI, CodeQL and Dependabot
 REVIEW.md                  the full-review checklist (see below)
@@ -393,19 +400,22 @@ working. Turn it back on to install a new version.
 - The certificate only installs on the TVs whose DUID it carries. Connect
   the new TV in the Device Manager first, then create a new Samsung
   certificate profile **with your existing author certificate** and the new
-  TV's DUID ticked (tick every TV that shows up), make it the active
-  profile and run Build Project again. A different author certificate would
-  refuse to update an app already installed with the first one.
+  TV's DUID ticked. Type the DUIDs of your other TVs in the same box, even
+  when they are not connected: one certificate then serves them all, and the
+  next update does not need another one. Make it the active profile and run
+  Build Project again. A different author certificate would refuse to update
+  an app already installed with the first one.
 
 ## Development
 
 ```bash
 npm ci                           # once: lint and test tooling (includes Wrangler)
 npx playwright install chromium  # once: browser for the UI tests
-npm run check                    # lint + parser tests + repository guard + dependency audit
+npm run check                    # lint + parser tests + repository guard + nothing newer than the oldest TV + audit
 npm run test:ui                  # UI tests (see tests/ui/README.md)
 npm run test:remote              # remote server + phone portal in Cloudflare's runtime
 npm run perf                     # load and memory measurements
+npm run test:update              # an update from older versions loses nothing (needs the git history)
 cd app && python3 -m http.server 8000
 # http://localhost:8000/?demo=1  (UI in a desktop browser, <video> + hls.js)
 ```
@@ -443,6 +453,8 @@ in `app/config.xml` and `version` in `package.json` (and the lock file).
   and someone else is watching with it, the provider drops one of the two;
   the app cannot fix that.
 - Search by programme only covers channels whose guide is already in memory.
+- A guide published as a `.gz` file (only used by lists without the provider's
+  API) is not read by the 2021 and 2020 TVs, whose engines cannot inflate it.
 - No search by voice: the remote's microphone belongs to the TV's assistant
   (Alexa, Bixby) and never reaches an app like this one.
 - Movies carry no genre in the provider list, so the genre filter is

@@ -27,6 +27,8 @@ jobs:
       - run: npm run check:repo
       # app/css/old.css matches style.css (npm run build:old)
       - run: npm run check:old
+      # nothing the engine of the oldest TV (Chromium 69) lacks, unless its fallback is written down
+      - run: npm run check:features
       - run: npm run audit
   remote:
     name: Remote server and portal (Cloudflare runtime, phone browser)

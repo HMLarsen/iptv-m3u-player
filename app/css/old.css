@@ -125,7 +125,6 @@
 .no-ar .chan-card .cover::before { padding-top: calc(62.5% - 12px); }
 .no-ar #vod-grid .poster .cover::before { display: none; }   /* there the row height sets it (aspect-ratio: auto) */
 .no-ar .d-grid i::before { content: ""; display: block; padding-top: 150%; }
-/* :has() (Chromium 105): a selector list with it is dropped whole, so its other half is repeated here */
 /* the settings card's pictures: their height comes from compat.js; what is inside is sized as a share of
    their width (16:9 box, so a 4:3 picture is 75% wide and a circle 46% as tall is 25.9% of the width) */
 .no-ar .d-pic.fit i { width: 75%; }

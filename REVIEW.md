@@ -44,8 +44,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Procedure
 
-1. **Baseline.** Look at the last runs on GitHub (`gh run list`): red there is the first thing to explain. Run `npm run check`, `npm run test:ui`, `npm run test:remote`
-   and `npm run perf` and keep the numbers. Read `CLAUDE.md` and the "Last review" section
+1. **Baseline.** Look at the last runs on GitHub (`gh run list`): red there is the first thing to explain. Run `npm run check`, `npm run test:ui`, `npm run test:remote`,
+   `npm run test:update` (an update from older versions) and `npm run perf`, also with `OLD_TV=2020`, and keep the numbers. Read `CLAUDE.md` and the "Last review" section
    below.
 2. **Platform: three TVs.** The app must work perfectly on all of them (see
    `CLAUDE.md`, "Three TVs"): the owner's 2024 TV (Tizen 8.0, Chromium 108),
@@ -54,7 +54,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    Samsung TV web engine table (Tizen version → Chromium version). Use
    Chromium 108 features with a fallback for 76 and 69 where needed
    (`app/js/compat.js`, `app/css/old.css`, `npm run build:old`); lint parses
-   the app as ES2019 and blocks the usual newer built-ins. Run
+   the app as ES2019 and blocks the usual newer built-ins, and
+   `npm run check:features` looks every name up in MDN's data (update the versions at its top). Run
    `npm run test:old` (every screen in both old engines and in today's, at the three interface
    sizes) and look at every side-by-side picture it writes, and
    `OLD_TV=2021 npm run test:ui` and `OLD_TV=2020 npm run test:ui` (the UI scripts in Chromium 76 and 69). Check `config.xml`
@@ -64,7 +65,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    with the bulk catalogue (`npm run perf`, and a CPU profile where a
    number looks high). Look for: long tasks, work repeated on every start,
    anything fetched or parsed that is then thrown away, memory that grows
-   in `tests/ui/soak.js`.
+   in `tests/ui/soak.js` (`ROUNDS=20 OLD_TV=2020` for a night of use on the oldest TV).
 4. **Improve**, biggest measured cost first. Re-measure after each change
    and keep only what the numbers support.
 5. **Security (SAST).** `npm run lint` with zero findings. Read every new
@@ -136,7 +137,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
      buttons easy to tap, states with feedback (loading, empty, failed, live).
    - Cloudflare's free plan limits (Workers, Durable Objects, D1) still fit what the TVs use.
 11. **Everything green:** `npm run check`, `npm run test:ui`, the same with `OLD_TV=2021` and `OLD_TV=2020`,
-   `npm run test:remote`, `npm run test:old`, `npm run perf`.
+   `npm run test:remote`, `npm run test:old`, `npm run test:update`, `npm run perf`.
 12. **Write up.** Update `README.md`, `CLAUDE.md`, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`
    and the section below. Bump `VERSION` (`app/js/app.js`), `version` (`app/config.xml`) and `package.json`.
    If `remote/` changed, remind the owner to run `npx wrangler deploy`.
@@ -144,6 +145,31 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**Full review on the three TVs, 29 and 30 December 2026 (3.18.1),** the night before the app was installed on the 2020 TV for the
+first time and updated on the 2021 one, neither of them tried there first. So it looked for what only a real, older TV shows.
+
+- **A held key.** The app trusted `event.repeat`, and some TVs never set it (another IPTV app met the same): holding an arrow
+  would then count as many presses. `isHeld` finds out by itself. Found on the way: holding play/pause paused and went on again and
+  again, and holding "next" opened one episode after another, each a new stream at the provider. Now one press is one.
+- **An older TV paired for real.** `remote-tv` ran only in today's engine; now the TVs of that test are the 2021 and the 2020 engine
+  too: pairing by the code, a wrong list refused, the server gone and back, removed and paired again, two TVs on one list. The app
+  of 3.12.3 was also run against today's server: deploying first breaks no TV.
+- **Opened from a file, as on the TV** (`file://`, any address allowed, the security policy of `config.xml`), in both old engines: keys,
+  database, list and screens work and the policy refuses nothing of the app's.
+- **Nothing newer than Chromium 69:** every name of the CSS and the scripts was looked up in MDN's data. Two were missing their
+  fallback: `overflow-wrap: anywhere` (a very long word in a reminder or in a question was cut on the older TVs) and the `.gz` guide
+  (written down as a limitation). `npm run check:features` now fails on the next one. Every Samsung call the app makes exists in Tizen 5.5.
+- **An update from six older versions** (3.9.6 to 3.17.1), uninstalled in between as the tool does: nothing was lost. It is now
+  `npm run test:update`.
+- The held slide was turned off until the next start by three late frames, which reading the lists at the start could cause: now it
+  tries again after ten minutes. The pairing screen opened its live connection twice.
+- The sweep uses the three sizes before it photographs one: the defect of 3.18.0 in the 2020 engine came from changing size.
+- **Measured:** 20 rounds of the soak in the 2020 engine: 8.5 to 9.6 MB, 843 nodes from the first to the last; what grows is the
+  browser's own recording for the test (looked at in two heap snapshots). `npm run perf` in the 2020 engine, CPU six times
+  slower: channels in 1.5 s, everything in 4.5 s, longest stretch without answering 74 ms, 31.9 MB at the end (19.7 MB in today's).
+- **Not verified, needs the TVs:** everything of 3.17 and 3.18 on any of them; on the 2020 one also the picture in the preview,
+  4K, sound, the certificate of the server and the copy after a reinstall.
 
 **A third TV and lists that slide, 29 December 2026 (3.18.0).** The owner's sister gets the app too: Samsung QN50Q60TAGXZD, 2020,
 Tizen 5.5, **Chromium 69** (Samsung's table), the oldest of the three. The tests now run that engine as well (Electron 4), here

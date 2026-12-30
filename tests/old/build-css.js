@@ -4,7 +4,7 @@
 //   .no-fgap   flex containers ignore `gap` (Chromium < 84): a margin after each child but the last instead
 //   .no-inset  `inset` unknown (Chromium < 87): the four sides written out
 //   .no-clip   `overflow: clip` unknown (Chromium < 90): `hidden`
-// The hand-written part of old.css (aspect-ratio, :has() and the few layouts the margins get wrong) sits
+// The hand-written part of old.css (aspect-ratio and the few layouts the margins get wrong) sits
 // below the GENERATED block and is kept as it is. Run after any change to style.css: npm run build:old
 // (npm run check fails when old.css is out of date).
 const fs = require('fs'), path = require('path');

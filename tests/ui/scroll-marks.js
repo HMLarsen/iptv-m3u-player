@@ -65,7 +65,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       focusEl(box.children[0]); for (let i = 0; i < box.__rows + 2; i++) { document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, which: 40, bubbles: true })); await wait(50); } out.steps.push(view() + m());
       focusEl(box.children[39]); await wait(60); out.steps.push(view() + m()); out.inScreen = box.getBoundingClientRect().bottom <= innerHeight; out.gap = Math.round((box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom) / k); out.vsChans = Math.round((document.getElementById('live-chans').getBoundingClientRect().bottom - box.getBoundingClientRect().bottom) / k);
       // down on the last category: stops and says so; held key and quick presses never wrap; a separate press does
-      const down = rep => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, which: 40, bubbles: true, repeat: !!rep })), at = () => Array.prototype.indexOf.call(box.children, document.activeElement), note = () => document.getElementById('toast').classList.contains('hidden') ? '' : document.getElementById('toast').textContent;
+      const down = rep => { if (!rep) document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 40, which: 40, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, which: 40, bubbles: true, repeat: !!rep })); }, at = () => Array.prototype.indexOf.call(box.children, document.activeElement), note = () => document.getElementById('toast').classList.contains('hidden') ? '' : document.getElementById('toast').textContent;
       document.getElementById('toast').classList.add('hidden'); down(); const w1 = at() + '|' + (/aperte/.test(note()) ? 'note' : ''); for (let i = 0; i < 5; i++) down(true); down(); const w2 = at(); await wait(450); down(true); const w3 = at(); await wait(450); down(); await wait(60); out.wrap = [w1, w2, w3, at(), note() === '' ? 'gone' : 'shown', box.__first].join(' ');
       setHtml(box, keep); renderCats('live'); await wait(60); out.afterReal = view(); return out; });
     console.log('size ' + sc + ' categories:', JSON.stringify(cats));
@@ -106,7 +106,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('logo     :', JSON.stringify(gone)); if (gone.removed || !gone.real) bad('removed imgur picture shown in fullscreen, or a real logo hidden');
   // ---- fullscreen bar: Up on its top row or Down on its bottom row closes it; in between they only move; a panel stays
   const bar = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
-    const press = (code, rep) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, which: code, bubbles: true, repeat: !!rep })), open = () => ui.overlay === 'menu';
+    const press = (code, rep) => { if (!rep) document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: code, which: code, bubbles: true })); document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, which: code, bubbles: true, repeat: !!rep })); }, open = () => ui.overlay === 'menu';
     switchTab('movies', true); await wait(400); playItem(data.movies.items[0], { full: true }); await wait(1200);
     showOverlay('menu'); await wait(200); focusMenu(''); await wait(60); press(40, true); out.heldStays = open(); press(40); await wait(60); out.downCloses = !open();
     showOverlay('menu'); await wait(200); focusMenu(''); await wait(60); let ups = 0; while (open() && ups < 5) { press(38); await wait(60); ups++; } out.upCloses = !open(); out.ups = ups;

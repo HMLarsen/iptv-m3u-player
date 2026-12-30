@@ -10,10 +10,12 @@
     "shots:portal": "node remote/test/shots.mjs",
     "audit": "npm audit --audit-level=low",
     "check:repo": "node tests/repo-check.js",
-    "check": "npm run lint && npm test && npm run check:repo && npm run check:old && npm run audit",
+    "check": "npm run lint && npm test && npm run check:repo && npm run check:old && npm run check:features && npm run audit",
     "check:old": "node tests/old/build-css.js --check",
+    "check:features": "node tests/old/features.js",
     "build:old": "node tests/old/build-css.js",
     "test:old": "node tests/old/compare.js",
+    "test:update": "node tests/update/rehearsal.js",
     "perf": "node tests/perf/load.js",
     "sweep": "node tests/sweep/screens.js"
   },
@@ -28,7 +30,7 @@
     "wrangler": "^4.177.0"
   },
   "license": "Unlicense",
-  "version": "3.18.0",
+  "version": "3.18.1",
   "engines": {
     "node": ">=22"
   }

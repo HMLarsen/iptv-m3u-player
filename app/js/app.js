@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.18.0';
+const VERSION = '3.18.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2484,13 +2484,14 @@ function winOnFocus(box, el) {
  * last one is still on its way starts from where things are seen. Anything but a step (another category, going back to
  * the top, coming back from the video) does not slide.
  * With the arrow held there is a step every tenth of a second. A TV that cannot keep up (three steps in a row whose next
- * frame came more than GLIDE_LATE after them) stops sliding while the arrow is held, until the app starts again: speed first.
+ * frame came more than GLIDE_LATE after them) stops sliding while the arrow is held, for GLIDE_REST: speed first. It then
+ * tries again, because what was slow may have been a list being read at the start.
  *   moves: [element, dx, dy, apart]: how far from its place it was seen; `apart`: a piece with a way of its own
  */
-const GLIDE_LATE = 60;
-let glideLate = 0;
+const GLIDE_LATE = 60, GLIDE_REST = 10 * 60 * 1000;
+let glideLate = 0, glideOff = 0;   // late frames in a row; until when a held list does not slide
 let GLIDE = 220;   // ms; 0: nothing slides (the tests that measure places)
-const glides = () => GLIDE > 0 && !(keyRepeat && glideLate >= 3);
+const glides = () => GLIDE > 0 && !(keyRepeat && Date.now() < glideOff);
 const GLIDE_CURVE = 'cubic-bezier(.25, .6, .3, 1)';   // the one of the rows of covers (CSS: .strip)
 function glide(box, moves, done) {
   const was = box.__glide, far = (d, left) => Math.max(-1.5 * Math.abs(d), Math.min(1.5 * Math.abs(d), d + left));
@@ -2502,7 +2503,13 @@ function glide(box, moves, done) {
     was.forEach(m => m.run.cancel());
   }
   if (!glides()) { if (done) done(); return; }
-  if (keyRepeat) { const t = performance.now(); requestAnimationFrame(() => { if (glideLate < 3) glideLate = performance.now() - t > GLIDE_LATE ? glideLate + 1 : 0; }); }
+  if (keyRepeat) {
+    const t = performance.now();
+    requestAnimationFrame(() => {
+      glideLate = performance.now() - t > GLIDE_LATE ? glideLate + 1 : 0;
+      if (glideLate >= 3) { glideLate = 0; glideOff = Date.now() + GLIDE_REST; }
+    });
+  }
   const how = keyRepeat ? { duration: 100, easing: 'linear' } : { duration: GLIDE, easing: GLIDE_CURVE };   // with the arrow held the list keeps up with the cursor
   const now = box.__glide = moves.map(([el, dx, dy, apart]) => ({ el, apart, run: el.animate([
     { transform: 'translate(' + (apart ? dx : far(dx, x)) + 'px,' + (apart ? dy : far(dy, y)) + 'px)' }, { transform: 'translate(0,0)' }], how) }));
@@ -7811,7 +7818,7 @@ function showSetup() {
   $('setup').classList.remove('hidden');
   $('setup-error').classList.add('hidden');
   remotePaint();
-  remoteLoad().then(() => { remotePaint(); if (!liveOpen()) liveConnect(); });
+  remoteLoad().then(() => { remotePaint(); if (!remote.live) liveConnect(); });
   // while it waits for the owner (to pair, or to choose a list): the live connection, or asking every few seconds
   clearInterval(timers.pairPoll);
   let last = 0;
@@ -7874,9 +7881,18 @@ const DIRS = {};DIRS[KEY.LEFT] = 'left';DIRS[KEY.RIGHT] = 'right';DIRS[KEY.UP] =
 const ok = { down: false, long: false, timer: null, target: null };
 
 // OK is handled on keyup so that a long press (650 ms) can mean "favourite" instead.
+// Is this key being held? Some TVs send a held key as a run of key-downs that nothing marks as repeats (event.repeat stays
+// false): the same key down again, with no key-up in between and soon after the last one, is the same press.
+const HELD_PAUSE = 1000;
+const held = { code: 0, at: 0 };
+function isHeld(event) {
+  const now = Date.now(), again = held.code === event.keyCode && now - held.at < HELD_PAUSE;
+  held.code = event.keyCode; held.at = now;
+  return !!event.repeat || again;
+}
 function onKeyDown(event) {
   const code = event.keyCode;
-  keyRepeat = !!event.repeat;
+  keyRepeat = isHeld(event);
   ui.lastKey = Date.now();
   if (ui.saver) {
     event.preventDefault(); hideSaver(); ok.down = false; ok.long = true; ui.lastKey = Date.now();
@@ -7885,7 +7901,7 @@ function onKeyDown(event) {
   if (ui.confirm) {
     event.preventDefault();
     if (code === KEY.LEFT || code === KEY.RIGHT) { ui.confirm.at = Math.max(0, Math.min(ui.confirm.onLast ? 2 : 1, ui.confirm.at + (code === KEY.RIGHT ? 1 : -1))); drawConfirm(); }
-    else if (code === KEY.ENTER) { if (!event.repeat && ui.confirm.armed) { ok.down = false; ok.long = true; answerConfirm(ui.confirm.at); } }
+    else if (code === KEY.ENTER) { if (!keyRepeat && ui.confirm.armed) { ok.down = false; ok.long = true; answerConfirm(ui.confirm.at); } }
     else if (code === KEY.BACK || code === KEY.ESC) answerConfirm(-1);
     return;
   }
@@ -7931,7 +7947,7 @@ function onKeyDown(event) {
 
   if (code === KEY.ENTER) {
     event.preventDefault();
-    if (ok.down || event.repeat) return;
+    if (ok.down || keyRepeat) return;
     if (player.full && player.failed) {
       ok.down = true; ok.long = true;
       playItem(player.item, { full: true, list: player.list });
@@ -7987,7 +8003,7 @@ function onKeyDown(event) {
     case KEY.BACK: case KEY.ESC:
       event.preventDefault(); goBack(); break;
     case KEY.PLAY: case KEY.PAUSE: case KEY.PLAY_PAUSE:
-      event.preventDefault(); togglePause(); break;
+      event.preventDefault(); if (!keyRepeat) togglePause(); break;
     case KEY.STOP:
       event.preventDefault(); if (player.item) stopVideo(); break;
     case KEY.CH_UP: case KEY.CH_DOWN:
@@ -7996,6 +8012,7 @@ function onKeyDown(event) {
 }
 
 function onKeyUp(event) {
+  held.code = 0;
   if (ui.confirm && event.keyCode === KEY.ENTER) ui.confirm.armed = true;
   if (event.keyCode !== KEY.ENTER || !ok.down) return;
   event.preventDefault();
@@ -8020,7 +8037,7 @@ function onFullscreenKey(event, code) {
       // Never with a panel open, and never from a held key (the next repeat would change channel).
       const before = document.activeElement, vertical = code === KEY.UP || code === KEY.DOWN;
       move(DIRS[code]);
-      if (vertical && !ui.panel && !event.repeat && document.activeElement === before && ui.overlay === 'menu') hideOverlay();
+      if (vertical && !ui.panel && !keyRepeat && document.activeElement === before && ui.overlay === 'menu') hideOverlay();
       return;
     }
     if (code === KEY.BACK || code === KEY.ESC) {
@@ -8051,13 +8068,14 @@ function onFullscreenKey(event, code) {
   switch (code) {
     case KEY.CH_UP: event.preventDefault(); if (live) zap(1); break;
     case KEY.CH_DOWN: event.preventDefault(); if (live) zap(-1); break;
-    case KEY.PLAY: case KEY.PAUSE: case KEY.PLAY_PAUSE: event.preventDefault(); togglePause(); break;
+    case KEY.PLAY: case KEY.PAUSE: case KEY.PLAY_PAUSE: event.preventDefault(); if (!keyRepeat) togglePause(); break;
     case KEY.FF: event.preventDefault(); scrub(1, 30000); break;
     case KEY.RW: event.preventDefault(); scrub(-1, 30000); break;
     case KEY.STOP: event.preventDefault(); exitFullscreen(); break;
-    // "next / previous" of the on-screen media keys: channel when live, episode in a series
-    case KEY.TRACK_NEXT: event.preventDefault(); if (live) zap(1); else stepEpisode(1); break;
-    case KEY.TRACK_PREV: event.preventDefault(); if (live) zap(-1); else stepEpisode(-1); break;
+    // "next / previous" of the on-screen media keys: channel when live, episode in a series (one for each press: an episode
+    // opens at once, so a held key would open one stream after another)
+    case KEY.TRACK_NEXT: event.preventDefault(); if (live) zap(1); else if (!keyRepeat) stepEpisode(1); break;
+    case KEY.TRACK_PREV: event.preventDefault(); if (live) zap(-1); else if (!keyRepeat) stepEpisode(-1); break;
   }
 }
 function stepEpisode(direction) {
@@ -8321,6 +8339,7 @@ function bindUi() {
 
   let suspended = null;
   document.addEventListener('visibilitychange', () => {
+    held.code = 0;   // the key-up went to the other app
     if (document.hidden) {
       if (backup.dirty) backupWrite();
       liveClose();
@@ -8416,7 +8435,7 @@ function init() {
 
   const savedUrl = localStorage.getItem(LS_URL);
   const savedText = localStorage.getItem(LS_TEXT);
-  remoteLoad().then(ok => { if (ok) { remoteCheck(false); liveConnect(); } });
+  remoteLoad().then(ok => { if (ok) { remoteCheck(false); if (!remote.live) liveConnect(); } });
   if (savedUrl) openSource(savedUrl);
   else if (savedText) {
     try { loadM3uText(savedText, 'lista salva nesta TV'); } catch (e) { showSetup(); }
