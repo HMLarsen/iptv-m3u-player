@@ -6,10 +6,10 @@ const PORT = 8765, FRONT = PORT + 1500, sleep = ms => new Promise(r => setTimeou
 
 // The mock provider seen through a bad line. A rule says what happens to an answer: `stall` (half of it, and the line stays
 // open), `cut` (half of it, and the line closes), `slow` (in pieces), `status`, `text` (another answer), `dead` (none).
-const rules = [], seen = {};
+const rules = [], seen = new Map();   // seen: how many times each thing was asked for
 const front = http.createServer((req, res) => {
   const action = (/action=(\w+)/.exec(req.url) || [])[1] || (/player_api/.test(req.url) ? 'account' : /get\.php/.test(req.url) ? 'm3u' : 'other');
-  seen[action] = (seen[action] || 0) + 1;
+  seen.set(action, (seen.get(action) || 0) + 1);
   const rule = rules.find(r => r.on === action && r.times !== 0);
   if (rule && rule.times > 0) rule.times--;
   const cors = { 'Access-Control-Allow-Origin': '*' };
@@ -41,7 +41,7 @@ const front = http.createServer((req, res) => {
   const waits = "document.addEventListener('DOMContentLoaded', () => { BODY_WAIT = 1500; VOD_RETRY = 1200; REOPEN_WAIT = 1200; });";
   const start = async rule => {
     if (context) await context.close();
-    Object.keys(seen).forEach(k => delete seen[k]);
+    seen.clear();
     rules.length = 0; rules.push(rule);
     context = await b.newContext({ viewport: { width: 1920, height: 1080 } }); p = await context.newPage();
     p.on('pageerror', e => errs.push(e.message));
@@ -58,7 +58,7 @@ const front = http.createServer((req, res) => {
   out.said = await text('setup-error');
   if (!/parou no meio/.test(out.said) || !/continuar tentando/.test(out.said) || await shown('loading')) fail('the first start, stopped half way: ' + out.said);
   await until(() => data.live.items.length > 100 && document.getElementById('setup').classList.contains('hidden') && document.getElementById('loading').classList.contains('hidden'), 'the list was not tried again by itself');
-  if (seen.m3u) fail('the whole M3U file was asked for because of the network');
+  if (seen.get('m3u')) fail('the whole M3U file was asked for because of the network');
 
   // 2. films cut in the middle: the section says that they have not come, and is drawn when they do, with the cursor in it
   rules.push({ on: 'get_vod_streams', do: 'cut', times: 2 });
@@ -95,10 +95,27 @@ const front = http.createServer((req, res) => {
   await p.evaluate(() => { reloadPlaylist(); });
   await until(() => data.live.items.length > 100 && data.movies.loaded && data.series.loaded && document.getElementById('loading').classList.contains('hidden'), 'the reload after that did not work', 40000);
 
+  // 4b. the TV wakes before its network: the list saved is on the screen at once, and the new one comes as soon as the network does
+  await p.evaluate(() => new Promise(r => setTimeout(r, 3200)));
+  rules.length = 0; rules.push({ on: 'account', do: 'cut', times: -1 }, { on: 'get_vod_streams', do: 'cut', times: -1 }, { on: 'get_series', do: 'cut', times: -1 }, { on: 'get_short_epg', do: 'cut', times: -1 });
+  await p.goto('http://localhost:' + PORT + '/?url=' + encodeURIComponent(list));
+  await until(() => typeof data === 'object' && data.live.items.length > 100 && data.movies.loaded && data.series.loaded && !!ui.refreshFailed, 'the saved lists, with no network');
+  if (await p.evaluate(() => refreshDue())) fail('no network: asked again at once');
+  await p.evaluate(() => { const c = getIndex(data.live.items).visible.find(i => i.id % 5); c && focusEl(ensureLiveRendered(c)); }); await sleep(1500);
+  const blank = await text('info-now-title');
+  rules.length = 0; seen.clear();
+  await p.evaluate(() => { window.dispatchEvent(new Event('online')); });
+  await until(() => !ui.refreshing && !ui.refreshFailed && Date.now() - ui.lastRefresh < 9000, 'the network is back: the lists were not asked for');
+  if (!seen.get('get_live_streams') || !seen.get('get_vod_streams') || !seen.get('get_series')) fail('the network is back: asked only for ' + JSON.stringify([...seen]));
+  if (blank || !await text('info-now-title')) fail('the programme of the channel selected: "' + blank + '" with no network, "' + await text('info-now-title') + '" with it');
+  rules.push({ on: 'account', do: 'status', status: 502, times: 2 });
+  const again = await p.evaluate(async () => { const due = min => { const at = ui.lastRefresh; ui.lastRefresh = Date.now() - min * 60000; const is = refreshDue(); ui.lastRefresh = at; return is; }, out = [due(30)]; await refreshCatalog(); out.push(due(4), due(5)); await refreshCatalog(); out.push(due(8), due(10)); await refreshCatalog(); return out.concat(due(30), due(60)).join(); });
+  if (again !== 'false,false,true,false,true,false,true') fail('a refresh that failed: again in 5 minutes, in 10 the second time, and every hour once it works: ' + again);
+
   // 5. an address with no API: the same account as an M3U file, at once
   await start({ on: 'account', do: 'status', status: 404, times: -1 });
   await until(() => data.live.items.length === 2 && document.getElementById('setup').classList.contains('hidden'), 'no API: the M3U file was not used');
-  if (seen.account !== 1) fail('no API: asked ' + seen.account + ' times before the M3U file');
+  if (seen.get('account') !== 1) fail('no API: asked ' + seen.get('account') + ' times before the M3U file');
 
   // 6. a slow line: the loading screen says how much has come, and is not taken for a stuck one
   await start({ on: 'get_live_streams', do: 'slow', pieces: 14, every: 500, times: 1 });
@@ -109,7 +126,7 @@ const front = http.createServer((req, res) => {
   // 7. nothing at all: every try ends, and the account as an M3U file is tried at the third
   await start({ on: 'account', do: 'cut', times: -1 });
   await until(() => data.live.items.length === 2, 'the M3U file was not tried after three failures', 30000);
-  if (seen.account < 3) fail('the M3U file was tried after ' + seen.account);
+  if (seen.get('account') < 3) fail('the M3U file was tried after ' + seen.get('account'));
 
   if (errs.length) fail('page errors: ' + errs.join(' | '));
   console.log('bad-network', JSON.stringify(out));

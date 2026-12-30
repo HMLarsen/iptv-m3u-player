@@ -26,13 +26,16 @@ function checkout(commit, dir) {
   fs.writeFileSync(tar, git('archive', commit, 'app', 'tests'));
   execFileSync('tar', ['xf', tar, '-C', dir]); fs.rmSync(tar);
 }
+const servers = [];
+process.on('exit', () => servers.forEach(child => child.kill()));   // one left behind, after an error, would answer for the next version
 async function serve(root) {
   const child = spawn(process.execPath, [path.join(root, 'tests', 'ui', 'server.js')], { stdio: 'ignore', env: Object.assign({}, process.env, { PORT: String(PORT) }) });
+  servers.push(child);
   await sleep(900);
   return child;
 }
 const SITE = 'http://localhost:' + PORT, APP = SITE + '/?url=' + encodeURIComponent(SITE + '/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8');
-const ready = page => page.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 });
+const ready = page => page.waitForFunction(() => typeof data === 'object' && data.movies.loaded && data.series.loaded, null, { timeout: 60000 });   // (the app starts again when the copy comes back)
 
 // in the page of the old version: a user's data, written by the app's own functions
 async function use() {

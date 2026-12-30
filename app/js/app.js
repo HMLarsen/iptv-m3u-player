@@ -20,6 +20,7 @@ const VERSION = '3.19.2';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
+let REFRESH_AGAIN = 5 * 60 * 1000;   // it did not come (the TV woke before its network, the provider was down): again after this long, then twice this...
 let RETRY_SLOW = 30000;   // retry interval after 3 failed rounds
 let RETRY_DELAY = 10000;   // dropped channel: wait this long, then retry from the best quality down
 let STALL_TIMEOUT = 20000;   // a live channel stuck buffering this long counts as dropped
@@ -1116,6 +1117,8 @@ async function loadXtream(source, originalUrl, forceFresh) {
       saveCache('live', fresh);
       if (fresh.sig !== rec.sig) queueLiveSwap(fresh.items);
     }).catch(err => {
+      if (data.source !== src) return;
+      ui.refreshFailed = ui.refreshFailed || 1;
       toast('Não consegui atualizar a lista agora (' + err.message + '). Mostrando a última salva.', 6000);
     });
     schedulePreload();
@@ -1167,10 +1170,12 @@ function applyPendingLive() {
 }
 
 // Hourly revalidation (and on resume). Catalogue API calls only; no stream is opened.
+const refreshDue = () => Date.now() - (ui.lastRefresh || 0) >= (ui.refreshFailed ? Math.min(REFRESH_AGAIN * ui.refreshFailed, REFRESH_EVERY) : REFRESH_EVERY) - 5000;   // refreshFailed: how many times in a row
 async function refreshCatalog() {
   const source = data.source;
   if (!source || source.type !== 'xtream' || ui.refreshing) return;
-  ui.refreshing = true;
+  const failed = (ui.refreshFailed || 0) + 1;
+  ui.refreshing = true; ui.refreshFailed = 0;
   ui.lastRefresh = Date.now();
   try {
     const fresh = await fetchLive(data.live.rawSig);
@@ -1192,10 +1197,9 @@ async function refreshCatalog() {
         lib.rawSig = vod.rawSig;
         saveCache(kind, vod);
         if (vod.sig !== signature(lib.raw || [])) queueVodSwap(kind, vod);
-      } catch (e) {}
+      } catch (e) { ui.refreshFailed = failed; }
     }
-  } catch (e) {
-  } finally { ui.refreshing = false; }
+  } catch (e) { ui.refreshFailed = failed; } finally { ui.refreshing = false; }
 }
 
 // Movies and series are fetched in the background once the remote has been idle for a moment.
@@ -1326,7 +1330,7 @@ function loadVod(kind, silent) {
           lib.rawSig = fresh.rawSig;
           saveCache(kind, fresh);
           if (fresh.sig !== rec.sig || (kind === 'series' && (rec.rawSig || '').indexOf(VOD_FORMAT) !== 0)) queueVodSwap(kind, fresh);
-        }).catch(() => {});
+        }).catch(() => { ui.refreshFailed = ui.refreshFailed || 1; });
         return;
       }
       const fresh = await fetchVod(kind);
@@ -8559,7 +8563,9 @@ function bindUi() {
   window.addEventListener('online', () => {
     if (ui.retryNow && ui.retryKey) setTimeout(() => { if (ui.retryNow) ui.retryNow(); }, 1500);
     openSoon();
-    if (Date.now() - (ui.lastRefresh || 0) > REFRESH_EVERY) setTimeout(refreshCatalog, 5000);
+    if (refreshDue() || ui.refreshFailed) setTimeout(refreshCatalog, 5000);
+    warmGuide(2500);
+    setTimeout(() => { const it = ui.focusedLive; if (it && ui.tab === 'live' && !ui.guide && !player.full && !epgOf(it)) showLiveInfo(it); }, 2500);   // its programme did not come either
   });
 
   setInterval(() => {
@@ -8680,7 +8686,7 @@ function bindUi() {
         playItem(s.item, { full: s.full, list: s.list, startMs: s.item.kind === 'live' ? 0 : s.pos });
       } else if (ui.retryKey && ui.retryNow) ui.retryNow();   // a dropped channel was waiting for its next attempt
 
-      if (Date.now() - (ui.lastRefresh || 0) > REFRESH_EVERY) setTimeout(refreshCatalog, 3000);
+      if (refreshDue()) setTimeout(refreshCatalog, 3000);
       openSoon();
       remoteDue();   // back on screen: the owner may have changed this TV's list meanwhile
       liveConnect();
@@ -8689,7 +8695,7 @@ function bindUi() {
   });
   setInterval(() => {
     if (document.hidden) return;
-    if (Date.now() - (ui.lastRefresh || 0) >= REFRESH_EVERY - 5000) refreshCatalog();
+    if (refreshDue()) refreshCatalog();
     if (Date.now() - remote.lastCheck >= REFRESH_EVERY) remoteCheck(false);
   }, 60000);
 }

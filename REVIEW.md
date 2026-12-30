@@ -151,6 +151,42 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**Full review of the whole app, 30 December 2026 (3.19.2),** from the first line to the last, hours before the first install on the 2020 TV. `app.js`,
+the server and the portal were read again from beginning to end, and the app was then attacked in two ways it had never been:
+a provider that stops in the middle of an answer, and random keys all over the app. What was found, each thing reproduced first:
+
+- **An answer that stopped half way left the app waiting for ever.** Every request had a limit for its first part only. On a first
+  start: "Conectando ao provedor…" for 100 s, then an empty screen for good. Films: empty for the whole session. The hourly refresh:
+  never again. Now every request has a limit for each piece (`fetchT`), and **what did not come is asked for again by itself**: the
+  list (`openAgain`), films and series (`vodAgain`), a new list from the portal whose server did not answer (it was refused for good), and
+  a refresh that failed, in 5 minutes or as soon as the network is back (a TV that woke before its network showed the saved list for an hour).
+  Reading the answers in pieces costs nothing: 105 ms against 104 for 6 MB in the 2020 engine. A slow list says how much has come.
+- **"Recarregar lista" with the provider down** erased the list kept on the disk, asked for the whole M3U file, and put the pairing
+  screen over everything. Now it only says so, and nothing is lost. An empty answer no longer replaces a good list.
+- **What the user did was lost when the provider touched the versions of a title** (`moveMarks`, test `regroup`): a film or a series that got a second version
+  lost its watched marks; one that lost a version lost everything (favourite, stopping point, watched); a channel left with one quality
+  was no longer a favourite; an entry put in again with another number took everything with it; and **a favourite taken out came back by
+  itself at the next start**, because it was kept under two keys. With random catalogues refreshed 40 times, 7.5 % of the looks at a
+  title found the wrong marks in 3.19.1 (714 of 9,510), and none now (0 of 76,000).
+- **OK on one film could open another:** two films of the same name and year, each with two versions, had the same key.
+- The version chosen of a title was not in the backup: after an update, a series with two versions could open in the other one, with
+  its episodes as if never watched. It is per list and in the copy now. Leaving with Back twice writes the copy before closing.
+- **When the provider moves to another address** (or gives another account on the same server) the list was a new one, with nothing of the
+  user's. It starts with what he had now (`carryOver`).
+- A section whose films had not come said "Esta lista não tem filmes" and showed zeros.
+- **Random keys** (`npm run test:keys`, new): about 5,000 bursts of keys in the engines of the three TVs and in today's, at the three sizes,
+  1,100 of them over a bad line: nothing stuck, nothing cut, the cursor never lost, one stream at most, nothing growing. The only trouble it met came
+  from its own shortcuts, which no key can reach (a film opened with no page behind it left no cursor for four seconds; closed anyway).
+- Checks: 39 UI scripts in today's engine and in the engine of each TV; 123 screens per size in the four engines, those of the 2020 engine
+  looked at one by one at the three sizes; an update from eight older versions, uninstalled in between, with nothing lost; the server and the portal; opened from a file with the rules of the package, as on
+  the TV, in the three engines; CodeQL with
+  the two known results; no vulnerability in the dependencies, all at their latest version.
+- Measured: the same times as before. In the 2020 engine, CPU six times slower: channels in 1.6 s, everything in 4.8 s the first time and 4.4 s from
+  the disk, 32.1 MB at the end. 19 rounds of the soak in that engine: 848 nodes from the first to the last, 8.6 to 9.7 MB, flat at the end.
+- **Not verified, needs the TVs:** everything on the 2020 one (its first install): picture in the preview and in full screen, 4K, sound, the
+  certificate of the server, the slides. Left as it is: the watched episodes of a series are kept by the id of the episode, so
+  another version of it (dubbed, subtitled) shows none of them watched. The main button now goes on from the same season and number.
+
 **The channel that is on, in the guide of the favourites, 30 December 2026 (3.19.1),** at the owner's request, after he confirmed
 3.19.0 on the 2021 TV (updated straight from 3.12.3). Only a purple background told it from the others, lost among the purple of the
 programmes. It has the red dot of the list of channels now, and its name in white: his choice among four pictures (dot on the

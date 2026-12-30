@@ -125,7 +125,8 @@ playback:
   way without closing (3.19.2: a list that did so left the app waiting for ever). `setLoading` has a 100 s safety net, counted
   from the last piece of a list on its way (`download`), whose size it shows after 4 s.
 - **What did not come is asked for again by itself:** the list with nothing on the screen (`openAgain`: 10 s to 1 min, at once
-  when the network is back), films and series (`vodAgain`, `vodArrived`). A failure with a list on the screen ("Recarregar
+  when the network is back), films and series (`vodAgain`, `vodArrived`), and a refresh that failed after 5 minutes instead of an
+  hour (`refreshDue`, `ui.refreshFailed`). A failure with a list on the screen ("Recarregar
   lista") changes nothing: neither the lists nor the disk (`cacheClear` only after the new one came).
 - **A poor answer never replaces a good list (`worse`):** nothing in it, or no categories, where the one in use has them.
 - The account as an M3U file (`loadM3uUrl`) is only for an address without the API (`noApi`) or the third failure in a row, and never
