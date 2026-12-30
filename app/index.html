@@ -387,7 +387,12 @@
     </aside>
     <section class="vs-main">
       <p id="vsearch-info"></p>
+      <!-- everything at once: a section per kind, placed by searchSnap() -->
       <div id="sres"></div>
+      <!-- the search of one section of the app: a grid of whole rows (winSetup) under its heading -->
+      <h3 id="sr-head"></h3>
+      <div id="sr-grid" class="sgrid" data-left="skeys"></div>
+      <i id="sr-up" class="more-rows up hidden"></i><i id="sr-down" class="more-rows down hidden"></i>
     </section>
   </div>
 

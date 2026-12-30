@@ -143,8 +143,9 @@ arrows, OK and Back; there are no colour-button functions.
 - **Spoilers:** Ajustes → "Esconder spoilers de episódio não visto"
   hides picture and synopsis of the episodes not watched yet.
 - **"Episódios novos das suas séries":** a row in "Início" (and a category) with the series you follow (favourite, "Assistir
-  depois", started) that got an episode in the last 7 days you have not watched.
-- **Out of "Continuar assistindo":** hold OK on a title there. The point where it stopped is kept; watching it again brings it back.
+  depois", started or with a watched episode) that got an episode in the last 7 days you have not watched.
+- **Out of "Continuar assistindo":** hold OK on a title there. The point where it stopped is kept; watching it again brings it
+  back. A series taken out is not suggested in "Episódios novos" either, unless it is a favourite or in "Assistir depois".
 - **The list of episodes slides under the cursor**, like the rows of covers: the episode before stays in view. Down on the last
   episode returns to the first, with the same stop and notice as the channels.
 - **Arrows on lists:** every list that scrolls (channels, categories,
@@ -189,7 +190,10 @@ arrows, OK and Back; there are no colour-button functions.
   **Buscar** button in the top bar searches everything, one row each for
   channels, movies and series; the search field inside a section searches
   only that section and shows a grid. Channels are also found by the
-  programme on air (for favourites and channels already visited).
+  programme on air (for favourites and channels already visited). Covers
+  and names are always whole: the rows of the general search fill the screen
+  and move only when the chosen one is not on it, a grid goes down by whole
+  rows to the last result, and what moves slides, in every search.
 - **Typing less in the search:** suggestions under the keyboard while you
   type (channel, film or series, each with its icon; only the section's
   own when searching inside one), and your last searches when nothing is

@@ -95,7 +95,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    few of its screenshots.
 8. **Screen sweep.** Run `npm run sweep 0`, `npm run sweep 1` and
    `npm run sweep 2` (normal, reduced, enlarged: all three, always). It
-   photographs every screen and state into `tests/sweep/out/` (about 115
+   photographs every screen and state into `tests/sweep/out/` (about 119
    shots per size); `OLD_TV=2024`, `2021` or `2020` does the same in that TV's engine, and
    `npm run test:old` compares them. Look at all of them, **those of the older engines too** (the percentage does not see
    something small that is missing; `marks.js` looks for the arrows, the faded ends and the notices, and for nothing else),
@@ -124,7 +124,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    - on the TV: favourite and unfavourite in "Início", in a category and in "Favoritos"; open and close a title page; go
      along a row of "Início" to its end and back, press by press and with the arrow held (`row-slide` checks the places,
      only the TV shows whether the slide is smooth); the same along a season (`episode-slide`); down the rows of "Início", a
-     category, the channels and the guide, and sideways in the guide (`list-slide`). The 2020 TV is the slowest: judge it there.
+     category, the channels and the guide, and sideways in the guide (`list-slide`); down the results of each search
+     (`search-rows`). The 2020 TV is the slowest: judge it there.
 10. **Remote server and portal.** Read `remote/README.md` and check each point of "Protection against
    outsiders" and "Data safety" against the code (`remote/src/worker.js`, `remote/public/portal.js`):
    - every owner endpoint needs a session; device endpoints need the TV's token; nothing readable without
@@ -146,6 +147,21 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    verified, and what to check on the TV.
 
 ## Last review
+
+**The results of the searches, 30 December 2026 (3.19.0),** at the owner's request, from photos of his TV, after he confirmed there
+everything of 3.17 to 3.18.1.
+
+- General search: going down a row moved the whole column up to the top and left up to 700 px empty under it. The covers now have the
+  size that lets three rows stand whole at every interface size: nothing moves but the cursor. A fourth row comes in whole.
+- The searches of channels, films and series cut the names of the first row and the covers of the last, and did not slide.
+  They are windowed grids now, like the other long lists: whole rows, the slide, and down to the last result (it stopped at 120).
+- **Found on the way, there since those searches exist:** at the enlarged size, going down in them scrolled the page itself by
+  146 px: the top of the keyboard gone and a strip with nothing drawn at the bottom, in every engine. No picture had shown it
+  because the sweep never went down there; it does now, and `gaps.js` fails when the page is not at its place. In the search of
+  channels, the cards found by their programme were three times as wide as the others.
+- "Tirar de Continuar" now takes a series out of "Episódios novos" too (his rule), and a watched mark given and taken back no longer
+  leaves a series among the ones he follows.
+- Tests: `search-rows` (every search, the three sizes, press by press), `your-lists`, `list-slide`.
 
 **Full review on the three TVs, 29 and 30 December 2026 (3.18.1),** the night before the app was installed on the 2020 TV for the
 first time and updated on the 2021 one, neither of them tried there first. So it looked for what only a real, older TV shows.

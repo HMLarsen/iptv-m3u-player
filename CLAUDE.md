@@ -263,7 +263,7 @@ playback:
   - Its place depends only on the cover chosen: call `stripSnap(strip, el)` after anything that changes a row.
   - The covers of a category are a grid moved by whole rows: nothing is cut there, so nothing fades.
 - **Lists that move by a step slide (`glide`, `glideRows`, 3.18.0; owner's request, 29 Dec 2026: "pode fazer tudo"):** rows of
-  "Início" (`railSnap`), covers of a category and channels (`winOnFocus`), rows of the general search (`onSearchRowFocus`), guide
+  "Início" (`railSnap`), covers of a category, channels and the search of one section (`winOnFocus`), rows of the general search (`searchSnap`), guide
   of the favourites up, down and sideways (`drawGuide`, `glideHours`), season pills (`pillSnap(el, true)`, in CSS). Same feel
   everywhere: 0.22 s, 0.1 s even with the arrow held.
   - The list is put in its new place **at once**, as before (scroll, focus and measures know nothing of the slide); only what is
@@ -298,7 +298,8 @@ playback:
 - **"Episódios novos das suas séries" (`CAT_EPS`, `newEps`, `findNewEps`, 3.17.0):** series of the user (`mySeries`: favourite,
   "Assistir depois", started, with a watched episode) with an episode added in the last 7 days and not watched. After "Continuar".
   Only series whose `added` is that recent are asked about (`get_series_info`), one at a time, 40 at most, waiting while
-  the remote is in use, and again only when `added` changes. In memory only.
+  the remote is in use, and again only when `added` changes. In memory only. One taken out of "Continuar" by hand is not the
+  user's any more, unless it is a favourite or in "Assistir depois" (owner's rule, 30 Dec 2026); watching it brings it back.
 - **Out of "Continuar" by hand (`dropContinue`, 3.17.0):** holding OK inside "Continuar" asks with three answers
   (`askConfirm`'s `onLast`, `ui.confirm.at` 0 to 2). It only hides the title there (`h: 1` in its `resume` record): the
   stopping point stays, and watching it again brings it back. Use `continuing()` for that list.
@@ -324,8 +325,23 @@ playback:
   This must never come back: `tests/ui/vod-rows.js` fails on it, it is
   step 9 of `REVIEW.md`, and any new list or new mark gets a case there.
 - **Search:** `openSearch(scope)`, scope `all` (top bar) or one section;
-  zones `sr-live/sr-movies/sr-series` (rows for `all`, a grid otherwise);
+  zones `sr-live/sr-now/sr-movies/sr-series` (rows for `all`, one grid otherwise);
   `searchLive` also matches programme titles from the in-memory guide.
+- **Results of the search (3.19.0; owner's request, 30 Dec 2026, with photos: the column went up at every row and left the end of
+  the screen empty, the grids cut covers and names, and only the general search slid).** Whole rows only, name included, in
+  every search; nothing moves while what was chosen is whole on the screen; what moves slides.
+  - **Everything (`#sres`, `fitSearch`, `searchSnap`):** the covers get the size that lets three sections stand whole at every
+    interface size, so with channels, films and series nothing ever moves but the cursor. With a fourth (`now`: channels found by
+    their programme) the column moves by whole sections; three on screen always fill it to the end. The sections are placed by
+    `top`, the box never scrolls, and one that does not fit waits outside it. The heights of the texts are counted in JS
+    (`SR_TEXT`, `SR_PROG`) and fixed in CSS: change both.
+  - **One section (`#sr-grid`, `drawSearchGrid`, `SR_GRID`):** a windowed list (`winSetup`), so it goes to the last result, moves
+    by whole rows and slides like the others (`winOnFocus`). Its heading (`#sr-head`) stays over it. Channels found by their
+    programme start on a new row, with their heading in the space the row above keeps free (`.sr-mid`); the empty end of the row
+    before is `.nil`, which `move` skips; the heading over the grid names the part on top (`searchHead`).
+  - The two arrows of either stand at the end of the line that says how many were found. Test: `search-rows`.
+  - **Never `scrollIntoView` for a list:** with the interface enlarged it also scrolled the page itself (146 px: the keyboard cut
+    at the top, nothing drawn at the bottom). `focusEl` puts the page back, and `tests/old/gaps.js` fails if it ever moves.
 - **Left side of the search (3.14.0; owner's request, 28 Dec 2026, after Netflix's):** four zones, `sact` (space,
   erase, erase all: **drawings only**, the name of the focused one is written beside the heading, `KEY_NAMES`; holding
   OK on erase clears all), `skeys` (letters, 7 columns), `snums` (numbers, apart) and `ssug`. Moving between the key
@@ -803,7 +819,8 @@ playback:
   the live preview shows its picture. "Last seen" in the portal is right when
   a TV leaves with Home (24 Dec 2026).
 - Confirmed by the owner on both TVs (28 Dec 2026, 3.12.3): the new pages, the cards and the arrows of the channel list.
-- Not to be raised again (his decisions): the backup to a USB stick will not be tested on a TV; the last section of
-  the search stays cut at the bottom of the screen.
+- Not to be raised again (his decision): the backup to a USB stick will not be tested on a TV.
 - Confirmed on the 2024 TV (28 Dec 2026): the next-episode card comes at the learned point (3.13.0).
 - Confirmed by the owner (29 Dec 2026): the rows of covers slide with no stutter (3.16).
+- Confirmed by the owner on the 2024 TV (30 Dec 2026): everything of 3.17 to 3.18.1 (the update that keeps favourites, the guide of the
+  favourites, the lists that slide, back to the first item, new episodes, held keys).

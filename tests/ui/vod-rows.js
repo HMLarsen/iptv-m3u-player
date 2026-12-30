@@ -209,14 +209,15 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
 
   // search: letter by letter, the cards that are still results stay; every query ends like one searched from nothing
   const typed = await p.evaluate(async () => { const wait = ms => new Promise(r => setTimeout(r, ms)), out = { bad: [], kept: 0, imgs: true };
-    const snap = () => [...document.querySelectorAll('#sres .srow')].map(s => s.querySelector('h3').textContent + '|' + ['data-zone', 'data-up', 'data-down', 'data-left', 'data-cols', 'data-dir'].map(a => s.lastElementChild.getAttribute(a)).join() + '|' + [...s.lastElementChild.children].map(e => e.getAttribute('data-key') + ':' + e.textContent).join()).join('\n');
+    const rows = () => ui.search.scope === 'all' ? [...document.querySelectorAll('#sres .srow')].map(s => [s.querySelector('h3'), s.lastElementChild]) : [[$('sr-head'), $('sr-grid')]];
+    const snap = () => rows().map(([h, box]) => h.textContent + '|' + ['data-zone', 'data-up', 'data-down', 'data-left', 'data-cols', 'data-dir'].map(a => box.getAttribute(a)).join() + '|' + [...box.children].map(e => e.getAttribute('data-key') + ':' + e.textContent).join()).join('\n');
     for (const scope of ['all', 'live', 'movies']) { openSearch(scope); await wait(200);
       for (const k of ['a', 'm', 'o', 'r', 'del', 'del', 'clear', 't', 'n', 't', 'clear', 'z', 'z', 'z', 'clear', 's', 'e', 's']) {
-        const cards = [...document.querySelectorAll('#sres .poster')]; cards.forEach(c => { c.__was = c.getAttribute('data-key'); c.__img = c.querySelector('img'); });
+        const cards = [...document.querySelectorAll('#sres .poster, #sr-grid .poster')]; cards.forEach(c => { c.__was = c.getAttribute('data-key'); c.__img = c.querySelector('img'); });
         searchKey(k); clearTimeout(timers.search); renderSearch();
-        const now = [...document.querySelectorAll('#sres .poster')]; out.kept += now.filter(c => c.__was).length; if (now.some(c => c.__was && (c.__was !== c.getAttribute('data-key') || (c.querySelector('img') && c.querySelector('img') !== c.__img)))) out.imgs = false;
+        const now = [...document.querySelectorAll('#sres .poster, #sr-grid .poster')]; out.kept += now.filter(c => c.__was).length; if (now.some(c => c.__was && (c.__was !== c.getAttribute('data-key') || (c.querySelector('img') && c.querySelector('img') !== c.__img)))) out.imgs = false;
         const a = snap(), again = new Set(cards.map(c => c.__was)); if (now.some(c => !c.__was && again.has(c.getAttribute('data-key')) && !c.querySelector('.prog') && scope !== 'live' && c.getAttribute('data-kind') !== 'live')) out.bad.push('written again: ' + scope + ' ' + k);
-        setHtml(document.getElementById('sres'), ''); renderSearch(); const b = snap(); if (a !== b) { out.bad.push(scope + ' ' + ui.search.query + '\n' + a.slice(0, 400) + '\n--\n' + b.slice(0, 400)); break; } }
+        clearResults(); renderSearch(); const b = snap(); if (a !== b) { out.bad.push(scope + ' ' + ui.search.query + '\n' + a.slice(0, 400) + '\n--\n' + b.slice(0, 400)); break; } }
       closeSearch(); }
     return out; });
   check('no blink: search results that stay keep their cards while typing', typed.bad.length === 0 && typed.kept > 30 && typed.imgs, typed);

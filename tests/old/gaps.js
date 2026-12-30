@@ -3,7 +3,8 @@
 // after element: a loose text beside an icon, a ::before, or a rule written another way is missed. A picture
 // comparison does not notice either (a few pixels), so the distances are measured. Also: items squeezed by the oldest engine.
 module.exports = function gaps() {
-  const out = [], root = document.getElementById('app').parentNode;
+  const out = [], root = document.getElementById('app').parentNode, moved = Math.round(document.body.scrollTop + document.documentElement.scrollTop);
+  if (moved) out.push('the page itself is scrolled by ' + moved + ' px');   // enlarged, scrollIntoView did it: the top of the screen gone, nothing drawn at the bottom
   root.querySelectorAll('*').forEach(el => {
     if (!el.getClientRects().length) return;
     const cs = getComputedStyle(el);

@@ -537,7 +537,7 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 .strip { padding-right: 0; }
 /* more covers to a side: that end fades into the page over the piece of a cover it shows (stripSnap). Two plain gradients
    over the row, not a mask: a mask would be drawn again with every step */
-.srow { position: relative; overflow: hidden; }
+.srow { overflow: hidden; }
 .rail.more-l::before, .rail.more-r::after, .srow.more-l::before, .srow.more-r::after { content: ""; position: absolute; z-index: 2; top: 40px; bottom: 0; pointer-events: none; }
 .rail.more-l::before, .srow.more-l::before { left: 0; width: var(--pl); background: linear-gradient(90deg, var(--bg), rgba(21, 10, 38, 0)); }
 .rail.more-r::after, .srow.more-r::after { right: 0; width: var(--pr); background: linear-gradient(270deg, var(--bg), rgba(21, 10, 38, 0)); }
@@ -674,22 +674,40 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 @keyframes rem-in { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
 
 /* ---------- unified search: one row per content type ---------- */
-#sres { display: block; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; padding: 0 0 1000px; margin-right: calc(-1 * var(--edge)); }   /* room for the last row to come up to the top, whole */
-#sres::-webkit-scrollbar { display: none; }
-.srow { margin-bottom: 18px; }
-.srow h3 { font-size: 24px; margin: 0 0 4px 12px; }
-.srow h3 span { margin-left: 12px; font-size: 18px; color: var(--muted); font-weight: 400; }
-.chan-card { flex: 0 0 236px !important; width: 236px !important; }
-.chan-card .cover { aspect-ratio: 16 / 10; background: #2c1a52; font-size: 54px; }
-.chan-card .cover img { object-fit: contain; padding: 18px; }
-.chan-card .prog { display: block; font-size: 16px; color: var(--accent); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
-.chan-card .cover img { box-sizing: border-box; }
-/* scoped search (opened inside a section): results as a grid */
-.sgrid { display: grid; gap: 18px 16px; padding: 10px 0 4px; padding-right: var(--edge); }
-.sgrid[data-cols="7"] { grid-template-columns: repeat(7, 1fr); }
-.sgrid[data-cols="5"] { grid-template-columns: repeat(5, 1fr); }
-.sgrid .poster .title { font-size: 18px; height: 46px; margin-top: 6px; }
-.sgrid .chan-card { width: 100% !important; }
+/* The heights here are the ones searchFit() counts with (SR_TEXT, SR_PROG): the covers get what is left, so three
+   sections always stand whole on the screen. searchSnap() gives each its place (`top`); the box never scrolls. */
+#sres { position: relative; flex: 0 0 auto; overflow: hidden; margin-right: calc(-1 * var(--edge)); }
+#vsearch.one #sres, #vsearch:not(.one) #sr-head, #vsearch:not(.one) #sr-grid { display: none; }
+#sres .srow { position: absolute; left: 0; right: 0; }
+.srow h3, #sr-head { font-size: 24px; line-height: 30px; height: 34px; margin: 0; }
+.srow h3 span, #sr-head span { margin-left: 12px; font-size: 18px; color: var(--muted); font-weight: 400; }
+#sres .strip { padding-top: 8px; }
+#sres .poster { flex: 0 0 var(--sr-w, 160px); width: var(--sr-w, 160px); }
+#sres .poster .cover { aspect-ratio: auto; height: var(--sr-h, 240px); }
+#sres .chan-card { flex: 0 0 var(--sr-cw, 230px); width: var(--sr-cw, 230px); }
+#sres .chan-card .cover { height: var(--sr-ch, 144px); }
+.chan-card .cover { background: #2c1a52; font-size: 54px; }
+.chan-card .cover img { object-fit: contain; padding: 18px; box-sizing: border-box; }
+.chan-card .prog { display: block; font-size: 16px; line-height: 20px; height: 20px; color: var(--accent); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+/* The search of one section: a windowed grid (winSetup). A row is as tall as --row-h: the cover takes what the name (always
+   two lines) and the space under it leave; a channel keeps a line more, for the programme it was found by. */
+#sr-head { flex: 0 0 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sr-head:empty { visibility: hidden; }
+.sgrid { display: grid; flex: 0 0 auto; grid-auto-rows: var(--row-h, 300px); gap: 0 16px; margin-top: 4px; overflow-y: auto; scrollbar-width: none; align-content: start; background: var(--bg); will-change: transform; }
+.sgrid::-webkit-scrollbar { display: none; }
+.sgrid.win-on { grid-template-rows: var(--win-h, 0); }
+.sgrid .poster { display: flex; flex-direction: column; align-items: stretch; position: relative; padding: 4px 0 14px; min-width: 0; min-height: 0; }
+.sgrid .poster .cover { aspect-ratio: auto; flex: 1 1 0; min-height: 0; }
+.sgrid .poster:not(.chan-card) { contain: layout paint style; }
+.sgrid .poster .title { flex: 0 0 46px; font-size: 18px; height: 46px; margin-top: 6px; }
+.sgrid .chan-card { padding-bottom: 36px; }
+.sgrid .chan-card .prog { position: absolute; left: 0; right: 0; bottom: 14px; margin: 0; }
+/* the heading of the channels found by their programme stands in the space the row above them keeps free */
+.sr-mid { position: absolute; left: 0; bottom: 100%; margin-bottom: 0; font-size: 24px; line-height: 28px; font-weight: 700; color: var(--text); white-space: nowrap; pointer-events: none; }
+.sr-mid span { margin-left: 12px; font-size: 18px; color: var(--muted); font-weight: 400; }
+/* the two arrows of either search: at the end of the line that says how many were found, never over a cover */
+#sr-up, #sr-down { left: auto; right: 0; top: 3px; margin: 0; }
+#sr-up { right: 48px; }
 /* general search button in the top bar */
 #top-search {
   display: flex; align-items: center; gap: 10px; margin-left: 14px; padding: 12px 22px; border-radius: 999px;
@@ -775,8 +793,8 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 
 /* ---------- labels beside a larger text ----------
    A smaller label next to a title is centred on the title's line instead of sitting on its baseline. */
-.rail h3, .srow h3 { display: flex; align-items: center; }
-.rail h3 span, .srow h3 span { line-height: 1; }
+.rail h3, .srow h3, #sr-head { display: flex; align-items: center; }
+.rail h3 span, .srow h3 span, #sr-head span, .sr-mid span { line-height: 1; }
 /* channel cards (search): the logo covers the initial drawn under it, as in the channel list */
 .chan-card .cover img { background: #2c1a52; }
 
@@ -1121,7 +1139,6 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .rail h3 { padding-left: 0; padding-right: 0; }
 #hero { margin-left: 0; margin-right: var(--edge); }
 .s-sec { margin-left: 0; }
-.srow h3 { margin-left: 0; }
 #vsearch-info { margin-left: 0; margin-right: 0; }
 #player-menu { padding-left: 0; padding-right: 0; }   /* buttons start under the title and end under the clock */
 #panel-body { padding-left: 6px; padding-right: 6px; }   /* inside a card: its rows keep the card's inner margin, level with the card's heading */

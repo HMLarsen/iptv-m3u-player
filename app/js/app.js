@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.18.1';
+const VERSION = '3.19.0';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2052,13 +2052,21 @@ function dropContinue(item) {
 }
 
 /*
- * "Episódios novos das suas séries": the user's series (favourite, "Assistir depois", started or with a watched episode)
- * with an episode that came in the last EP_NEW and was not watched. The list says only when a series changed; which
+ * "Episódios novos das suas séries": the user's series (see mySeries) with an episode that came in the last EP_NEW and was
+ * not watched. The list says only when a series changed; which
  * episodes are new comes with get_series_info, asked for in the background, one series at a time, only for those that
  * changed lately and again only when they change (it opens no stream).
  */
 const newEps = Object.create(null);   // series key -> { a: the change it was asked for, e: ids of its new episodes }
-function mySeries(idx) { return pickByKeys(idx, Object.assign({}, seen, resume.series, later.series, favs.series)); }
+// A favourite or one in "Assistir depois"; and one begun or with a watched episode, unless it was taken out of "Continuar" by
+// hand: what is not to be continued is not to be suggested again (the owner's rule, 30 Dec 2026). Watching it brings it back.
+function mySeries(idx) {
+  const mine = Object.assign({}, later.series, favs.series), left = key => !!resume.series[key] && !!resume.series[key].h;
+  Object.keys(resume.series).forEach(key => { if (!left(key)) mine[key] = 1; });
+  Object.keys(seen).forEach(key => { if (!left(key) && !isEmpty(seen[key].e)) mine[key] = 1; });
+  return pickByKeys(idx, mine);
+}
+function isEmpty(o) { for (const k in o) return false; return true; }
 function withNewEps(idx) {
   const since = Date.now() / 1000 - EP_NEW;   // the app may stay open for days
   return mySeries(idx).filter(it => it.added > since && newEps[it.key] && newEps[it.key].e.some(id => !isSeen(it.key, id))).sort((a, b) => b.added - a.added);
@@ -2315,8 +2323,10 @@ function liveCount() {
  * by a ::before spacer (--win-h). Padding on the scroll box must not be used
  * for that: a flex item never shrinks below its own padding, so the box would
  * outgrow the screen.
- *   want.rows  fixed number of rows (poster grid; the columns follow from it)
+ *   want.rows  fixed number of rows (poster grid; the columns follow from it, unless `want.cols` says how many)
  *   want.rowH  approximate row height (lists; the number of rows follows)
+ *   want.extra what a poster needs besides its cover, want.gap the space between the columns, want.fill how many
+ *              screens of items are written at first (the search is written again with every letter: one)
  */
 const WIN_BOTTOM = 14;     // space kept between the last row and the bottom of the screen
 const POSTER_EXTRA = 16;   // height a poster needs besides its cover: its margins
@@ -2328,8 +2338,8 @@ function winSetup(box, list, html, want) {
   const pitch = Math.floor(room / rows);
   if (want.rows && box.clientWidth > 300) {
     // as many columns as keep the covers close to 2:3
-    const gap = 18, coverW = (pitch - POSTER_EXTRA) * 2 / 3;
-    cols = Math.max(3, Math.round((box.clientWidth - 16 + gap) / (coverW + gap)));
+    const gap = want.gap || 18, coverW = (pitch - (want.extra || POSTER_EXTRA)) * 2 / 3;
+    cols = want.cols || Math.max(3, Math.round((box.clientWidth - 16 + gap) / (coverW + gap)));
     box.setAttribute('data-cols', cols);
     box.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
   }
@@ -2338,19 +2348,22 @@ function winSetup(box, list, html, want) {
   // rows added or removed per step: one for the poster grid (a row is a lot of markup), half a screen for lists
   const step = want.rows ? 1 : Math.ceil((rows + 1) / 2);
   const keep = Math.ceil((rows + 1) * 3 / step) * step;   // about three screens stay in the DOM
-  const w = box.__win = { list, html, cols, rows, pitch, chunk: step * cols, max: keep * cols, start: 0, end: 0, top: 0 };
+  const first = (rows + 1) * (want.fill || 2) * cols;
+  const w = box.__win = { list, html, cols, rows, pitch, chunk: step * cols, max: keep * cols, first, start: 0, end: 0, top: 0 };
   setHtml(box, '');
   box.__last = null;
   winPad(box);
   box.scrollTop = 0;
   if (!box.__snap) { box.__snap = true; box.addEventListener('scroll', () => { winSnap(box); }); }
-  while (w.end - w.start < (rows + 1) * 2 * cols && winAppend(box)) { /* fill two screens */ }
+  while (w.end - w.start < first && winAppend(box)) { /* fill two screens */ }
   loadCovers(box, 0, (rows + 1) * cols);
   const marks = WIN_MARKS[box.id];
   if (marks) {
     if (!list.length) clearRowMarks(box, marks);
     else {
-      if (box.id === 'vod-grid') placeVodMarks(box, $('vod-title').offsetTop); else placeMarks(box, marks, pitch * rows + 2 * ROW_PAD - ROW_GAP, 22);
+      if (box.id === 'vod-grid') placeVodMarks(box, $('vod-title').offsetTop);
+      else if (box.id === 'sr-grid') box.__marks = marks;   // their place is in the CSS
+      else placeMarks(box, marks, pitch * rows + 2 * ROW_PAD - ROW_GAP, 22);
       box.__above = null; box.__below = null; winMarks(box);
     }
   }
@@ -2364,7 +2377,7 @@ function winPatch(box, list, same) {
   if (list === w.list) return true;
   const top = Math.min(w.top, Math.max(0, Math.ceil(list.length / w.cols) - w.rows));
   if (top * w.cols < w.start) return false;
-  const end = Math.min(list.length, Math.max(w.end === w.list.length ? w.end + w.cols : w.end, w.start + (w.rows + 1) * 2 * w.cols));
+  const end = Math.min(list.length, Math.max(w.end === w.list.length ? w.end + w.cols : w.end, w.start + w.first));
   const part = list.slice(w.start, end);
   if (same) {
     const old = new Map(w.list.slice(w.start, w.end).map(it => [it.key, it]));
@@ -3009,7 +3022,7 @@ function playRemSound(id) {
 // Jumps to a channel from anywhere: closes layers, selects its category, focuses it and starts playing.
 function gotoChannel(item, full) {
   if (player.item && player.item.kind !== 'live') { stopVideo(); }
-  if (ui.search) { clearTimeout(timers.search); ui.search = null; $('vsearch').classList.add('hidden'); setHtml($('sres'), ''); }
+  if (ui.search) { clearTimeout(timers.search); ui.search = null; $('vsearch').classList.add('hidden'); clearResults(); }
   if (ui.detail) { clearTimeout(timers.similar); closeShow(); ui.detail = null; $('detail').classList.add('hidden'); }
   if (!player.full) leaveFullscreenUi();
   if (ui.tab !== 'live') switchTab('live', false); else hideGuide();
@@ -4101,7 +4114,7 @@ function fillDetail(item, res, switching) {
  */
 const ROW_GAP = 8, ROW_PAD = 6, PEP_PITCH = [96, 96, 84], PSEASON_PITCH = 142, PCHAN_PITCH = 78, PGUIDE_PITCH = 68;   // over the video: episodes by interface size, seasons, channels, programmes
 const CAT_PITCH = 62;   // category lists: at least a 54 px row + 8 px gap; rows grow to fill the column (--row-h)
-const WIN_MARKS = { 'live-chans': ['ch-up', 'ch-down'], 'vod-grid': ['vg-up', 'vg-down'] };
+const WIN_MARKS = { 'live-chans': ['ch-up', 'ch-down'], 'vod-grid': ['vg-up', 'vg-down'], 'sr-grid': ['sr-up', 'sr-down'] };
 const CAT_MARKS = { 'live-cats': ['lc-up', 'lc-down'], 'vod-cats': ['vc-up', 'vc-down'] };
 /*
  * Floating arrows: two small marks, one on the top edge and one on the bottom edge of a list, shown only
@@ -5937,7 +5950,7 @@ function isSeen(seriesKey, epId) { return !!(seen[seriesKey] && seen[seriesKey].
 // Watched episodes, per series. An episode counts as watched when it ends or passes 90%.
 // `epIds` is one id or a list of them: the file is written once, however many change.
 function setSeen(seriesKey, epIds, on) {
-  const rec = seen[seriesKey] || (seen[seriesKey] = { t: 0, e: {} }), parts = (resume.series[seriesKey] || {}).p;
+  const rec = seen[seriesKey] || { t: 0, e: {} }, parts = (resume.series[seriesKey] || {}).p;
   const changed = [].concat(epIds).filter(id => on !== !!rec.e[id]);
   if (!changed.length) { if (on) laterSeries(seriesKey, epIds); return; }
   changed.forEach(id => {
@@ -5945,6 +5958,7 @@ function setSeen(seriesKey, epIds, on) {
     if (on && parts) delete parts[id];   // watched: no stopping point left
   });
   rec.t = Date.now();
+  if (isEmpty(rec.e)) delete seen[seriesKey]; else seen[seriesKey] = rec;   // the last mark taken back: as if never marked
   const keys = Object.keys(seen);
   if (keys.length > KEEP.seen + 10) keys.sort((a, b) => seen[a].t - seen[b].t).slice(0, keys.length - KEEP.seen).forEach(k => { delete seen[k]; });
   saveJson(LS_SEEN, seen);
@@ -6770,7 +6784,10 @@ function focusEl(el) {
   el.focus({ preventScroll: true });
   if (el.parentNode && el.parentNode.__win) winSnap(el.parentNode);   // windowed lists scroll by whole rows (winOnFocus)
   else if (el.parentNode && el.parentNode.classList.contains('strip')) return true;   // rows of covers place themselves (stripSnap, from onFocusIn)
-  else if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  else if (el.scrollIntoView) {
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (document.body.scrollTop) document.body.scrollTop = 0;   // enlarged, the browser would scroll the page itself for an item near its end
+  }
   return true;
 }
 const ON_ACTIVE = { tabs: 1, 'sh-tabs': 1, 'sh-seasons': 1 };   // entered on what is open, not on what was passed over
@@ -6844,6 +6861,8 @@ function move(dir) {
       else if (Math.floor(i / cols) < Math.floor((n - 1) / cols)) target = items[n - 1];
     }
   }
+  while (target && target.className === 'nil') target = target.previousElementSibling;   // the empty end of a row (search of channels)
+  if (target === current) target = null;
   if (wrap.el && (target || dir !== 'down')) wrap.el = null;
   if (target) focusEl(target);
   else if (dir === 'down' && i === n - 1 && listWrap(zone)) return;
@@ -7133,8 +7152,9 @@ const KEY_NAMES = { space: 'Espaço', del: 'Apagar letra', clear: 'Limpar tudo' 
 const KEY_ICONS = { space: 'space', del: 'del', clear: 'trash' };
 const SUG_PITCH = 60, SEARCHES_KEPT = 20;
 const SEARCH_KINDS = { live: 'Canais', movies: 'Filmes', series: 'Séries' };
-const SR_BATCH = 16, SR_MAX = 120;
-const SR_COLS = { live: 5, movies: 7, series: 7 };   // columns of the result grid of a scoped search
+const SR_BATCH = 16, SR_MAX = 120;   // general search: cards written at a time in a row, and at most
+const SR_TITLES = { rows: 3, extra: 70, gap: 16, fill: 1 };   // 70: the name and the spaces (CSS: .sgrid)
+const SR_GRID = { live: { rows: 4, cols: 5, gap: 16, fill: 1 }, movies: SR_TITLES, series: SR_TITLES };   // search of one section (winSetup)
 const SEARCH_TITLES = { all: 'Buscar', live: 'Buscar canais', movies: 'Buscar filmes', series: 'Buscar séries' };
 /*
  * Fullscreen search with an on-screen keyboard drawn by the app (the TV keyboard
@@ -7147,7 +7167,9 @@ function openSearch(scope) {
   if (!SEARCH_TITLES[scope]) scope = 'all';
   const order = scope === 'all' ? ['live', 'movies', 'series'] : [scope];
   if (player.item && !player.full) stopVideo();
-  ui.search = { scope, order, query: '', rows: [], side: 'skeys', sugs: [], run: 0 };
+  ui.search = { scope, order, query: '', rows: [], side: 'skeys', sugs: [], run: 0, first: 0, split: 0 };
+  $('vsearch').classList.toggle('one', scope !== 'all');
+  $('sr-grid').setAttribute('data-zone', scope === 'all' ? '' : 'sr-' + scope);
   $('vsearch-title').textContent = SEARCH_TITLES[scope];
   const keys = $('skeys');
   if (!keys.children.length) {
@@ -7160,6 +7182,7 @@ function openSearch(scope) {
   $('vsearch').classList.remove('hidden');
   // as many suggestions as fit under the keyboard, always whole
   ui.search.room = Math.max(2, Math.floor((window.innerHeight - $('ssug').getBoundingClientRect().top) / uiScale() / SUG_PITCH - 0.25));
+  if (scope === 'all') fitSearch();
   renderSearch();
   keys.children[0].focus();
 
@@ -7174,13 +7197,19 @@ function closeSearch() {
   const scope = ui.search ? ui.search.scope : '';
   ui.search = null; ui.strip = null;
   $('vsearch').classList.add('hidden');
-  setHtml($('sres'), ''); setHtml($('ssug'), '');
+  clearResults(); setHtml($('ssug'), '');
   if (ui.tab === 'movies' || ui.tab === 'series') ui.vod.kind = ui.tab;
   refreshLists();   // a favourite marked from the results: the lists under the search show it
   if (scope === 'all') $('top-search').focus();
   else if (ui.tab === 'live') { patchCats('live'); $('live-search').focus(); }
   else if (ui.tab === 'movies' || ui.tab === 'series') { ui.vod.kind = ui.tab; patchCats('vod'); $('vod-search').focus(); }
   else focusDefault();
+}
+function clearResults() {
+  const box = $('sr-grid');
+  setHtml($('sres'), ''); setHtml(box, '');
+  box.__win = null; box.__last = null; box.classList.remove('win-on');
+  clearRowMarks(box, WIN_MARKS['sr-grid']);
 }
 function pickLiveFromSearch(item) {
   if (!item) return;
@@ -7210,6 +7239,7 @@ function searchSoon() {
 // To the first result, of one kind when there is any of it.
 function focusResults(kind) {
   const rows = ui.search.rows;
+  if (ui.search.scope !== 'all') return !!rows[0] && focusZone('sr-' + ui.search.scope);
   return (!!kind && rows.some(r => r.id === kind) && focusZone('sr-' + kind)) || (!!rows[0] && focusZone('sr-' + rows[0].id));
 }
 
@@ -7310,7 +7340,7 @@ function pickSuggestion(key) {
 function searchLive(q) {
   const idx = getIndex(data.live.items);
   const byName = searchItems(idx.visible, q);
-  const seen = {}, out = byName.map(it => { seen[it.key] = 1; return { item: it, prog: '' }; });
+  const seen = {}, out = byName.map(it => { seen[it.key] = 1; return { key: it.key, item: it, prog: '' }; });
   const tokens = words(q).split(' '), now = Date.now();
   for (let i = 0; i < idx.visible.length; i++) {
     const it = idx.visible[i];
@@ -7324,14 +7354,16 @@ function searchLive(q) {
       const t = normalize(progs[j].p.title);
       let ok = true;
       for (let k = 0; k < tokens.length; k++) if (!t.includes(tokens[k])) { ok = false; break; }
-      if (ok) { out.push({ item: it, prog: progs[j].label + progs[j].p.title }); break; }
+      if (ok) { out.push({ key: it.key, item: it, prog: progs[j].label + progs[j].p.title }); break; }
     }
   }
   return out;
 }
 function chanCardHtml(entry) {
+  if (entry.nil) return '<i class="nil" data-key="' + entry.key + '"></i>';
   const item = entry.item;
   return '<button class="poster chan-card" data-focusable data-kind="live" data-key="' + escapeHtml(item.key) + '">' +
+    (entry.mid ? '<span class="sr-mid">' + escapeHtml(entry.mid.label) + '<span>' + fmt(entry.mid.list.length) + '</span></span>' : '') +
     '<span class="cover">' + escapeHtml(initialOf(item.name)) +
     (item.logo ? logoImg(item.logo, 'data-src') : '') +
     (isFav(item) ? '<span class="star">★</span>' : '') + '</span>' +
@@ -7342,79 +7374,44 @@ function searchCardHtml(kind) {
   return kind === 'live' ? chanCardHtml
     : item => posterHtml(item).replace('<button class="poster"', '<button data-kind="' + kind + '" class="poster"');
 }
-function searchRowHtml(row, grid, cards) {
+function searchRowHtml(row, cards) {
   return '<section class="srow"><h3>' + escapeHtml(row.label) + '<span>' + fmt(row.list.length) + '</span></h3>' +
-    '<div class="' + (grid ? 'sgrid" data-cols="' + SR_COLS[row.kind] + '"' : 'strip" data-dir="row"') + ' data-zone="sr-' + row.id + '" data-left="skeys">' +
-    cards.map(searchCardHtml(row.kind)).join('') + '</div></section>';
+    '<div class="strip" data-dir="row" data-zone="sr-' + row.id + '" data-left="skeys">' + cards.map(searchCardHtml(row.kind)).join('') + '</div></section>';
 }
 function patchSearchRow(strip, row, cards) {
   strip.__last = null;
   if (row.kind === 'live') {   // the programme written on a channel's card can be another one by now
-    const prog = new Map(cards.map(entry => [entry.item.key, entry.prog || '']));
+    const prog = new Map(cards.map(entry => [entry.key, entry.prog || '']));
     Array.prototype.slice.call(strip.children).forEach(el => {
       const line = el.querySelector('.prog');
       if (prog.get(el.getAttribute('data-key')) !== (line ? line.textContent : '')) el.remove();
     });
   }
-  patchList(strip, cards, searchCardHtml(row.kind), 'data-key', row.kind === 'live' ? entry => entry.item.key : null);
+  patchList(strip, cards, searchCardHtml(row.kind));
+}
+// What the search finds (or offers, with nothing typed): one row per kind, channels in two.
+function searchRows(st, q) {
+  const rows = [], add = (kind, id, label, list) => { if (list.length) rows.push({ kind, id, label, list, shown: Math.min(SR_BATCH, list.length) }); };
+  st.order.forEach(kind => {
+    if (kind === 'live') {
+      if (!q) { add(kind, kind, 'Canais favoritos', filterItems(data.live.items, CAT_FAV, '', 'live').map(it => ({ key: it.key, item: it, prog: '' }))); return; }
+      // channels found by their name, then channels found by what they are showing: two sections, never mixed
+      const list = searchLive(q);
+      add(kind, kind, SEARCH_KINDS.live, list.filter(entry => !entry.prog));
+      add(kind, 'now', 'Passando agora ou em seguida', list.filter(entry => entry.prog));
+    } else if (data[kind].loaded) {
+      add(kind, kind, q ? SEARCH_KINDS[kind] : (kind === 'movies' ? 'Novidades em filmes' : 'Novidades em séries'), filterItems(data[kind].items, q ? CAT_ALL : CAT_NEW, q, kind));
+    }
+  });
+  return rows;
 }
 function renderSearch() {
   const st = ui.search;
   if (!st) return;
   const q = words(st.query);
-  st.rows = [];
-  st.order.forEach(kind => {
-    let list, label = SEARCH_KINDS[kind];
-    if (kind === 'live') {
-      if (q) list = searchLive(q);
-      else {
-        list = filterItems(data.live.items, CAT_FAV, '', 'live').map(it => ({
-          item: it,
-          prog: ''
-        }));
-        label = 'Canais favoritos';
-      }
-    } else {
-      if (!data[kind].loaded) return;
-      list = filterItems(data[kind].items, q ? CAT_ALL : CAT_NEW, q, kind);
-      if (!q) label = kind === 'movies' ? 'Novidades em filmes' : 'Novidades em séries';
-    }
-    if (kind === 'live' && q) {
-      // channels found by their name, then channels found by what they are showing: two sections, never mixed
-      const named = list.filter(entry => !entry.prog), showing = list.filter(entry => entry.prog);
-      if (named.length) st.rows.push({ kind, id: 'live', label, list: named, shown: Math.min(SR_BATCH, named.length) });
-      if (showing.length) st.rows.push({ kind, id: 'now', label: 'Passando agora ou em seguida', list: showing, shown: Math.min(SR_BATCH, showing.length) });
-      return;
-    }
-    if (list.length) st.rows.push({ kind, id: kind, label, list, shown: Math.min(SR_BATCH, list.length) });
-  });
-  const box = $('sres');
-  const grid = st.scope !== 'all';
-  box.scrollTop = 0;
-  // letter by letter most results are the same titles: a section, and in it each card, that stays is not written again
-  const old = new Map();
-  for (let i = 0; i < box.children.length; i++) old.set(zoneName(box.children[i].lastElementChild), box.children[i]);
-  st.rows.forEach(row => { old.delete('sr-' + row.id); });
-  old.forEach(el => el.remove());
-  let at = box.firstElementChild;
-  st.rows.forEach((row, n) => {
-    if (grid) row.shown = Math.min(SR_COLS[row.kind] * 4, row.list.length);
-    const cards = row.list.slice(0, row.shown), zone = 'sr-' + row.id, keep = at && zoneName(at.lastElementChild) === zone ? at : null;
-    if (keep) at = at.nextElementSibling;
-    else if (at) addHtml(at, 'beforebegin', searchRowHtml(row, grid, cards));
-    else addHtml(box, 'beforeend', searchRowHtml(row, grid, cards));
-    const strip = box.children[n].lastElementChild;
-    if (keep) {
-      const head = keep.firstElementChild;
-      head.firstChild.nodeValue = row.label; head.lastElementChild.textContent = fmt(row.list.length);
-      patchSearchRow(strip, row, cards);
-    }
-    const link = (name, other) => { if (other) strip.setAttribute(name, 'sr-' + other.id); else strip.removeAttribute(name); };
-    link('data-up', st.rows[n - 1]); link('data-down', st.rows[n + 1]);
-    loadCovers(strip, 0, grid ? row.shown : STRIP_AHEAD);   // a grid shows its whole first batch
-    if (!grid) stripSnap(strip);
-  });
-  const first = st.rows.length ? 'sr-' + st.rows[0].id : '';
+  st.rows = searchRows(st, q);
+  if (st.scope === 'all') drawSearchRows(); else drawSearchGrid();
+  const first = st.rows.length ? 'sr-' + (st.scope === 'all' ? st.rows[0].id : st.scope) : '';
   SEARCH_SIDE.forEach(id => { $(id).setAttribute('data-right', first); });
   const total = st.rows.reduce((sum, r) => sum + r.list.length, 0);
   $('vsearch-query').textContent = st.query;
@@ -7423,6 +7420,103 @@ function renderSearch() {
     : (total ? fmt(total) + (total === 1 ? ' resultado' : ' resultados') : 'Nada encontrado para "' + st.query.trim() + '"');
   updateSuggestions(q);
 }
+
+/*
+ * The search of everything (owner's request, 30 Dec 2026: going from one row to the next moved the whole column up and left
+ * the end of the screen empty). A section per kind, each a heading, a row of covers and their names. The covers get the
+ * size that lets three sections stand whole on the screen at every interface size: with channels, films and series the
+ * column never moves, only the cursor does. With a fourth one (channels found by what they are showing) it moves by
+ * whole sections, and only when the chosen one is not whole on the screen: one goes out at one end, one comes in at the
+ * other, and what stays closes up. A section that does not fit waits outside the box, so there is never a piece of one.
+ */
+const SR_GAP = 14, SR_TEXT = 98, SR_PROG = 22;   // between two sections; what one needs besides its covers: heading, names in two lines, spaces; the line of the programme (CSS: #sres)
+function fitSearch() {
+  const box = $('sres'), room = Math.floor((box.parentNode.getBoundingClientRect().bottom - box.getBoundingClientRect().top) / uiScale()) - WIN_BOTTOM;
+  const cover = Math.floor((room - 2 * SR_GAP - 3 * SR_TEXT - SR_PROG) / 2.6), card = Math.floor(cover * 0.6);   // one row of channels and two of covers
+  ui.search.fit = { room, live: card + SR_TEXT, now: card + SR_TEXT + SR_PROG, movies: cover + SR_TEXT, series: cover + SR_TEXT };
+  box.style.height = room + 'px';
+  [['--sr-h', cover], ['--sr-w', Math.round(cover * 2 / 3)], ['--sr-ch', card], ['--sr-cw', Math.round(card * 1.6)]].forEach(v => box.style.setProperty(v[0], v[1] + 'px'));
+}
+function drawSearchRows() {
+  const st = ui.search, box = $('sres');
+  // letter by letter most results are the same titles: a section, and in it each card, that stays is not written again
+  const old = new Map();
+  for (let i = 0; i < box.children.length; i++) old.set(zoneName(box.children[i].lastElementChild), box.children[i]);
+  st.rows.forEach(row => { old.delete('sr-' + row.id); });
+  old.forEach(el => el.remove());
+  let at = box.firstElementChild;
+  st.rows.forEach((row, n) => {
+    const cards = row.list.slice(0, row.shown), keep = at && zoneName(at.lastElementChild) === 'sr-' + row.id ? at : null;
+    if (keep) at = at.nextElementSibling;
+    else if (at) addHtml(at, 'beforebegin', searchRowHtml(row, cards));
+    else addHtml(box, 'beforeend', searchRowHtml(row, cards));
+    const strip = box.children[n].lastElementChild;
+    if (keep) {
+      const head = keep.firstElementChild;
+      head.firstChild.nodeValue = row.label; head.lastElementChild.textContent = fmt(row.list.length);
+      patchSearchRow(strip, row, cards);
+    }
+    const link = (name, other) => { if (other) strip.setAttribute(name, 'sr-' + other.id); else strip.removeAttribute(name); };
+    link('data-up', st.rows[n - 1]); link('data-down', st.rows[n + 1]);
+  });
+  // the cursor may be among them (films that finished loading while the channels were looked at): it stays in view
+  const on = document.activeElement, inside = i => box.children[i].contains(on);
+  let first = 0;
+  for (let i = 0; i < box.children.length; i++) {
+    const strip = box.children[i].lastElementChild;
+    loadCovers(strip, 0, STRIP_AHEAD); stripSnap(strip, inside(i) ? on : null);
+    if (inside(i)) first = i;
+  }
+  searchSnap(first);
+}
+// Every section in its place, with the one at `at` whole on the screen. `step`: the cursor got there, so what moves slides.
+function searchSnap(at, step) {
+  const st = ui.search, box = $('sres'), kids = Array.prototype.slice.call(box.children), n = kids.length, room = st.fit.room, high = i => st.fit[st.rows[i].id];
+  const tall = (a, b) => { let sum = -SR_GAP; for (let i = a; i <= b; i++) sum += high(i) + SR_GAP; return sum; };   // from the top of one to the end of another
+  let first = step ? Math.min(st.first, at) : 0;
+  while (first < at && tall(first, at) > room) first++;
+  while (first > 0 && tall(first - 1, n - 1) <= room) first--;
+  if (step && first === st.first) return;
+  let last = Math.min(at, n - 1);
+  while (last + 1 < n && tall(first, last + 1) <= room) last++;
+  const top = box.getBoundingClientRect().top, k = uiScale(), seen = step ? kids.map(el => (el.getBoundingClientRect().top - top) / k) : null;
+  const gap = SR_GAP + (last - first === 2 ? Math.floor((room - tall(first, last)) / 2) : 0);   // three on screen fill it to the end, whichever they are
+  let y = first ? -SR_GAP - tall(0, first - 1) : 0;
+  const to = kids.map((el, i) => { const mine = i === last + 1 ? Math.max(y, room) : y; el.style.top = mine + 'px'; y = mine + high(i) + (i >= first && i < last ? gap : SR_GAP); return mine; });
+  st.first = first;
+  box.__marks = WIN_MARKS['sr-grid']; setMarks(box, first > 0, last < n - 1);
+  if (seen) glide(box, kids.map((el, i) => [el, 0, seen[i] - to[i], true]));
+}
+
+/*
+ * The search of one section of the app: a grid of whole rows, windowed like every long list (winSetup), so it goes to
+ * the last result, slides when it moves by a row, and never shows a piece of a cover or of a name. Its heading stays over it.
+ * Channels found by their name come first and, from a new row on, the ones found by what they are showing: that row
+ * carries the heading of its part in the space above it, and the heading over the grid names the part of the first
+ * row on screen.
+ */
+function drawSearchGrid() {
+  const st = ui.search, box = $('sr-grid'), want = SR_GRID[st.scope], w = box.__win, one = st.rows[0], two = st.rows[1];
+  let list = one ? one.list : [];
+  st.split = 0;
+  if (two) {
+    const empty = (want.cols - list.length % want.cols) % want.cols;
+    st.split = list.length + empty;
+    list = list.concat(Array.from({ length: empty }, (x, i) => ({ key: 'nil' + i, nil: true })), Object.assign({ mid: two }, two.list[0]), two.list.slice(1));
+  }
+  const mid = e => (e.mid ? e.mid.list.length : 0), alike = (a, b) => a.prog === b.prog && mid(a) === mid(b);
+  const on = box.contains(document.activeElement);   // only when a list arrived meanwhile: the letters are typed from outside
+  box.__last = null;
+  if (w && !on) w.top = 0;
+  if (!w || (w.start && !on) || !winPatch(box, list, st.scope === 'live' ? alike : null)) winSetup(box, list, searchCardHtml(st.scope), want);
+  if (on && !box.contains(document.activeElement)) { if (!focusResults()) focusZone('skeys'); }
+  searchHead();
+}
+function searchHead() {
+  const st = ui.search, w = $('sr-grid').__win, row = st.rows[st.split && w.top * w.cols >= st.split ? 1 : 0], head = $('sr-head');
+  const text = row ? escapeHtml(row.label) + '<span>' + fmt(row.list.length) + '</span>' : '';
+  if (head.__is !== text) { head.__is = text; setHtml(head, text); }
+}
 function searchRowOf(strip) {
   const id = zoneName(strip).slice(3);
   const rows = ui.search ? ui.search.rows : [];
@@ -7430,23 +7524,18 @@ function searchRowOf(strip) {
   return null;
 }
 function onSearchRowFocus(strip, el) {
+  if (strip.id === 'sr-grid') { winOnFocus(strip, el); searchHead(); return; }
   const row = searchRowOf(strip);
   if (!row) return;
   const index = Array.prototype.indexOf.call(strip.children, el);
   const cap = Math.min(row.list.length, SR_MAX);
-  const cols = strip.classList.contains('sgrid') ? +strip.getAttribute('data-cols') : 0;
-  if (row.shown < cap && index >= row.shown - (cols ? cols * 2 : stripMargin(strip))) {
-    const next = Math.min(row.shown + (cols ? cols * 4 : SR_BATCH), cap);
+  if (row.shown < cap && index >= row.shown - stripMargin(strip)) {
+    const next = Math.min(row.shown + SR_BATCH, cap);
     addHtml(strip, 'beforeend', row.list.slice(row.shown, next).map(searchCardHtml(row.kind)).join(''));
     row.shown = next;
   }
-  if (cols) { loadCovers(strip, index - cols * 3, index + cols * 4); return; }
   loadStripCovers(strip, index); stripSnap(strip, el, stepIn(strip));
-  const section = strip.parentNode;
-  const res = $('sres'), was = res.scrollTop;
-  res.scrollTop = section.offsetTop - res.offsetTop;
-  const step = res.scrollTop - was;
-  if (step && Math.abs(step) < res.clientHeight) glideRows(res, 0, res.children.length, step);
+  searchSnap(ui.search.rows.indexOf(row), true);
 }
 function searchItemOf(el) {
   const kind = el.getAttribute('data-kind'), key = el.getAttribute('data-key');

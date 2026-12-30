@@ -132,8 +132,7 @@
    the inner width). For ratio r (height / width) and the cover's padding + border e on each side (12 + 4px),
    the child is r × inner width + 2e(r - 1) tall. */
 .no-ar .poster .cover::before { content: ""; flex: 0 0 0; width: 0; padding-top: calc(150% + 16px); }
-.no-ar .chan-card .cover::before { padding-top: calc(62.5% - 12px); }
-.no-ar #vod-grid .poster .cover::before { display: none; }   /* there the row height sets it (aspect-ratio: auto) */
+.no-ar #vod-grid .poster .cover::before, .no-ar #sres .poster .cover::before, .no-ar .sgrid .poster .cover::before { display: none; }   /* there the row's height sets it (aspect-ratio: auto) */
 .no-ar .d-grid i::before { content: ""; display: block; padding-top: 150%; }
 /* the settings card's pictures: their height comes from compat.js; what is inside is sized as a share of
    their width (16:9 box, so a 4:3 picture is 75% wide and a circle 46% as tall is 25.9% of the width) */

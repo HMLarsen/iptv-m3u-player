@@ -17,7 +17,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const key = async (k, n = 1, d = 330) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
   // one press, followed frame by frame: `sel` is the element looked at (what was under the cursor before the press)
   const follow = (k, code) => p.evaluate(async ([k, code]) => {
-    const el = document.activeElement, box = el.closest('#rails, #vod-grid, #live-chans, #sres, #g-rows'), k0 = uiScale(), at = () => el.getBoundingClientRect().top / k0, ys = [at()], y0 = box.scrollTop;
+    const el = document.activeElement, box = el.closest('#rails, #vod-grid, #live-chans, #sr-grid, #g-rows'), k0 = uiScale(), at = () => el.getBoundingClientRect().top / k0, ys = [at()], y0 = box.scrollTop;
     const press = t => document.dispatchEvent(new KeyboardEvent(t, { keyCode: code, bubbles: true, cancelable: true }));
     press('keydown'); press('keyup'); const scrolled = box.scrollTop - y0, now = at();
     for (let i = 0; i < 30; i++) { await new Promise(r => requestAnimationFrame(r)); ys.push(at()); }
@@ -43,9 +43,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     s = await p.evaluate(async () => { const press = () => ['keydown', 'keyup'].forEach(x => document.dispatchEvent(new KeyboardEvent(x, { keyCode: 40, bubbles: true, cancelable: true }))), box = $('live-chans'); press();
       // (on the way for real: a machine with a lot to do starts the slide late, and one not begun is on purpose never stretched past a step and a half)
       for (let i = 0; i < 60 && box.__glide && !(box.__glide[0].run.currentTime > 60); i++) await new Promise(r => requestAnimationFrame(r));
-      const el = box.children[10], a = el.getBoundingClientRect().top; press(); const b = el.getBoundingClientRect().top; await new Promise(r => setTimeout(r, 400)); return { jump: Math.abs(a - b), left: !!box.__glide }; }); check('a step on top of another starts from where things are seen' + t, s.jump < 6 && !s.left, s);
-    // the search: from one kind to the next
-    await p.evaluate(() => { openSearch('all'); searchKey('a'); }); await sleep(700); await p.evaluate(() => focusResults('live')); await sleep(300); await runs(); s = await follow('ArrowDown', 40); r = await runs(); check('search: from one row to the next' + t, r.n > 0 && Math.abs(s.start - s.first) < 3 && !s.back && s.end < s.first - 100, [s, r]); await p.evaluate(() => closeSearch());
+      const el = box.children[10], a = el.getBoundingClientRect().top; press(); const b = el.getBoundingClientRect().top; await new Promise(r => setTimeout(r, 400)); return { jump: Math.abs(a - b), left: !!box.__glide }; }); check('a step on top of another starts from where things are seen' + t, s.jump < 14 && !s.left, s);   // one frame of the way at most: the older engines move their clock on between the two looks
+    // the search of each section, once a row has to come in (the search of everything: search-rows.js)
+    for (const kind of ['live', 'movies', 'series']) {
+      await p.evaluate(k => { switchTab(k, true); openSearch(k); searchKey('e'); }, kind); await sleep(600); await p.evaluate(() => focusResults()); await key('ArrowDown', kind === 'live' ? 3 : 2, 60); await sleep(300); await runs();
+      s = await follow('ArrowDown', 40); r = await runs(); pitch = await p.evaluate(() => $('sr-grid').__win.pitch); smooth('search of ' + kind + t, s, pitch); check('only what is on screen, 0.22 s' + t, r.ms === 220 && r.n <= (kind === 'live' ? 5 * 5 : 4 * 7), r); await p.evaluate(() => closeSearch());
+    }
     // the guide: channels
     await p.evaluate(() => { const v = getIndex(data.live.items).visible.filter(x => +currentVariant(x).id % 5); favs.live = {}; for (let i = 0; i < 24; i++) favs.live[v[i * 4].key] = 1; listsChanged('live'); switchTab('live', true); openGuide(); }); await p.waitForFunction(() => !document.querySelector('.gcell.wait') && !ui.warming, null, { timeout: 20000 });
     const m = await p.evaluate(() => ui.guide.rows); await key('ArrowDown', m - 1, 30); await sleep(300); await runs();

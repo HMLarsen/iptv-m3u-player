@@ -8,8 +8,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2000);
   const key = async (k, n = 1, d = 90) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
   const f = () => p.evaluate(() => { const z = zoneOf(document.activeElement); return (z ? zoneName(z) : '-') + ' | ' + document.activeElement.textContent.trim().replace(/\s+/g, ' ').slice(0, 34); });
-  const rows = () => p.evaluate(() => ui.search.rows.map(r => r.id + ':' + r.list.length + '(' + document.querySelector('[data-zone="sr-' + r.id + '"]').children.length + ' shown)').join(' ') + ' | ' + document.getElementById('vsearch-info').textContent);
-  const shape = () => p.evaluate(() => [...document.querySelectorAll('#sres [data-zone]')].map(z => zoneName(z) + (z.classList.contains('sgrid') ? ':grid' + z.getAttribute('data-cols') : ':row')).join(' '));
+  const rows = () => p.evaluate(() => ui.search.rows.map(r => r.id + ':' + r.list.length + '(' + (document.querySelector('[data-zone="sr-' + r.id + '"]') || document.getElementById('sr-grid')).children.length + ' shown)').join(' ') + ' | ' + document.getElementById('vsearch-info').textContent);
+  const shape = () => p.evaluate(() => [...document.querySelectorAll('#sres [data-zone], .one #sr-grid')].map(z => zoneName(z) + (z.classList.contains('sgrid') ? ':grid' + z.getAttribute('data-cols') : ':row')).join(' '));
   // ---- general search: only from the top bar, one row per content type
   await p.evaluate(() => { stopVideo(); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); document.getElementById('top-search').focus(); });
   await key('Enter'); await sleep(2500);
@@ -40,7 +40,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log('split        :', JSON.stringify(split));
   // every card on screen in a result grid has its picture (or its initial), not an empty frame
   await key('Escape'); await key('Escape'); await p.evaluate(() => { switchTab('live', true); openSearch('live'); searchKey('a'); }); await sleep(900);
-  const blank = await p.evaluate(() => [...document.querySelectorAll('#sres .chan-card')].filter(c => { const r = c.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }).filter(c => { const img = c.querySelector('img'); return img && img.hasAttribute('data-src') && !img.getAttribute('src'); }).length);
+  const blank = await p.evaluate(() => [...document.querySelectorAll('#sr-grid .chan-card')].filter(c => { const r = c.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }).filter(c => { const img = c.querySelector('img'); return img && img.hasAttribute('data-src') && !img.getAttribute('src'); }).length);
   console.log('grid covers  : cards on screen without a picture =', blank); if (blank) console.log('LASTERROR result grid shows cards whose picture was never asked for');
   await key('Escape'); await key('Escape'); await p.evaluate(() => { openSearch('all'); });
   if (!/live:\d+,now:\d+/.test(split.ids) || !split.named || !split.showing || split.dom.split('/')[0] !== '0' || split.dom.split('/')[1] === '0') console.log('LASTERROR channel search mixes name and programme matches');
@@ -62,7 +62,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   for (const ch of 'a') await p.keyboard.press(ch); await sleep(500); console.log('"a"          :', await rows());
   await key('ArrowRight', 7); const i0 = await p.evaluate(() => [...document.activeElement.parentNode.children].indexOf(document.activeElement));
   await key('ArrowDown'); const i1 = await p.evaluate(() => [...document.activeElement.parentNode.children].indexOf(document.activeElement));
-  console.log('grid down    :', i0, '->', i1, '| covers loaded', await p.evaluate(() => document.querySelectorAll('#sres img[src]').length + ' of ' + document.querySelectorAll('#sres img').length));
+  console.log('grid down    :', i0, '->', i1, '| covers loaded', await p.evaluate(() => document.querySelectorAll('#sr-grid img[src]').length + ' of ' + document.querySelectorAll('#sr-grid img').length));
   await p.screenshot({ path: __dirname + '/out/search-24-scoped-movies.jpg', type: 'jpeg', quality: 70 });
   await key('Enter'); await sleep(600); console.log('open title   :', await p.evaluate(() => ui.detail && ui.detail.item.kind)); await key('Escape'); await sleep(300); console.log('back         :', await f());
   await key('Escape'); await key('Escape'); await sleep(200); console.log('closed       :', await p.evaluate(() => document.activeElement.id));
