@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.19.0';
+const VERSION = '3.19.1';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -2666,22 +2666,21 @@ function ensureLiveRendered(item, top) {
  
   return findRow($('live-chans'), item.key);
 }
+// The channel that is on, in the list and in the guide of the favourites: the row's colour and a red dot after its name.
+function markOnAir(row, on, box, before) {
+  if (row.classList.contains('playing') === on) return;
+  row.classList.toggle('playing', on);
+  if (!on) { row.querySelector('.live-dot').remove(); return; }
+  const dot = document.createElement('span');
+  dot.className = 'live-dot';
+  box.insertBefore(dot, before || null);
+}
 function markPlayingRow() {
-  const rows = $('live-chans').querySelectorAll('.chan.playing');
-  for (let i = 0; i < rows.length; i++) {
-    rows[i].classList.remove('playing');
-    const dot = rows[i].querySelector('.live-dot');
-    if (dot) dot.parentNode.removeChild(dot);
-  }
-  if (player.item && player.item.kind === 'live') {
-    const row = findRow($('live-chans'), player.item.key);
-    if (row) {
-      row.classList.add('playing');
-      const dotEl = document.createElement('span');
-      dotEl.className = 'live-dot';
-      row.insertBefore(dotEl, row.querySelector('.q, .star'));
-    }
-  }
+  const key = player.item && player.item.kind === 'live' ? player.item.key : '';
+  $('live-chans').querySelectorAll('.chan.playing').forEach(row => { if (row.getAttribute('data-key') !== key) markOnAir(row, false); });
+  const row = key && findRow($('live-chans'), key);
+  if (row) markOnAir(row, true, row, row.querySelector('.q, .star'));
+  if (ui.guide) ui.guide.els.forEach((el, k) => { markOnAir(el, k === key, el.firstElementChild); });
 }
 
 /* ---------- live TV: info panel and guide ---------- */
@@ -5085,7 +5084,7 @@ function drawGuide() {
     }
     el.style.top = (i * g.pitch) + 'px';
     el.classList.toggle('at', g.top + i === g.row);
-    el.classList.toggle('playing', player.item === item);
+    markOnAir(el, player.item === item, el.firstElementChild);
     const html = guideCellsHtml(item);
     if (el.__cells !== html) { el.__cells = html; setHtml(el.lastElementChild.firstElementChild, html); }
   });

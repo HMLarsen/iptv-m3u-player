@@ -154,7 +154,8 @@ button {
 .qchip.audio:focus { border-color: var(--accent); }
 .panel-item.audio { margin-top: 14px; border: 3px solid var(--line); }
 .panel-item.audio.on { background: rgba(167, 139, 250, .45); }
-.chan .live-dot {
+/* the channel that is on: in the list of channels and in the guide of the favourites (markOnAir) */
+.live-dot {
   width: 12px; height: 12px; border-radius: 50%; background: #ff4d5e; flex: 0 0 auto;
   box-shadow: 0 0 0 5px rgba(255, 77, 94, .25);
 }
@@ -1568,6 +1569,7 @@ body:not(.fullscreen) #toast { position: fixed; left: 50%; bottom: 76px; transfo
 .gn { flex: 1; min-width: 0; font-size: 22px; line-height: 1.2; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 .grow.at .gn { color: var(--text); font-weight: 600; }
 .grow.playing .gch { background: rgba(123, 75, 214, .38); }
+.grow.playing .gn { color: var(--text); }
 .gcells { position: absolute; left: 320px; right: 0; top: 0; bottom: 0; overflow: hidden; }
 .gin { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }   /* moved by glideHours */
 .gcell { position: absolute; top: 0; bottom: 0; display: block; padding: 0 14px; box-sizing: border-box; text-align: left; white-space: nowrap; overflow: hidden; border: 3px solid transparent; border-radius: var(--r); color: var(--text); background: rgba(170, 130, 255, .1); }

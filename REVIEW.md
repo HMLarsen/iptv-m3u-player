@@ -148,6 +148,11 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
+**The channel that is on, in the guide of the favourites, 30 December 2026 (3.19.1),** at the owner's request, after he confirmed
+3.19.0 on the 2021 TV (updated straight from 3.12.3). Only a purple background told it from the others, lost among the purple of the
+programmes. It has the red dot of the list of channels now, and its name in white: his choice among four pictures (dot on the
+logo, a label "AO VIVO", a red band). Test: `guide`.
+
 **The results of the searches, 30 December 2026 (3.19.0),** at the owner's request, from photos of his TV, after he confirmed there
 everything of 3.17 to 3.18.1.
 

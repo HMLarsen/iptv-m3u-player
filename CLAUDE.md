@@ -284,6 +284,8 @@ playback:
   guide and `ui.live.cat` stays). It is a state of the live screen, not a layer: the three columns hide and `#preview` goes to
   the top right corner (`layoutLive`), so preview, full screen, Back and the one connection work through the same code.
   - Selected = a row and a moment (`g.row`, `g.t`); Up and Down keep the moment; `g.from` is the time at the left edge.
+  - The channel that is on has the red dot after its name, as in the list of channels (`markOnAir`, 3.19.1; chosen by the owner
+    from pictures, 30 Dec 2026). `markPlayingRow` sets both, so it goes the moment the channel stops.
   - Only the rows on screen exist (`g.els`), moved by `top`; a row's programmes are written only when their HTML changed
     (`__cells`). `drawGuide` may be called at any time, by anything.
   - OK on what is on: preview, again: full screen (the favourites are the zap list; leaving lands on the channel's row). OK on
@@ -826,3 +828,4 @@ playback:
 - Confirmed by the owner (29 Dec 2026): the rows of covers slide with no stutter (3.16).
 - Confirmed by the owner on the 2024 TV (30 Dec 2026): everything of 3.17 to 3.18.1 (the update that keeps favourites, the guide of the
   favourites, the lists that slide, back to the first item, new episodes, held keys).
+- Confirmed by the owner on the 2021 TV (30 Dec 2026): 3.19.0, updated straight from 3.12.3.
