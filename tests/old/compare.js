@@ -21,7 +21,8 @@ const run = (script, args, env) => spawnSync(process.execPath, [script].concat(a
 const notes = (dir, kind) => Object.assign({}, ...SIZES.map(size => path.join(dir, kind + '-' + size + '.json')).filter(f => fs.existsSync(f)).map(f => JSON.parse(fs.readFileSync(f, 'utf8'))));
 const PAINTED = 16;   // how far the mean colour of the place may be from today's engine (0 to 255); a missing arrow gives 25 or more
 // What follows the clock is somewhere else some minutes later, when the other engine has its turn, and notices come and go
-const CLOCK = /^#(player-bar|info-now-bar|g-bar|g-line|toast|reminder)\b/;
+// (full-status-hint: the seconds until the next try, "10 s" in one picture and "9 s" in the other)
+const CLOCK = /^#(player-bar|info-now-bar|g-bar|g-line|toast|reminder|full-status-hint)\b/;
 // Boxes that are not the same in both pages, one line per element. A few pixels are how each engine measures a text; one that
 // ends right at the edge may even take a line more in one of them, with some fonts: LINE is what a text may differ in height
 const LINE = 45;
