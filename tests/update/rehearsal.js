@@ -27,6 +27,7 @@ function checkout(commit, dir) {
   execFileSync('tar', ['xf', tar, '-C', dir]); fs.rmSync(tar);
 }
 const servers = [];
+process.setMaxListeners(60);   // each browser opened adds one
 process.on('exit', () => servers.forEach(child => child.kill()));   // one left behind, after an error, would answer for the next version
 async function serve(root) {
   const child = spawn(process.execPath, [path.join(root, 'tests', 'ui', 'server.js')], { stdio: 'ignore', env: Object.assign({}, process.env, { PORT: String(PORT) }) });

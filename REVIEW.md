@@ -92,7 +92,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    a fix that the scan does not confirm is not done.
 6. **Dependencies (SCA).** `npm outdated` (Wrangler included), update, `npm run audit` with zero
    vulnerabilities, regenerate `package-lock.json`. Bump `compatibility_date` in `remote/wrangler.toml`
-   when Wrangler moves on, and run `npm run test:remote` after. Check the pinned
+   when Wrangler moves on, and run `npm run test:remote` after. `overrides` in `package.json` holds a fixed version of a
+   package that a tool still asks for in a bad one (`ws`, of Wrangler's local server, 30 Dec 2026): take out what the tool brings by itself.
+   GitHub's own list (Security → Dependabot) can know hours before `npm audit`. Check the pinned
    hls.js version and recompute its integrity hash if it changes. Check
    the versions of the GitHub Actions in `.github/workflows/`.
 7. **Layout.** At the **three interface sizes** (normal, reduced, enlarged), always, on the three
@@ -187,7 +189,8 @@ a provider that stops in the middle of an answer, and random keys all over the a
 - Checks: 39 UI scripts in today's engine and in the engine of each TV; 123 screens per size in the four engines, those of the 2020 engine
   looked at one by one at the three sizes; an update from eight older versions, uninstalled in between, with nothing lost; the server and the portal; opened from a file with the rules of the package, as on
   the TV, in the three engines; CodeQL with
-  the two known results; no vulnerability in the dependencies, all at their latest version.
+  the two known results; no vulnerability in the dependencies, all at their latest version (`ws`, used only by Wrangler's local
+  server, had one announced that evening: held at the fixed version until Wrangler brings it).
 - Measured: the same times as before. In the 2020 engine, CPU six times slower: channels in 1.6 s, everything in 4.8 s the first time and 4.4 s from
   the disk, 32.1 MB at the end. 19 rounds of the soak in that engine: 848 nodes from the first to the last, 8.6 to 9.7 MB, flat at the end.
 - **Not verified, needs the TVs:** everything on the 2020 one (its first install): picture in the preview and in full screen, 4K, sound, the
