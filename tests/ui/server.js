@@ -5,6 +5,8 @@ const PORT = +process.env.PORT || 8765;
 // the sweep photographs every engine at the same moment of the same day: its page and this server share that clock
 const shift = +process.env.CLOCK_SHIFT || 0, realNow = Date.now;
 if (shift) Date.now = () => realNow() + shift;
+// (CLOCK of run.js: the clock of the page too, before any script of the app)
+const pageClock = shift && process.env.CLOCK_PAGE ? '(function () { var Real = Date, real = Real.now, now = function () { return real() + (' + shift + '); }; window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(now()); } static now() { return now(); } }; }());\n' : '';
 const b64 = s => Buffer.from(s, 'utf8').toString('base64');
 const liveCats = [{category_id:'9',category_name:'Canais | Adultos +18'},{category_id:'1',category_name:'Abertos'},{category_id:'2',category_name:'Esportes'},{category_id:'3',category_name:'Filmes e Séries'},{category_id:'4',category_name:'Notícias'}];
 const names = ['Globo','SBT','Record','Band','RedeTV','Cultura','ESPN','SporTV','Premiere','Combate','HBO','Telecine','Megapix','TNT','Space','CNN Brasil','GloboNews','BandNews','Jovem Pan','Record News'];
@@ -134,7 +136,7 @@ function handle(req, res) {
     // ?url= names the list a test opens: handed to the page before app.js runs (only the characters a URL needs)
     const list = typeof u.query.url === 'string' ? u.query.url.replace(/[^\w:/.?=&%+-]/g, '') : '';
     if (ext === '.html' && list) { res.end(buf.toString().replace('<script src="js/app.js">', '<script>window.MUGAR_TEST_LIST = "' + list + '";</script>\n  <script src="js/app.js">')); return; }
-    res.end(buf);
+    res.end(pageClock && path.basename(file) === 'compat.js' ? pageClock + buf : buf);
   });
 }
 // Both loopback addresses, never the network: "localhost" is ::1 on some machines (GitHub's runners) and

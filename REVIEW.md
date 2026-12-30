@@ -68,6 +68,8 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    in `tests/ui/soak.js` (`ROUNDS=20 OLD_TV=2020` for a night of use on the oldest TV), and **anything still drawn with the app
    left alone** (`tests/old/rest.js`, at the end of the soak and all along the random keys): it wastes the TV hour after hour, and
    neither the pictures nor the memory show it.
+   What follows the clock is tried at other times too: `CLOCK=2026-12-31T23:59:45 OLD_TV=2020 npm run test:ui` (over midnight, with
+   the year of the day), and `guide reminders list-slide` at a few minutes of the hour, 24 and 54 among them.
    Then **random keys** (`npm run test:keys`, a few minutes each): several seeds in the engine of each TV, and some with
    `BAD_NET=1`, where the provider's answers stop half way, are cut, late or refused. It presses keys all over the app while
    lists change, reminders come and streams fall, and says which rule was broken, where, and by which keys.
@@ -186,6 +188,9 @@ a provider that stops in the middle of an answer, and random keys all over the a
   middle of a slide did it about once in 150 times, and it lasted until the app was closed, video in full screen included. Not in the 2024
   engine. Now `glide` cancels what did not end and the clock begins a tiny animation every 20 s, which frees the engine
   (`nudge`): 10 times out of 10 in 45 rounds. The soak and the random keys look at it now.
+- **The clock:** 31 of the UI scripts in the 2020 engine over midnight of 31 December, and guide, reminders and slides at eight minutes of the
+  hour (`CLOCK`, new, in `tests/ui/run.js`): nothing wrong in the app. Two checks of the tests themselves failed at certain times, minute 24
+  and midnight, and are fixed.
 - Checks: 39 UI scripts in today's engine and in the engine of each TV; 123 screens per size in the four engines, those of the 2020 engine
   looked at one by one at the three sizes; an update from eight older versions, uninstalled in between, with nothing lost; the server and the portal; opened from a file with the rules of the package, as on
   the TV, in the three engines; CodeQL with

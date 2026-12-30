@@ -22,7 +22,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     press('keydown'); press('keyup'); const scrolled = box.scrollTop - y0, now = at();
     for (let i = 0; i < 30; i++) { await new Promise(r => requestAnimationFrame(r)); ys.push(at()); }
     await new Promise(r => setTimeout(r, 200)); ys.push(at());
-    return { first: ys[0], start: now, end: ys[ys.length - 1], scrolled, still: el.isConnected, back: ys.slice(1).some((y, i) => i && (ys[ys.length - 1] < ys[0] ? y > ys[i] + 12 : y < ys[i] - 12)), left: !!box.__glide, own: getComputedStyle(el).transform };
+    // (engines newer than the TVs' can say for one frame that it has arrived, before it sets off: there the page's clock is a little behind the compositor's)
+    const end = ys[ys.length - 1], way = +(/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] > 108 ? ys.filter((y, i) => Math.abs(y - end) > 1 || ys.slice(i).every(z => Math.abs(z - end) <= 1)) : ys;
+    return { first: ys[0], start: now, end, scrolled, still: el.isConnected, back: way.slice(1).some((y, i) => i && (end < ys[0] ? y > way[i] + 12 : y < way[i] - 12)), left: !!box.__glide, own: getComputedStyle(el).transform };
   }, [k, code]);
   const smooth = (name, s, pitch) => check(name, Math.abs(s.start - s.first) < 3 && Math.abs(s.first - s.end) > pitch * 0.9 && Math.abs(s.first - s.end) < pitch * 1.1 && !s.back && !s.left && s.own === 'none', Object.assign({ pitch }, s));
   for (const size of [0, 1, 2]) {

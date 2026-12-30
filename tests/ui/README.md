@@ -27,6 +27,7 @@ VERBOSE=1 npm run test:ui        # print what each script observed
 OLD_TV=2024 npm run test:ui      # the same scripts in the 2024 TV's engine (needs xvfb-run on Linux)
 OLD_TV=2021 npm run test:ui      # in the 2021 TV's
 OLD_TV=2020 npm run test:ui      # and in the 2020 TV's
+CLOCK=2026-12-31T23:59:45 npm run test:ui   # every script begins at that moment: the turn of the year, minute 24 of an hour...
 ```
 
 A script fails when the page throws, when the fake AVPlay is called in the
