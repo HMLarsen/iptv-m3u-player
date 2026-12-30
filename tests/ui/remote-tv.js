@@ -5,7 +5,7 @@
 // two TVs follow one list. Nothing here may unpair a TV by mistake or lose its list.
 // With OLD_TV the TVs are the older engine and the phone is today's browser: it is how an older TV is paired for real.
 const engine = require('playwright'), { chromium, devices } = engine.today ? engine.today() : engine;
-const fs = require('fs');
+const fs = require('fs'), http = require('http');
 const path = require('path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
@@ -26,7 +26,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     page.on('pageerror', e => errs.push(name + ': ' + e.message));
     await page.addInitScript(fs.readFileSync(path.join(__dirname, 'avmock.js'), 'utf8'));
     // only the live connection may bring news quickly: the fallback asking is slowed down, reconnecting is fast
-    await page.addInitScript(u => { window.MUGAR_TEST_REMOTE = u; document.addEventListener('DOMContentLoaded', () => { PAIR_POLL = 600000; LIVE_RETRY = 300; }, true); }, portalUrl);
+    await page.addInitScript(u => { window.MUGAR_TEST_REMOTE = u; document.addEventListener('DOMContentLoaded', () => { PAIR_POLL = 600000; LIVE_RETRY = 300; REMOTE_AGAIN = 1500; }, true); }, portalUrl);
     await page.goto(TV);
     return page;
   }
@@ -92,8 +92,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (refused.url || /errada|get\.php|localhost/.test(refused.all)) fail('bad list: ' + JSON.stringify(refused));
   if (!(await until(async () => /não conseguiu abrir.*usuário ou senha/.test(await tvCard('TV da sala')), 8000))) fail('portal not told: ' + await tvCard('TV da sala'));
 
+  /* 3b. a list whose server does not answer yet (the provider down, the network late): it is not refused for good, the TV tries again by itself */
+  const LATE = 8765 + 31;
+  await addList('Fora do ar', list('localhost').replace(':8765', ':' + LATE)); await choose('TV da sala', 'Fora do ar');
+  if (!(await until(() => tv.evaluate(() => /não respondeu.*tentar de novo sozinho/.test(document.getElementById('pair-state').textContent)), 15000))) fail('a list with no answer: ' + await tv.evaluate(() => document.getElementById('pair-state').textContent));
+  const relay = http.createServer((ask, res) => http.get({ host: '127.0.0.1', port: 8765, path: ask.url }, up => { res.writeHead(up.statusCode, up.headers); up.pipe(res); }).on('error', () => res.destroy()));
+  await new Promise(done => relay.listen(LATE, done));
+  if (!(await until(() => tv.evaluate(port => !!localStorage.getItem(LS_URL) && new URL(localStorage.getItem(LS_URL)).port === port && LIST_ID === listIdOf(localStorage.getItem(LS_URL)) && data.live.items.length > 0, String(LATE)), 40000))) fail('a list whose server came back was not tried again');
+
   /* 4. a good list: the TV takes it and starts again with it; the portal sees it applied */
   await addList('Principal', list('localhost')); await choose('TV da sala', 'Principal');
+  await until(() => tv.evaluate(port => new URL(localStorage.getItem(LS_URL)).port === port, String(8765)), 30000); relay.close(); relay.closeAllConnections();
   await runningOn(tv, 'localhost');
   let s = await tvState(tv);
   if (s.url !== 'localhost' || s.setup || !s.content || !s.paired) fail('good list not adopted: ' + JSON.stringify(s));
@@ -111,7 +120,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (!(await until(() => tv.evaluate(() => liveOpen()), 10000))) fail('no live connection after the restart from the portal');
   if (!(await until(async () => /Ligada/.test(await tvCard('TV da sala')), 15000))) fail('portal does not see it back');
 
-  /* 5. a change while a film plays in full screen waits for the film to stop */
+  /* 5. a change while a film plays in full screen waits for the film to stop (the same login at another address: what the user has goes along) */
+  const loved = await tv.evaluate(() => { const c = data.live.items.find(i => !isFav(i) && !i.adult); toggleFav(c); return c.key; });
   await tv.evaluate(() => { const film = data.movies.items[0]; playItem(film, { full: true }); });
   await until(() => tv.evaluate(() => player.full && !!player.item), 8000);
   await addList('Outra', list('127.0.0.1')); await choose('TV da sala', 'Outra');
@@ -123,6 +133,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   if (!(await runningOn(tv, '127.0.0.1'))) fail('held list not applied after the film');
   s = await tvState(tv);
   if (s.id === listA || !s.content) fail('second list: ' + JSON.stringify(s));
+  if (!(await tv.evaluate(k => !!favs.live[k] && isFav(liveByKey(k)), loved))) fail('the favourites did not follow the provider to its new address');
   if (!(await until(async () => /Aplicada/.test(await tvCard('TV da sala')), 20000))) fail('portal: second list not applied');
 
   /* 6. any answer that is not certainly the server's never unpairs the TV */

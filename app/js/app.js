@@ -2,8 +2,8 @@
 /*
  * Mugar IPTV: IPTV player for Samsung Smart TVs (Tizen).
  *
- * Plain script, no build step, no runtime dependencies. Syntax up to ES2020
- * (the oldest supported TV browser is Chromium 94, Tizen 7.0).
+ * Plain script, no build step, no runtime dependencies. Syntax up to ES2019
+ * (the oldest TV it runs on has Chromium 69, Tizen 5.5: see compat.js).
  *
  * - Xtream Codes sources use the provider API (live TV, movies and series with
  *   artwork, details and programme guide). Plain M3U lists also work.
@@ -16,7 +16,7 @@
  * - UI text is Brazilian Portuguese; code and comments are English.
  */
 
-const VERSION = '3.19.1';
+const VERSION = '3.19.2';
 // Timings below are `let`, not `const`, only so the UI tests can shorten them.
 const ZAP_DELAY = 350;   // wait after the last channel change before opening the stream
 let REFRESH_EVERY = 60 * 60 * 1000;   // while the app stays open, re-fetch the catalogue this often
@@ -33,7 +33,6 @@ const LS_URL = 'mugarIptv.playlistUrl';
 const LS_TEXT = 'mugarIptv.playlistText';
 const LS_FAVORITES = 'mugarIptv.favorites';   // legacy (v0.2): list of URLs
 const LS_SETTINGS = 'mugarIptv.settings';
-const LS_VERSION = 'mugarIptv.version';
 const LS_LISTS = 'mugarIptv.lists';   // list identity -> last time it was the list in use (s)
 
 /*
@@ -73,7 +72,7 @@ const LIST_ID = (() => {
   } catch (e) { return 'none'; }
 })();
 const LIST_KEYS = ['mugarIptv.favs', 'mugarIptv.resume', 'mugarIptv.quality', 'mugarIptv.seen', 'mugarIptv.reminders',
-  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit', 'mugarIptv.credits', 'mugarIptv.searches', 'mugarIptv.later'];
+  'mugarIptv.last', 'mugarIptv.recent', 'mugarIptv.watched', 'mugarIptv.visit', 'mugarIptv.credits', 'mugarIptv.searches', 'mugarIptv.later', 'mugarIptv.version'];
 const LISTS_KEPT = 4;   // lists whose data stays on the TV; the one unused for longest goes first (storage is about 5 MB)
 function listKey(base, id) { return base + '@' + (id || LIST_ID); }
 // Runs before anything is read. Data from before lists were kept apart belongs to the list in use; then the
@@ -116,6 +115,7 @@ const LS_FAVS = listKey('mugarIptv.favs');
 const LS_LATER = listKey('mugarIptv.later');   // "Assistir depois": { movie, series }, key -> when it was added (s)
 const LS_RESUME = listKey('mugarIptv.resume');
 const LS_QUALITY = listKey('mugarIptv.quality');
+const LS_VERSION = listKey('mugarIptv.version');   // the version chosen of a film or series: { key: key of the entry }
 
 let RETRY_GIVE_UP = 5 * 60 * 1000;   // stop auto-retrying a dropped channel after this long
 
@@ -218,7 +218,7 @@ const CREDITS_PART = 0.15, CREDITS_MAX = 6 * 60 * 1000;
 const CREDITS_EARLY = 5000;   // the card comes this long before the point learned, ahead of the hand that would ask again
 // What a backup carries. Never the list address (it holds the provider login) nor the access code.
 const BACKUP_KEYS = [LS_FAVS, LS_RESUME, LS_SEEN, LS_WATCHED, LS_RECENT, LS_SETTINGS,
-  LS_REMIND, LS_QUALITY, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEARCHES, LS_LATER, LS_SEED];   // what marks the backup as stale when written
+  LS_REMIND, LS_QUALITY, LS_VERSION, LS_LAST, LS_VISIT, LS_CREDITS, LS_SEARCHES, LS_LATER, LS_SEED];   // what marks the backup as stale when written
 const BACKUP_GLOBAL = [LS_SETTINGS, LS_SEED];   // one per TV; the rest (LIST_KEYS) is kept once per list
 const BACKUP_FILE = 'mugar-iptv-backup.json';
 // Two copies kept by the app in the TV's own storage, written in turns: a write cut short (the app closed or
@@ -260,7 +260,7 @@ const DEMO_PLAYLIST = [
 
 /* ---------- state ---------- */
 
-const settings = loadJson(LS_SETTINGS, {});
+const settings = loadJson(LS_SETTINGS, {}) || {};
 if (settings.sort !== 'list') settings.sort = 'az';
 if (typeof settings.aspect !== 'number' || !ASPECTS[settings.aspect]) settings.aspect = 0;
 if (settings.liveExt !== 'ts' && settings.liveExt !== 'm3u8') settings.liveExt = '';
@@ -404,15 +404,29 @@ function toast(message, ms) {
   refitReminders();   // over video the notice sits under the reminder cards and takes room from them
 }
 function refitReminders() { if (ui.reminder && ui.reminder.length > 1) fitReminders($('reminder')); }
-function setLoading(on, text) {
+// `download`: a list on its way. After a few seconds the screen also says how much has arrived, so that a slow connection does
+// not look like a stuck one, and the safety net below counts from the last piece.
+function setLoading(on, text, download) {
   if (text) $('loading-text').textContent = text;
   $('loading').classList.toggle('hidden', !on);
-
+  ui.download = on && download ? { text, from: Date.now(), at: Date.now(), drawn: 0, size: 0 } : null;
   clearTimeout(timers.loadingGuard);
-  if (on) timers.loadingGuard = setTimeout(() => {
-    $('loading').classList.add('hidden');
-    toast('Isso está demorando demais. Tente de novo em instantes.', 5000);
-  }, 100000);
+  if (on) timers.loadingGuard = setTimeout(loadingLate, LOADING_LAST);
+}
+const LOADING_LAST = 100000;
+function loadingLate() {
+  const quiet = ui.download ? Date.now() - ui.download.at : LOADING_LAST;
+  if (quiet < LOADING_LAST) { timers.loadingGuard = setTimeout(loadingLate, LOADING_LAST - quiet); return; }
+  $('loading').classList.add('hidden');
+  toast('Isso está demorando demais. Tente de novo em instantes.', 5000);
+}
+function loadingBytes(n) {
+  const d = ui.download;
+  if (!d) return;
+  d.at = Date.now(); d.size += n;
+  if (d.at - d.from < 4000 || d.at - d.drawn < 500) return;
+  d.drawn = d.at;
+  $('loading-text').textContent = d.text + ' ' + (d.size < 1048576 ? Math.round(d.size / 1024) + ' KB' : (d.size / 1048576).toFixed(1).replace('.', ',') + ' MB');
 }
 
 function fixLogo(url) {
@@ -749,31 +763,65 @@ function openAudit() {
   $('diag').classList.remove('hidden');
 }
 
-// fetch with a timeout, so a request that never answers cannot leave the UI waiting forever.
-function fetchT(url, ms, options) {
-  const ctl = window.AbortController ? new AbortController() : null;
-  let timer;
-  const timeout = new Promise((resolve, reject) => {
-    timer = setTimeout(() => {
-      if (ctl) { try { ctl.abort(); } catch (e) {} }
-      audit('rede', 'sem resposta em ' + Math.round(ms / 1000) + ' s' + (/action=(\w+)/.test(url) ? ' (' + RegExp.$1 + ')' : ''));
-      reject(new Error('o servidor demorou demais para responder'));
-    }, ms);
+/*
+ * Every request of the app goes through here, and none can wait for ever. `ms` is how long the answer may take to begin;
+ * once it has begun, something new must arrive every BODY_WAIT. A connection can stop half way and never close: until 3.19.1
+ * only the beginning had a limit, and such an answer left the app on its loading screen for good, or a section empty for the
+ * whole session. The silence is counted in steps, not by the clock: the TV freezes an app that is not on screen, and the
+ * time it was frozen is no silence of the server.
+ * Resolves with the whole answer already in memory: { ok, status, buffer, text(), json() }. `head`: that many bytes are
+ * enough, the rest is not downloaded.
+ */
+let BODY_WAIT = 45000;
+const BODY_LAST = 15 * 60 * 1000, BODY_MAX = 160 * 1024 * 1024;   // an answer that never ends (the address of a channel) is no list
+function fetchT(url, ms, options, head) {
+  const ctl = new AbortController(), step = Math.min(500, ms / 4), what = /action=(\w+)/.test(url) ? ' (' + RegExp.$1 + ')' : '';
+  let quiet = 0, total = 0, limit = ms, size = 0, begun = false, timer = 0;
+  const silent = new Promise((resolve, reject) => {
+    timer = setInterval(() => {
+      quiet += step; total += step;
+      if (quiet < limit && total < BODY_LAST) return;
+      clearInterval(timer);
+      audit('rede', (begun ? 'parou no meio da resposta' : 'sem resposta em ' + Math.round(ms / 1000) + ' s') + what);
+      reject(new Error(begun ? 'a resposta do servidor parou no meio' : 'o servidor demorou demais para responder'));
+      ctl.abort();
+    }, step);
   });
-  const req = fetch(url, Object.assign({}, options, ctl ? { signal: ctl.signal } : null));
-  const clear = () => { clearTimeout(timer); };
-  req.then(clear, clear);
-  return Promise.race([req, timeout]);
+  const work = (async () => {
+    let res;
+    try { res = await fetch(url, Object.assign({}, options, { signal: ctl.signal })); }
+    catch (e) { throw new Error(navigator.onLine === false ? 'a TV está sem internet' : 'sem conexão com o servidor', { cause: e }); }
+    const parts = [], reader = res.body && res.body.getReader ? res.body.getReader() : null;
+    try {
+      if (!reader) { quiet = 0; parts.push(new Uint8Array(await res.arrayBuffer())); size = parts[0].length; }   // nothing to read in pieces: one limit for the whole of it
+      while (reader) {
+        const part = await reader.read();
+        if (part.done) break;
+        begun = true; quiet = 0; limit = Math.min(ms, BODY_WAIT);
+        parts.push(part.value); size += part.value.length;
+        loadingBytes(part.value.length);
+        if (size > BODY_MAX) throw new Error('too big');
+        if (head && size >= head) { ctl.abort(); break; }
+      }
+    } catch (e) { ctl.abort(); throw new Error(size > BODY_MAX ? 'a resposta do servidor é grande demais' : 'a conexão com o servidor caiu no meio', { cause: e }); }
+    const bytes = new Uint8Array(size);
+    for (let i = 0, at = 0; i < parts.length; at += parts[i].length, i++) bytes.set(parts[i], at);
+    const text = () => new TextDecoder('utf-8').decode(bytes);
+    return { ok: res.ok, status: res.status, buffer: bytes.buffer, text, json: () => JSON.parse(text()) };
+  })();
+  const stop = () => { clearInterval(timer); };
+  work.then(stop, stop);
+  return Promise.race([work, silent]);
 }
 const BIG_ACTIONS = { get_live_streams: 1, get_vod_streams: 1, get_series: 1 };
 async function apiBytes(action, extra) {
   const res = await fetchT(apiUrl(action, extra), BIG_ACTIONS[action] ? 90000 : 20000);
-  if (!res.ok) throw new Error('o servidor respondeu ' + res.status);
-  return res.arrayBuffer();
+  if (!res.ok) throw Object.assign(new Error('o servidor respondeu ' + res.status), { noApi: res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429 });
+  return res.buffer;
 }
 function parseApi(buffer) {
   try { return JSON.parse(new TextDecoder('utf-8').decode(buffer)); }
-  catch (e) { throw new Error('resposta inesperada do servidor', { cause: e }); }
+  catch (e) { throw Object.assign(new Error('resposta inesperada do servidor', { cause: e }), { noApi: true }); }
 }
 async function apiGet(action, extra) { return parseApi(await apiBytes(action, extra)); }
 // The entries of a list as the provider sent it: an array, or an object numbered like one. Empty ones are left out,
@@ -783,10 +831,17 @@ function entriesOf(value) {
 }
 // An index whose keys come from the provider: a plain {} already has a "constructor" and a "__proto__".
 const bare = () => Object.create(null);
+const NO_CAT = 'Sem categoria';
 function catMap(list) {
   const map = bare();
-  entriesOf(list).forEach(c => { map[String(c.category_id)] = c.category_name || 'Sem categoria'; });
+  entriesOf(list).forEach(c => { map[String(c.category_id)] = c.category_name || NO_CAT; });
   return map;
+}
+// A provider in trouble now and then answers with nothing, or with no categories. Such an answer never takes the place of a
+// list that has them: the next refresh asks again.
+function worse(items, inUse) {
+  const sorted = list => list.some(it => it.cat !== NO_CAT);
+  return !!inUse && inUse.length > 0 && (!items.length || (sorted(inUse) && !sorted(items)));
 }
 function liveExt() {
 
@@ -993,17 +1048,18 @@ function migrateOldFavorites(items) {
 }
 
 // `known` is the signature of the answer already in use: when it matches, { same: true } comes back and nothing is parsed.
+// An error with `noApi` means that the address answered, but not as this API does: the list may still come as M3U.
 async function fetchLive(known) {
   const info = await apiGet('');
   const account = info && info.user_info;
-  if (!account || String(account.auth) === '0') throw new Error('usuário ou senha recusados pelo provedor');
+  if (!account || String(account.auth) === '0') throw Object.assign(new Error('usuário ou senha recusados pelo provedor'), { noApi: !account });
   const texts = await Promise.all([apiBytes('get_live_categories'), apiBytes('get_live_streams')]);
   const rawSig = (await bytesSig(texts[0])) + '/' + (await bytesSig(texts[1]));
   if (known && rawSig === known) return { same: true, account, rawSig };
 
   const catList = parseApi(texts[0]), cats = catMap(catList);
-  const streams = entriesOf(parseApi(texts[1]));
-  if (!streams.length) throw new Error('o provedor não devolveu nenhum canal');
+  const streams = entriesOf(parseApi(texts[1])).filter(st => st.stream_id != null);   // some answer with the account itself, which is no channel
+  if (!streams.length) throw Object.assign(new Error('o provedor não devolveu nenhum canal'), { noApi: true });
   const sample = {
     live: streams.find(st => st.stream_icon) || streams[0],
     liveCategory: entriesOf(catList)[0] || null
@@ -1015,7 +1071,7 @@ async function fetchLive(known) {
     id: st.stream_id,
     name: cleanName(st.name, 'Canal ' + (i + 1)),
     logo: fixLogo(st.stream_icon),
-    cat: cats[String(st.category_id)] || 'Sem categoria',
+    cat: cats[String(st.category_id)] || NO_CAT,
     cats: catsOfEntry(st, cats),
     epgId: st.epg_channel_id || '',
     order: i,
@@ -1026,11 +1082,13 @@ async function fetchLive(known) {
 }
 
 function setLive(items, rawSig) {
+  const before = data.live.raw;
   data.live.raw = items;
   data.live.rawSig = rawSig || '';
-  rebuildLive();
+  const moves = rebuildLive(before);
   seedFavorites();
   dropStaleIndexes();
+  return moves;
 }
 
 async function loadXtream(source, originalUrl, forceFresh) {
@@ -1053,7 +1111,7 @@ async function loadXtream(source, originalUrl, forceFresh) {
     fetchLive(rec.rawSig).then(fresh => {
       if (data.source !== src) return;
       data.account = fresh.account; renderAccount();
-      if (fresh.same) return;
+      if (fresh.same || worse(fresh.items, cached)) return;
       data.live.rawSig = fresh.rawSig;
       saveCache('live', fresh);
       if (fresh.sig !== rec.sig) queueLiveSwap(fresh.items);
@@ -1063,11 +1121,14 @@ async function loadXtream(source, originalUrl, forceFresh) {
     schedulePreload();
     return;
   }
-  setLoading(true, 'Conectando ao provedor…');
+  if (!ui.quietOpen) setLoading(true, hasContent() ? 'Recarregando a lista…' : 'Conectando ao provedor…', true);
   const fresh = await fetchLive();
   if (data.source !== src) return;
+  if (forceFresh) cacheClear();   // only now: a reload that fails leaves everything as it was (what is read next waits for this)
   data.account = fresh.account;
+  const films = data.movies.raw, shows = data.series.raw;
   resetLibrary();
+  data.movies.raw = films; data.series.raw = shows;   // the lists these take the place of (groupVod finds by them where a title went)
   Object.assign(data.sample, fresh.sample);
   setLive(fresh.items, fresh.rawSig);
   rememberUrl();
@@ -1087,8 +1148,8 @@ function applyPendingLive() {
   const items = pendingLive; pendingLive = null;
   const zone = zoneOf(document.activeElement);
   const where = zone ? zoneName(zone) : '';
-  const key = ui.focusedLive && ui.focusedLive.key;
-  setLive(items);
+  let key = ui.focusedLive && ui.focusedLive.key;
+  setLive(items).forEach(([from, to]) => { if (from === key) key = to; });
   ui.focusedLive = null;
   renderAccount();
   if (ui.tab !== 'live') return;
@@ -1115,18 +1176,19 @@ async function refreshCatalog() {
     const fresh = await fetchLive(data.live.rawSig);
     if (data.source !== source) return;
     data.account = fresh.account; renderAccount();
-    if (!fresh.same) {
+    if (!fresh.same && !worse(fresh.items, data.live.raw)) {
       data.live.rawSig = fresh.rawSig;
       saveCache('live', fresh);
       if (fresh.sig !== signature(data.live.raw || [])) queueLiveSwap(fresh.items);
     }
     for (const kind of ['movies', 'series']) {
       const lib = data[kind];
-      if (!lib.loaded || lib.loading) continue;
+      if (lib.loading) continue;
+      if (!lib.loaded) { await loadVod(kind, true); continue; }
       try {
         const vod = await fetchVod(kind, lib.rawSig);
         if (data.source !== source) return;
-        if (data[kind] !== lib || vod.same) continue;
+        if (data[kind] !== lib || vod.same || worse(vod.items, lib.raw)) continue;
         lib.rawSig = vod.rawSig;
         saveCache(kind, vod);
         if (vod.sig !== signature(lib.raw || [])) queueVodSwap(kind, vod);
@@ -1175,12 +1237,12 @@ async function fetchVod(kind, known) {
   if (known && rawSig === known) return { same: true, rawSig };
 
   const cats = catMap(parseApi(texts[0]));
-  const list = entriesOf(parseApi(texts[1]));
+  const list = entriesOf(parseApi(texts[1])).filter(v => (movies ? v.stream_id : v.series_id) != null);
   const sample = {};
   sample[movies ? 'movie' : 'series'] = list[0] || null;
   Object.assign(data.sample, sample);
   const items = await mapSliced(list, (v, i) => {
-    const catName = cats[String(v.category_id)] || 'Sem categoria';
+    const catName = cats[String(v.category_id)] || NO_CAT;
     const isAdult = looksAdult(v.is_adult, catNamesOf(v, cats), v.name);
     const multi = catsOfEntry(v, cats);
     let item;
@@ -1219,8 +1281,10 @@ function plainName(item) {
 async function applyVod(kind, rawItems) {
   const lib = data[kind];
   const run = lib.run = (lib.run || 0) + 1;
-  const items = await groupVod(rawItems, kind);
+  const { items, moves, picks } = await groupVod(rawItems, kind);
   if (data[kind] !== lib || lib.run !== run) return false;
+  moveMarks(vodStores(kind), moves);
+  if (picks.length) { picks.forEach(([key, version]) => { versionPref[key] = version; }); saveJson(LS_VERSION, versionPref); }
   lib.raw = rawItems;
   lib.items = items;
   lib.loaded = true;
@@ -1242,11 +1306,11 @@ function loadVod(kind, silent) {
   if (lib.loaded) return Promise.resolve();
   const label = kind === 'movies' ? 'Carregando filmes…' : 'Carregando séries…';
   if (lib.loading) {
-    if (!silent) { lib.waiting = true; setLoading(true, label); }
+    if (!silent) { lib.waiting = true; setLoading(true, label, true); }
     return lib.loading;
   }
   if (!data.source || data.source.type !== 'xtream') { lib.loaded = true; return Promise.resolve(); }
-  if (!silent) { lib.waiting = true; setLoading(true, label); }
+  if (!silent) { lib.waiting = true; setLoading(true, label, true); }
   const sid = sourceId(), source = data.source;
   lib.loading = (async () => {
     try {
@@ -1258,7 +1322,7 @@ function loadVod(kind, silent) {
         lib.rawSig = rec.rawSig || '';
         await applyVod(kind, cached);
         fetchVod(kind, lib.rawSig).then(fresh => {
-          if (data.source !== source || data[kind] !== lib || fresh.same) return;
+          if (data.source !== source || data[kind] !== lib || fresh.same || worse(fresh.items, cached)) return;
           lib.rawSig = fresh.rawSig;
           saveCache(kind, fresh);
           if (fresh.sig !== rec.sig || (kind === 'series' && (rec.rawSig || '').indexOf(VOD_FORMAT) !== 0)) queueVodSwap(kind, fresh);
@@ -1275,15 +1339,41 @@ function loadVod(kind, silent) {
     } finally {
       if (lib.waiting) setLoading(false);
       lib.loading = null; lib.waiting = false;
+      if (data[kind] === lib) { if (!lib.loaded) vodAgain(kind, lib); else if (lib.fails) { lib.fails = 0; vodArrived(kind); } }
     }
   })();
   return lib.loading;
 }
+// Films or series that did not come are asked for again by themselves, less and less often, until they do; the section, if it
+// is the one on screen, is drawn when they arrive.
+let VOD_RETRY = 15000;
+function vodAgain(kind, lib) {
+  lib.fails = (lib.fails || 0) + 1;
+  clearTimeout(timers['again-' + kind]);
+  const wait = Math.min(VOD_RETRY * lib.fails, VOD_RETRY * 12);
+  const again = () => {
+    if (data[kind] !== lib || lib.loaded || lib.loading) return;
+    if (document.hidden || player.full) { timers['again-' + kind] = setTimeout(again, wait); return; }   // not now, but soon after
+    loadVod(kind, true);
+  };
+  timers['again-' + kind] = setTimeout(again, wait);
+}
+function vodArrived(kind) {   // after a failure: the section was drawn empty
+  if (ui.tab !== kind) return;
+  if (ui.detail || ui.search || player.full) { stale[kind] = true; return; }
+  switchTab(kind, $('screen-vod').contains(document.activeElement));
+}
+// What an empty section says: the list has none, or they have not come yet.
+function vodNone(kind) {
+  const films = kind === 'movies';
+  if (data[kind].loaded) return films ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.';
+  return (films ? 'Os filmes' : 'As séries') + ' ainda não chegaram do provedor. Vou continuar tentando.';
+}
 
 /* ---------- source: M3U list ---------- */
 
-function applyM3u(parsed, label) {
-  data.source = { type: 'm3u' };
+function applyM3u(parsed, label, standsIn) {
+  data.source = { type: 'm3u', standIn: !!standsIn };
   data.account = null;
   data.sample = { m3u: parsed.channels[0] || null };
   resetLibrary();
@@ -1328,22 +1418,21 @@ function applyM3u(parsed, label) {
     (seriesList.length ? ', ' + fmt(seriesList.length) + ' séries' : '') + ' · ' + label);
 }
 
-function loadM3uText(text, label) {
+function loadM3uText(text, label, standsIn) {
   const parsed = P.parseM3U(text);
   if (!parsed.channels.length) throw new Error('Não encontrei nenhum canal nessa lista. Confira se ela está no formato M3U.');
-  applyM3u(parsed, label);
+  applyM3u(parsed, label, standsIn);
 }
 
-function loadM3uUrl(url) {
-  setLoading(true, 'Baixando a lista…');
+function loadM3uUrl(url, over, standsIn) {
+  if (!ui.quietOpen) setLoading(true, 'Baixando a lista…', true);
   return fetchT(url, 90000).then(res => {
-    if (!res.ok) throw new Error('o servidor da lista respondeu ' + res.status + '.');
+    if (!res.ok) throw new Error('o servidor da lista respondeu ' + res.status);
     return res.text();
   }).then(text => {
-    if (/^\s*</.test(text) && !text.includes('#EXTINF')) {
-      throw new Error('o endereço respondeu uma página web, não uma lista. Confira a URL e se usuário/senha estão certos.');
-    }
-    loadM3uText(text, 'lista atualizada agora');
+    if (over()) return;
+    if (/^\s*</.test(text) && !text.includes('#EXTINF')) throw new Error('o endereço respondeu uma página, não uma lista');
+    loadM3uText(text, 'lista atualizada agora', standsIn);
     try { localStorage.setItem(LS_URL, url); localStorage.removeItem(LS_TEXT); } catch (e) {}
     listSettled(listIdOf(url));
   });
@@ -1352,9 +1441,7 @@ function loadM3uUrl(url) {
 function loadXmltv(url) {
   fetchT(url, 60000).then(res => {
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.arrayBuffer();
-  }).then(buffer => {
-    const bytes = new Uint8Array(buffer);
+    const bytes = new Uint8Array(res.buffer);
     const isGzip = bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
     // a .gz guide is inflated by the browser itself (DecompressionStream), no library involved
     return isGzip ? new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
@@ -1365,25 +1452,50 @@ function loadXmltv(url) {
   }).catch(() => {});
 }
 
-function openSource(url, forceFresh) {
+/*
+ * Opens a list. With nothing on the screen it goes on trying by itself until the list opens: the TV often wakes before its
+ * network does, and a provider can be down for a while. With a list on the screen ("Recarregar lista") a failure changes
+ * nothing, and only says so.
+ * The same account as an M3U file is the way out for an address without the API (or one that failed three times). Never at
+ * once for a failure of the network: that file is huge, and its channels and titles go by other keys and have no guide.
+ */
+let REOPEN_WAIT = 10000;
+function openSource(url, forceFresh, quiet) {   // quiet: the screen stays as it is while it is tried (openAgain)
   url = String(url || '').trim();
-  const xt = P.parseXtreamUrl(url);
+  clearTimeout(timers.reopen);
+  const run = ui.openRun = (ui.openRun || 0) + 1, over = () => run !== ui.openRun;   // over: opened again meanwhile; only the last one counts
+  ui.quietOpen = !!quiet;
+  const xt = P.parseXtreamUrl(url), before = data.source;
   let task;
   if (xt) {
     const m3uUrl = /^xc:/i.test(url)
       ? xt.base + '/get.php?username=' + encodeURIComponent(xt.username) + '&password=' + encodeURIComponent(xt.password) + '&type=m3u_plus&output=' + xt.output
       : url;
-    task = loadXtream(xt, url, forceFresh).catch(apiError => loadM3uUrl(m3uUrl).catch(m3uError => {
-      throw new Error(apiError.message + '; e pela lista M3U: ' + m3uError.message);
-    }));
-  } else task = loadM3uUrl(url);
-  return task.then(() => { setLoading(false); hideSetup(); })
+    task = loadXtream(xt, url, forceFresh).catch(apiError => {
+      if (over() || hasContent() || !(apiError.noApi || ui.openFails >= 2)) throw apiError;
+      return loadM3uUrl(m3uUrl, over, true).catch(() => { throw apiError; });
+    });
+  } else task = loadM3uUrl(url, over);
+  return task.then(() => { if (over()) return; ui.openFails = 0; setLoading(false); hideSetup(); })
     .catch(err => {
+      if (over()) return;
       setLoading(false);
-      showSetupError('Não consegui carregar a lista: ' + err.message +
-        ' Confira a URL e se a TV está na internet.');
+      if (hasContent()) { data.source = before; toast('Não consegui recarregar a lista: ' + err.message + '. A que está na tela continua valendo', 7000); return; }
+      ui.openFails = (ui.openFails || 0) + 1;
+      showSetupError('A lista ainda não abriu: ' + err.message + '. Vou continuar tentando sozinho.');
+      openAgain(url, Math.min(REOPEN_WAIT * ui.openFails, REOPEN_WAIT * 6));
     });
 }
+function openAgain(url, wait) {
+  clearTimeout(timers.reopen);
+  ui.unopened = url;
+  timers.reopen = setTimeout(() => {
+    if (hasContent()) return;
+    if (document.hidden) openAgain(url, wait); else openSource(url, false, true);
+  }, wait);
+}
+// The network is back, or the app is on the screen again: no need to wait for the next try.
+function openSoon() { if (ui.openFails && !hasContent() && ui.unopened) openAgain(ui.unopened, 1500); }
 
 function afterLoad(message) {
   hideSplash();
@@ -1413,6 +1525,51 @@ function afterLoad(message) {
   toast(message + (ui.seeded ? ' · ' + fmt(ui.seeded) + ' favoritos adicionados' : ''), ui.seeded ? 5000 : 0);
   ui.seeded = 0;
 }
+
+/* ---------- what the user did follows the title ----------
+ *
+ * Favourites, stopping points, watched marks and the rest are kept under the key of a channel or a title. One version of it goes
+ * by the key of its entry in the list ("m123"); several versions share a key made of the name ("Mnduna", or "Mnduna|2021" when
+ * there is a Duna of another year). So the key changes whenever the provider adds or takes away a version. Each time a list is
+ * put together, what is kept under a key that is not there any more moves to the entry that holds that title now.
+ * It moves, it is not copied: until 3.19.1 favourites were copied, and the one left behind brought back a favourite that had
+ * been removed; watched films and episodes stayed behind.
+ */
+// `stores`: [the map, the key it is saved under, the whole object saved, how to join two values]; `moves`: [from, to].
+function moveMarks(stores, moves) {
+  if (!moves.length) return;
+  stores.forEach(([map, saved, whole, join]) => {
+    let touched = false;
+    moves.forEach(([from, to]) => {
+      if (map[from] === undefined) return;
+      map[to] = map[to] === undefined ? map[from] : join(map[to], map[from]);
+      delete map[from]; touched = true;
+    });
+    if (touched) saveJson(saved, whole);
+  });
+}
+const keptIn = stores => { const kept = new Set(); stores.forEach(st => Object.keys(st[0]).forEach(k => kept.add(k))); return kept; };
+const either = a => a, newest = (a, b) => ((a.t || 0) >= (b.t || 0) ? a : b);
+function vodStores(kind) {
+  const chosen = [versionPref, LS_VERSION, versionPref, either];
+  if (kind === 'movies') return [[favs.movie, LS_FAVS, favs, either], [later.movie, LS_LATER, later, Math.max], [resume.movie, LS_RESUME, resume, newest], [watched, LS_WATCHED, watched, Math.max], chosen];
+  return [[favs.series, LS_FAVS, favs, either], [later.series, LS_LATER, later, Math.max],
+    [resume.series, LS_RESUME, resume, (a, b) => Object.assign({}, newest(a, b), { p: Object.assign({}, a.p, b.p) })],
+    [seen, LS_SEEN, seen, (a, b) => ({ t: Math.max(a.t || 0, b.t || 0), e: Object.assign({}, a.e, b.e) })], [credits, LS_CREDITS, credits, newest], chosen];
+}
+function liveStores() { return [[favs.live, LS_FAVS, favs, either], [qualityPref, LS_QUALITY, qualityPref, either]]; }
+// The same for channels, whose recent ones, reminders and last one are lists of keys.
+function moveChannels(moves) {
+  if (!moves.length) return;
+  moveMarks(liveStores(), moves);
+  const to = new Map(moves), now = key => to.get(key) || key, last = loadJson(LS_LAST, null);
+  if (recent.some(k => to.has(k))) { recent = recent.map(now).filter((k, i, all) => all.indexOf(k) === i); saveJson(LS_RECENT, recent); }
+  if (reminders.some(r => to.has(r.k))) { reminders.forEach(r => { r.k = now(r.k); }); saveJson(LS_REMIND, reminders); }
+  if (last && to.has(last.key)) saveJson(LS_LAST, { cat: last.cat, key: now(last.key) });
+}
+// An account opened as an M3U file because its API did not answer (openSource) names its items in another way, and only until
+// the next start: nothing moves to those names.
+const standIn = () => !!data.source && !!data.source.standIn;
 
 /* ---------- movies and series: versions of the same title ---------- */
 
@@ -1509,14 +1666,49 @@ async function groupVod(raw, kind) {
     g.list.push(it);
   });
 
+  const head = kind === 'movies' ? 'M' : 'S';
   await sliced(groups, g => {
     const keys = g.list.map(keyOf).sort();
-    g.id = 'n' + keys[0];
+    g.key = g.list.length === 1 ? g.list[0].key : head + 'n' + keys[0];
   });
+  // two titles of one name and one year, each with versions of its own (only their TMDB ids tell them apart): so do their
+  // keys. Until 3.19.1 they shared one, and OK on the first opened the second.
+  const byKey = bare(), idOf = g => g.list.reduce((id, it) => (/^\d+$/.test(it.tmdb) ? Math.min(id, +it.tmdb) : id), Infinity);
+  groups.forEach(g => { (byKey[g.key] || (byKey[g.key] = [])).push(g); });
+  await sliced(Object.keys(byKey), k => { if (byKey[k].length > 1) byKey[k].sort((a, b) => idOf(a) - idOf(b)).forEach((g, n) => { if (n) g.key = k + '#' + idOf(g); }); });
 
-  const favBucketRef = kind === 'movies' ? favs.movie : favs.series, laterRef = kind === 'movies' ? later.movie : later.series;
-  const resumeRef = kind === 'movies' ? resume.movie : resume.series;
-  let favChanged = false, laterChanged = false, resumeChanged = false, versionChanged = false;
+  // What is kept under keys that this list no longer has (see moveMarks): an entry that is now one of several versions goes to
+  // their key; a key made of a name goes to the title of that name (and year), the oldest one when there is a choice; and an
+  // entry that is gone (the provider put another in its place) goes the same way, by the name it has in the list in use.
+  const kept = keptIn(vodStores(kind)), named = bare(), alive = new Set(), heirs = new Map(), there = new Set();
+  const goesBy = (k, name, year, tmdb) => { (named[name] || (named[name] = [])).push({ k, year, tmdb }); };
+  if (kept.size) {
+    await sliced(raw, it => { if (kept.has(it.key)) there.add(it.key); });
+    await sliced(data[kind].raw || [], it => { if (it.nameKey && kept.has(it.key) && !there.has(it.key)) goesBy(it.key, it.nameKey, it.v.year || it.year || '', it.tmdb || ''); });
+  }
+  kept.forEach(k => {
+    if (k.slice(0, 2) !== head + 'n') return;
+    const [whole, tmdb] = /#\d+$/.test(k) ? [k.slice(0, k.lastIndexOf('#')), k.slice(k.lastIndexOf('#') + 1)] : [k, ''];
+    const cut = whole.lastIndexOf('|'), year = cut > 1 ? whole.slice(cut + 1) : 'none', dated = year === '' || /^\d{4}$/.test(year), name = dated ? whole.slice(2, cut) : whole.slice(2);
+    goesBy(k, name, dated ? year : '', tmdb);
+  });
+  await sliced(kept.size ? groups : [], g => {
+    if (kept.has(g.key)) alive.add(g.key);
+    g.list.forEach(it => {
+      if (it.key !== g.key && kept.has(it.key)) heirs.set(it.key, { to: g.key, since: 0 });
+      const year = it.v.year || it.year || '';
+      (named[it.nameKey] || []).forEach(n => {
+        const was = heirs.get(n.k), since = n.tmdb && n.tmdb === it.tmdb ? -1 : +it.added || Infinity;
+        if (!(n.year && year && n.year !== year) && (!was || since < was.since)) heirs.set(n.k, { to: g.key, since });
+      });
+    });
+  });
+  const moves = [];
+  if (!standIn()) heirs.forEach((h, k) => { if (!alive.has(k)) moves.push([k, h.to]); });
+
+  const stopped = kind === 'movies' ? resume.movie : resume.series, episodes = kind === 'movies' ? {} : seen;
+  const usedAt = key => Math.max((stopped[key] || {}).t || 0, (episodes[key] || {}).t || 0);   // when it was last watched
+  const chosen = new Set(Object.keys(versionPref).map(k => versionPref[k])), picks = [];
   const audioRank = a => {
     if (settings.vodAudio && a === settings.vodAudio) return 0;
     return a === '' ? 1 : (a === 'dub' ? 2 : (a === 'dual' ? 3 : 4));
@@ -1535,8 +1727,7 @@ async function groupVod(raw, kind) {
       seen[label] = (seen[label] || 0) + 1;
       v.label = seen[label] > 1 ? label + ' (' + seen[label] + ')' : label;
     });
-    const best = list[0].item;
-    const key = (kind === 'movies' ? 'M' : 'S') + g.id;
+    const best = list[0].item, key = g.key;
     const cats = bare();
     let logo = '';
     let added = 0;
@@ -1558,26 +1749,16 @@ async function groupVod(raw, kind) {
       rating: best.rating, year: best.year || best.v.year, genre: best.genre, plot, cast: best.cast,
       variants: list, sel: 0, twin: yearSplit[best.nameKey]   // twin: another title has the same name, from another year
     };
-    const wanted = versionPref[key];
+    // the version chosen by hand; without one, the version being watched (a stopping point and episodes belong to a version)
+    const wanted = versionPref[key] || (list.find(v => chosen.has(v.item.key)) || { item: {} }).item.key;
+    let used = usedAt(key), own = -1;
     list.forEach((v, n) => {
-      const it = v.item;
-      if (wanted && it.key === wanted) group.sel = n;
-
-      if (favBucketRef[it.key] && !favBucketRef[key]) { favBucketRef[key] = 1; favChanged = true; }
-      if (laterRef[it.key] && !laterRef[key]) { laterRef[key] = laterRef[it.key]; delete laterRef[it.key]; laterChanged = true; }
-      if (resumeRef[it.key] && (!resumeRef[key] || (resumeRef[it.key].t || 0) > (resumeRef[key].t || 0))) {
-        resumeRef[key] = resumeRef[it.key]; delete resumeRef[it.key]; resumeChanged = true;
-
-        if (!wanted) { group.sel = n; versionPref[key] = it.key; versionChanged = true; }
-      }
+      if (wanted ? v.item.key === wanted : usedAt(v.item.key) > used) { own = n; used = usedAt(v.item.key); }
     });
+    if (own !== -1) { group.sel = own; if (!wanted) picks.push([key, list[own].item.key]); }
     return group;
   });
-  if (favChanged) saveJson(LS_FAVS, favs);
-  if (laterChanged) saveJson(LS_LATER, later);
-  if (resumeChanged) saveJson(LS_RESUME, resume);
-  if (versionChanged) saveJson(LS_VERSION, versionPref);
-  return out;
+  return { items: out, moves, picks };
 }
 
 /* ---------- protected category (PIN) ---------- */
@@ -1819,28 +2000,46 @@ function closeDiag() {
 /* ---------- channels grouped by quality ---------- */
 
 // Groups quality/audio variants of a channel (4K, FHD, HD, SD, H265, subtitled) into one entry.
-function rebuildLive() {
-  const raw = data.live.raw || [];
-  if (!settings.group) { data.live.items = raw; return; }
+// Returns the keys that changed: [from, to] (see moveMarks). `before`: the list this one takes the place of.
+function rebuildLive(before) {
+  const raw = data.live.raw || [], moves = [];
+  const kept = keptIn(liveStores());
+  recent.forEach(k => kept.add(k)); reminders.forEach(r => kept.add(r.k)); kept.add((loadJson(LS_LAST, null) || {}).key);
+  let named = false;
+  kept.forEach(k => { if (String(k).slice(0, 2) === 'g:') named = true; });
+  // a channel that is gone goes by its name to the one that took its place
+  const there = new Set(), gone = bare();
+  if (before) {
+    raw.forEach(it => { if (kept.has(it.key)) there.add(it.key); });
+    before.forEach(it => { if (kept.has(it.key) && !there.has(it.key)) { gone['g:' + normalize(P.parseQuality(it.name).base)] = it.key; named = true; } });
+  }
+  const done = items => { data.live.items = items; if (standIn()) moves.length = 0; moveChannels(moves); return moves; };
+  if (!settings.group && !named) return done(raw);
   const groups = bare(), out = [];
   raw.forEach(it => {
     const q = P.parseQuality(it.name);
     const id = normalize(q.base);
     let g = groups[id];
     if (!g) {
-      g = groups[id] = { base: q.base, list: [] };
+      g = groups[id] = { base: q.base, key: 'g:' + id, list: [] };
       out.push(g);
     }
     g.list.push({ item: it, label: q.label, rank: q.rank, alt: q.alt, audio: q.audio === 'leg' ? 'leg' : '' });
   });
-  let favChanged = false;
-  data.live.items = out.map(g => {
-    if (g.list.length === 1) return g.list[0].item;
+  const items = out.map(g => {
     g.list.sort((a, b) => {
 
       const pa = a.audio ? 1 : 0, pb = b.audio ? 1 : 0;
       return (pa - pb) || (b.rank - a.rank) || ((a.alt ? 1 : 0) - (b.alt ? 1 : 0)) || (a.label.length - b.label.length) || (a.item.order - b.item.order);
     });
+    const best = g.list[0].item, key = g.key, wanted = qualityPref[key] || g.list.map(v => qualityPref[v.item.key]).find(Boolean);
+    if (!settings.group || g.list.length === 1) {   // each entry on its own: what was the group's goes to the quality in use
+      const one = g.list.some(v => v.item.key === wanted) ? wanted : best.key;
+      if (kept.has(key)) moves.push([key, one]);
+      if (gone[key]) moves.push([gone[key], one]);
+      return best;
+    }
+    if (gone[key]) moves.push([gone[key], key]);
     const seen = {};
     g.list.forEach(v => {
       const label = v.label || 'Padrão';
@@ -1848,26 +2047,22 @@ function rebuildLive() {
       seen[id] = (seen[id] || 0) + 1;
       v.label = seen[id] > 1 ? label + ' (' + seen[id] + ')' : label;
     });
-    const best = g.list[0].item;
     let logo = '';
     const cats = bare();
     let anyAdult = false;
     g.list.forEach(v => { if (!logo && v.item.logo) logo = v.item.logo; catListOf(v.item).forEach(c => { cats[c] = 1; }); if (v.item.adult) anyAdult = true; });
-    const key = 'g:' + normalize(g.base);
     const group = {
       kind: 'live', key, id: best.id, name: g.base, logo,
       cat: best.cat, cats, epgId: best.epgId, order: best.order, adult: anyAdult,
       variants: g.list, sel: 0
     };
-    const wanted = qualityPref[key];
     g.list.forEach((v, n) => {
       if (wanted && v.item.key === wanted) group.sel = n;
-
-      if (favs.live[v.item.key] && !favs.live[key]) { favs.live[key] = 1; favChanged = true; }
+      if (kept.has(v.item.key)) moves.push([v.item.key, key]);
     });
     return group;
   });
-  if (favChanged) saveJson(LS_FAVS, favs);
+  return done(settings.group ? items : raw);
 }
 // What the provider's name says about a version: audio, resolution, extras ("Legendado · FHD · HDR").
 function versionText(v) {
@@ -2143,6 +2338,7 @@ function buildCats(items, kind) {
   cats.push({ name: CAT_ALL, count: idx.visible.length });
   order.forEach(name => { cats.push({ name, count: idx.cats[name].length }); });
   if (ui.adultUnlocked && idx.adult.length) cats.push({ name: CAT_ADULT, count: idx.adult.length });
+  if (kind !== 'live' && !data[kind].loaded) cats.forEach(c => { c.count = ''; });   // not here yet: no number to give
   return cats;
 }
 
@@ -3038,9 +3234,7 @@ function gotoChannel(item, full) {
   renderCats('live'); renderLiveList(false);
   let row = ensureLiveRendered(item);
   if (!row) { ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); row = ensureLiveRendered(item); }
-  const catBtn = $('live-cats').querySelector('.cat.active');
-  if (catBtn) catBtn.scrollIntoView({ block: 'nearest' });
-  if (row && !player.full) row.focus();
+  if (row && !player.full) focusEl(row);
   else if (row) { $('live-chans').__last = row; ui.focusedLive = item; }
   saveLast();
   if (player.item !== item) playItem(item, { full: !!full, list: ui.live.list });
@@ -3210,7 +3404,7 @@ function vodListNow() {
 }
 function vodCount() {
   const n = ui.vod.list.length, one = n === 1, films = ui.vod.kind === 'movies';
-  $('vod-count').textContent = fmt(n) + (ui.vodState[ui.vod.kind].query.trim() ? (one ? ' resultado' : ' resultados')
+  $('vod-count').textContent = !data[ui.vod.kind].loaded ? '' : fmt(n) + (ui.vodState[ui.vod.kind].query.trim() ? (one ? ' resultado' : ' resultados')
     : films ? (one ? ' filme' : ' filmes') : (one ? ' série' : ' séries'));
 }
 function renderVodGrid(keepFocus) {
@@ -3230,8 +3424,7 @@ function renderVodGrid(keepFocus) {
   if (n) setHero(ui.vod.list[0]);
   vodCount();
   $('vod-empty').classList.toggle('hidden', n > 0);
-  $('vod-empty').textContent = !data[kind].items.length
-    ? (kind === 'movies' ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.')
+  $('vod-empty').textContent = !data[kind].items.length ? vodNone(kind)
     : (filterActive(vodFilter(kind)) ? 'Nenhum título com esses filtros. Use Limpar acima.' : (st.cat === CAT_FAV && !st.query ? 'Nenhum favorito ainda. Segure OK em uma capa para favoritar.' : (st.cat === CAT_LATER && !st.query ? 'Nada para assistir depois ainda. Segure OK em uma capa e escolha Assistir depois.' : 'Nada por aqui.')));
   if (hadFocus) {
     const again = (focusedKey && ensureVodRendered(vodByKey(focusedKey), oldTop)) || box.querySelector('.poster');
@@ -3362,10 +3555,11 @@ function renderRails() {
   ui.railsRendered = 0;
   const box = $('rails'), marks = WIN_MARKS['vod-grid'];
   setHtml(box, '');
-  $('vod-count').textContent = fmt(getIndex(items).visible.length) + (kind === 'movies' ? ' filmes' : ' séries');
+  $('vod-count').textContent = data[kind].loaded ? fmt(getIndex(items).visible.length) + (kind === 'movies' ? ' filmes' : ' séries') : '';
   if (!rails.length) {
+    box.classList.add('hidden');   // what it says goes where the rows would start (renderVod shows the box again)
     $('vod-empty').classList.remove('hidden');
-    $('vod-empty').textContent = kind === 'movies' ? 'Esta lista não tem filmes.' : 'Esta lista não tem séries.';
+    $('vod-empty').textContent = vodNone(kind);
     setHero(null); clearRowMarks(box, marks);
     return;
   }
@@ -4283,6 +4477,8 @@ function episodeItem(series, season, index) {
  * in the order of the seasons and whatever was marked last (10 watched, then 1 marked by hand: still 11).
  * - an episode stopped halfway comes first when it is beyond that one, or was played after the last mark;
  * - past the end, the first not watched anywhere; all watched, the first again. Specials do not count as "furthest".
+ * Another version of the series (or the series put in again by the provider) has episodes with other ids: with nothing
+ * watched in this one, it goes on from the season and the number where the other stopped.
  */
 function nextToWatch(d) {
   const key = d.item.key, r = resume.series[key], rec = seen[key], all = [];
@@ -4292,6 +4488,11 @@ function nextToWatch(d) {
   if (r && r.pos > 15000 && !isSeen(key, r.ep)) {
     const at = all.findIndex(x => x.id === String(r.ep));
     if (at > last || (at >= 0 && (r.t || 0) > (rec ? rec.t : 0))) return Object.assign(all[at], { pos: r.pos, dur: r.dur || 0, resume: true });
+  }
+  if (r && last === -1 && !all.some(x => x.id === String(r.ep))) {
+    const at = all.findIndex(x => x.season === String(r.season) && x.num === +r.num);
+    if (at !== -1 && r.pos > 15000) return Object.assign(all[at], { pos: r.pos, dur: r.dur || 0, resume: true });
+    last = at;   // that one was finished: the next
   }
   const next = all.slice(last + 1).concat(all).filter(x => !isSeen(key, x.id))[0];
   if (!next) return Object.assign(all[0], { again: true });
@@ -5190,11 +5391,13 @@ function guideTick() { const g = ui.guide; if (g.t <= Date.now() + 60000) g.t = 
 function fsOk() {
   try { return !!(window.tizen && tizen.filesystem && tizen.filesystem.openFile); } catch (e) { return false; }
 }
+const FS_WAIT = 15000;   // a store that never answers counts as one that failed: the next copy must not wait for it
 function fsWrite(path, text) {
   return new Promise((resolve, reject) => {
     let file;
     try { file = tizen.filesystem.openFile(path, 'w'); } catch (e) { reject(e); return; }
-    const done = err => { try { file.close(); } catch (e) {} if (err) reject(err); else resolve(); };
+    const done = err => { clearTimeout(late); try { file.close(); } catch (e) {} if (err) reject(err); else resolve(); };
+    const late = setTimeout(() => done(new Error('no answer')), FS_WAIT);
     try { file.writeStringNonBlocking(text, () => done(), e => done(e || new Error('write'))); } catch (e) { done(e); }
   });
 }
@@ -5205,7 +5408,8 @@ function fsRead(path) {
       if (!tizen.filesystem.pathExists(path)) { resolve(null); return; }
       file = tizen.filesystem.openFile(path, 'r');
     } catch (e) { reject(e); return; }
-    const done = (err, text) => { try { file.close(); } catch (e) {} if (err) reject(err); else resolve(text); };
+    const done = (err, text) => { clearTimeout(late); try { file.close(); } catch (e) {} if (err) reject(err); else resolve(text); };
+    const late = setTimeout(() => done(new Error('no answer')), FS_WAIT);
     try { file.readStringNonBlocking(text => done(null, text), e => done(e || new Error('read'))); } catch (e) { done(e); }
   });
 }
@@ -6280,7 +6484,7 @@ function leaveFullscreenUi() {
     const row = item && ensureLiveRendered(item);
     if (row) row.focus();
     else if (!focusZone('live-chans')) focusZone('live-cats');
-  }
+  } else if (!document.activeElement || document.activeElement === document.body) focusDefault();
 }
 
 function exitFullscreen() {
@@ -7602,6 +7806,7 @@ const LS_REMOTE = 'mugarIptv.remote';   // per TV, never in a backup: it holds t
 let PAIR_POLL = 4000;     // while the code is on screen and the live connection is down, ask this often
 let LIVE_PING = 25000;    // keep-alive on the live connection
 let LIVE_RETRY = 1000;    // first wait before reconnecting; doubles up to a minute
+let REMOTE_AGAIN = 60000;   // a new list whose server did not answer: tried again after this long, then less and less often (up to 15 times this)
 const remote = { id: '', token: '', tokenHash: '', priv: null, pub: '', code: '', paired: false, listName: '', reported: 0, failed: 0, unauth: 0,
   busy: false, lastCheck: 0, note: '', ready: null, keys: {}, pending: null, live: null, liveTries: 0 };
 // On the TV the app is not served from a web address and talks to REMOTE_URL. Opened from a development server
@@ -7633,7 +7838,7 @@ function unb64u(text) {
 }
 const sha256Bytes = text => crypto.subtle.digest('SHA-256', typeof text === 'string' ? new TextEncoder().encode(text) : text).then(b => new Uint8Array(b));
 function remoteSave() {
-  saveJson(LS_REMOTE, { v: 2, id: remote.id, token: remote.token, priv: remote.priv, pub: remote.pub, paired: remote.paired, listName: remote.listName, reported: remote.reported, failed: remote.failed, sentExp: remote.sentExp });
+  saveJson(LS_REMOTE, { v: 2, id: remote.id, token: remote.token, priv: remote.priv, pub: remote.pub, paired: remote.paired, listName: remote.listName, reported: remote.reported, sentExp: remote.sentExp });
 }
 async function remoteNew() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
@@ -7659,7 +7864,7 @@ function remoteLoad() {
       const saved = loadJson(LS_REMOTE, null);
       if (saved && saved.v === 2 && /^[A-Za-z0-9_-]{22}$/.test(saved.id || '') && /^[A-Za-z0-9_-]{43}$/.test(saved.token || '') && saved.priv && /^[A-Za-z0-9_-]{87}$/.test(saved.pub || '')) {
         remote.id = saved.id; remote.token = saved.token; remote.priv = saved.priv; remote.pub = saved.pub; remote.paired = !!saved.paired;
-        remote.listName = String(saved.listName || ''); remote.reported = +saved.reported || 0; remote.failed = +saved.failed || 0;
+        remote.listName = String(saved.listName || ''); remote.reported = +saved.reported || 0;   // a list refused before is tried once more at each start
         remote.sentExp = typeof saved.sentExp === 'number' ? saved.sentExp : undefined;
         await remoteDerived();
       } else await remoteNew();
@@ -7706,14 +7911,15 @@ async function remoteReport(status) {
 function remoteReportLoaded(at) {
   if (remote.reported === at) return;
   clearInterval(timers.remoteReport);
-  let waited = 0;
+  let waited = 0, told = false;
   timers.remoteReport = setInterval(() => {
     waited += 2000;
     const loaded = hasContent() && (data.source && data.source.type === 'xtream' ? data.movies.loaded && data.series.loaded : true);
-    if (!loaded && waited < 90000) return;
-    clearInterval(timers.remoteReport); timers.remoteReport = null;
+    if (!loaded && (told || waited < 90000)) return;
+    // late: what there is so far goes now, and the whole of it when it comes
+    if (loaded) { clearInterval(timers.remoteReport); timers.remoteReport = null; } else told = true;
     const status = hasContent() ? remoteLoadedStatus(at) : { for: at, ok: false, error: 'a lista não carregou na TV' };
-    remoteReport(status).then(sent => { if (sent) { remote.reported = at; remote.sentExp = status.exp; remoteSave(); } });
+    remoteReport(status).then(sent => { if (sent && loaded) { remote.reported = at; remote.sentExp = status.exp; remoteSave(); } });
   }, 2000);
 }
 function remoteLoadedStatus(at) {
@@ -7733,21 +7939,36 @@ function remoteExpiryCheck() {
   if (exp === undefined || exp === remote.sentExp) return;
   remoteReport(remoteLoadedStatus(remote.reported)).then(sent => { if (sent) { remote.sentExp = exp; remoteSave(); } });
 }
-// Does this address answer like a list? Returns '' when it does, or what went wrong (never the address itself).
+// Does this address answer like a list? Resolves to what went wrong (never the address itself), '' when it does; `passing`
+// when it may be gone in a minute (no answer, an error of the server): such a list is tried again by itself.
 async function remoteProbe(url) {
-  const xt = P.parseXtreamUrl(url);
+  const xt = P.parseXtreamUrl(url), said = (problem, passing) => ({ problem, passing: !!passing });
+  const refused = res => said('o servidor da lista respondeu ' + res.status, res.status >= 500 || res.status === 408 || res.status === 429);
   try {
     if (xt) {
       const res = await fetchT(xt.base + '/player_api.php?username=' + encodeURIComponent(xt.username) + '&password=' + encodeURIComponent(xt.password), 20000);
-      if (!res.ok) return 'o servidor da lista respondeu ' + res.status;
-      const info = await res.json();
+      if (!res.ok) return refused(res);
+      const info = res.json();
       const auth = info && info.user_info ? info.user_info.auth : 0;
-      return String(auth) === '1' ? '' : 'usuário ou senha não aceitos pelo provedor';
+      return said(String(auth) === '1' ? '' : 'usuário ou senha não aceitos pelo provedor');
     }
-    const res = await fetchT(url, 60000);
-    if (!res.ok) return 'o servidor da lista respondeu ' + res.status;
-    return (await res.text()).includes('#EXTINF') ? '' : 'o endereço não respondeu uma lista';
-  } catch (e) { return 'o servidor da lista não respondeu'; }
+    const res = await fetchT(url, 60000, null, 65536);   // its first lines tell; the whole file comes when it is opened
+    if (!res.ok) return refused(res);
+    return said(res.text().includes('#EXTINF') ? '' : 'o endereço não respondeu uma lista');
+  } catch (e) { return said('o servidor da lista não respondeu', true); }
+}
+/*
+ * What the user built belongs to a list, and a list is its server and account (LIST_ID). When the provider changes its address,
+ * or the owner gets another account on the same server, the numbers of the channels and titles are the same ones: a list that is
+ * new to this TV then starts with what the user has in the one in use. Another provider starts from nothing.
+ */
+function carryOver(url) {
+  try {
+    const now = P.parseXtreamUrl(localStorage.getItem(LS_URL) || ''), next = P.parseXtreamUrl(url), id = listIdOf(url);
+    if (!now || !next || id === LIST_ID || LIST_KEYS.some(base => localStorage.getItem(listKey(base, id)) !== null)) return;
+    if (new URL(now.base).hostname !== new URL(next.base).hostname && !(now.username === next.username && now.password === next.password)) return;
+    LIST_KEYS.forEach(base => { const kept = localStorage.getItem(listKey(base)); if (kept !== null) localStorage.setItem(listKey(base, id), kept); });
+  } catch (e) { /* storage full or unavailable: the list starts from nothing */ }
 }
 // A list ready to be adopted: now, or when the video in full screen stops.
 function remoteAdopt(url, at) {
@@ -7765,6 +7986,7 @@ function remoteAdopt(url, at) {
     return 'pending';
   }
   remote.pending = null;
+  carryOver(url);
   try { localStorage.setItem(LS_URL, url); localStorage.removeItem(LS_TEXT); } catch (e) { return 'failed'; }
   remote.failed = 0; remote.note = ''; remoteSave();
   // the list in use changes: everything is read again for it
@@ -7788,7 +8010,7 @@ async function remoteCheck(manual) {
   try {
     const res = await remoteCall('check', {});
     let body = null;
-    try { body = await res.json(); } catch (e) { body = null; }
+    try { body = res.json(); } catch (e) { body = null; }
     const ours = !!body && body.mugar === 1;
     if (ours && res.status === 404 && body.paired === false) {
       remote.unauth = 0; remote.paired = false; remote.listName = ''; remote.pairPub = ''; remoteSave(); result = 'unpaired';
@@ -7806,14 +8028,19 @@ async function remoteCheck(manual) {
         try { current = localStorage.getItem(LS_URL) || ''; } catch (e) { current = ''; }
         if (url === current) { remote.pending = null; remoteSave(); remoteReportLoaded(body.at); result = 'same'; }
         else if (remote.pending && remote.pending.at === body.at) result = 'pending';
-        else if (remote.failed === body.at && !manual) { remoteSave(); result = 'failed'; }
+        else if (remote.failed === body.at && !manual && !(remote.next && Date.now() >= remote.next)) { remoteSave(); result = 'failed'; }
         else {
           remote.note = 'Lista nova recebida: testando…'; remotePaint();
-          const problem = await remoteProbe(url);
+          const { problem, passing } = await remoteProbe(url);
           if (problem) {
-            remote.failed = body.at; remote.note = 'A lista nova não abriu: ' + problem + '.'; remoteSave();
+            remote.tries = remote.failed === body.at ? remote.tries + 1 : 1;
+            const wait = Math.min(REMOTE_AGAIN * remote.tries, REMOTE_AGAIN * 15);
+            remote.failed = body.at; remote.next = passing ? Date.now() + wait - 500 : 0; remoteSave();
+            remote.note = 'A lista nova não abriu: ' + problem + '.' + (passing ? ' Vou tentar de novo sozinho.' : '');
+            clearTimeout(timers.remoteAgain);
+            if (passing) timers.remoteAgain = setTimeout(() => remoteCheck(false), wait);
             audit('lista', 'lista nova recusada: ' + problem);
-            await remoteReport({ for: body.at, ok: false, error: problem });
+            await remoteReport({ for: body.at, ok: false, error: problem + (passing ? '; ela vai tentar de novo sozinha' : '') });
             result = 'failed';
           } else result = remoteAdopt(url, body.at);
         }
@@ -7923,11 +8150,7 @@ function showSetup() {
     if (hasContent() && remote.paired) return;
     if (Date.now() - last < (liveOpen() ? 30000 : PAIR_POLL)) return;
     last = Date.now();
-    remoteCheck(false).then(result => {
-      // the list is the right one but is not on screen (it failed to open): try it again, unhurried
-      const saved = localStorage.getItem(LS_URL);
-      if (result === 'same' && !hasContent() && saved && Date.now() - (remote.lastTry || 0) > 30000) { remote.lastTry = Date.now(); openSource(saved); }
-    });
+    remoteCheck(false);   // (a list that did not open is tried again by openAgain)
   }, 1000);
   setTimeout(() => { if (!$('setup').classList.contains('hidden')) $('btn-pair-check').focus(); }, 50);
 }
@@ -7947,7 +8170,7 @@ function hasContent() { return data.live.items.length || data.movies.items.lengt
 function reloadPlaylist() {
   const url = localStorage.getItem(LS_URL);
   const text = localStorage.getItem(LS_TEXT);
-  if (url) cacheClear().then(() => { openSource(url, true); });
+  if (url) openSource(url, true);
   else if (text) {
     try { loadM3uText(text, 'lista salva nesta TV'); } catch (e) { showSetupError(e.message); }
   } else showSetup();
@@ -8260,11 +8483,19 @@ function goBack() {
   toast('Pressione Voltar de novo para sair');
 }
 
+// What changed since the last copy goes into it before the app closes (the copy is what comes back after an update); a store
+// that does not answer holds nothing up.
 function exitApp() {
-  try {
-    stopVideo();
-    if (window.tizen && window.tizen.application) window.tizen.application.getCurrentApplication().exit();
-  } catch (e) {}
+  try { stopVideo(); } catch (e) { /* nothing playing */ }
+  let gone = false;
+  const go = () => {
+    if (gone) return;
+    gone = true;
+    try { window.tizen.application.getCurrentApplication().exit(); } catch (e) { /* not on a TV */ }
+  };
+  if (!backup.dirty) { go(); return; }
+  setTimeout(go, 1500);
+  backupWrite().then(go, go);
 }
 
 /*
@@ -8327,6 +8558,7 @@ function bindUi() {
 
   window.addEventListener('online', () => {
     if (ui.retryNow && ui.retryKey) setTimeout(() => { if (ui.retryNow) ui.retryNow(); }, 1500);
+    openSoon();
     if (Date.now() - (ui.lastRefresh || 0) > REFRESH_EVERY) setTimeout(refreshCatalog, 5000);
   });
 
@@ -8376,7 +8608,6 @@ function bindUi() {
   $('set-scale').addEventListener('click', () => {
     settings.uiScale = ((settings.uiScale | 0) + 1) % UI_SCALES.length;
     saveSettings(); applyUiScale(); renderSettings();
-    $('set-scale').scrollIntoView({ block: 'nearest' });
   });
   $('set-aspect').addEventListener('click', () => {
     settings.aspect = (settings.aspect + 1) % ASPECTS.length;
@@ -8450,6 +8681,7 @@ function bindUi() {
       } else if (ui.retryKey && ui.retryNow) ui.retryNow();   // a dropped channel was waiting for its next attempt
 
       if (Date.now() - (ui.lastRefresh || 0) > REFRESH_EVERY) setTimeout(refreshCatalog, 3000);
+      openSoon();
       remoteDue();   // back on screen: the owner may have changed this TV's list meanwhile
       liveConnect();
       warmGuide(2500);

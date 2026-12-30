@@ -228,6 +228,13 @@ Favourites, stopping points, watched marks, recent channels, reminders and chose
 they were made on. Change to another list and they are set aside; come back and they are there again (the four
 lists used most recently are kept). Settings and the access code belong to the TV.
 
+A list is its server and its account. When the provider moves to another address, or gives you another account on the same
+server, the list that is new to the TV starts with what you have in the one in use. Another provider starts from nothing.
+
+Inside a list, what you did follows the title: when the provider adds another version of a film (dubbed, 4K...), another quality
+of a channel, takes one away or puts it in again with another number, the favourite, the stopping point and the watched marks go
+to the entry that holds it now.
+
 ## Choosing each TV's list from a phone
 
 `remote/` holds a small server (Cloudflare Worker + D1 + one Durable Object, all on the free plan) and a
@@ -241,7 +248,7 @@ design, the protection against outsiders, backups and the protocol.
 
 | Data | Where | Lifetime | Refresh |
 |---|---|---|---|
-| Channel, movie and series catalogue | IndexedDB | no expiry | Shown from cache on launch and re-fetched in the background; repeated every hour while the app stays open and on resume. A changed list is swapped in when nothing is playing. "Reload list" clears it. |
+| Channel, movie and series catalogue | IndexedDB | no expiry | Shown from cache on launch and re-fetched in the background; repeated every hour while the app stays open and on resume. A changed list is swapped in when nothing is playing; an empty answer, or one with no categories, is ignored. "Reload list" reads everything again (if it fails, the one in use stays). |
 | Account info (expiry date) | with the channel catalogue | no expiry | Every launch. |
 | Programme guide | memory | 5 minutes per channel, up to 1 hour while it still covers what is on and the next three programmes (30 minutes for a channel with no guide) | The favourites are loaded in the background when the app opens and kept fresh; other channels when focused. Never written to disk. |
 | Synopsis, cast, seasons, episodes | memory | until the app closes | Fetched the first time a title is opened. |
@@ -258,7 +265,7 @@ when the app is uninstalled. To survive that, the app keeps a copy in
 
 - two files written in turns (the second is `mugar-iptv-backup-2.json`),
   at most once every 3 minutes after something changed, and when the app
-  goes to the background; never while nothing changed. Each is read back
+  goes to the background or is closed; never while nothing changed. Each is read back
   after it is written, so one cut short never costs the other;
 - read by themselves on a start with no saved data (a fresh install),
   after which the app starts again with everything in place. If they
@@ -272,7 +279,7 @@ when the app is uninstalled. To survive that, the app keeps a copy in
   no stick, from the TV's copy) after a second OK to confirm.
 
 The file holds favourites, resume points, watched episodes and films,
-recent channels, reminders, settings and the chosen quality per channel.
+recent channels, reminders, settings and the chosen quality or version.
 It never holds the list address (which carries the provider login) or the
 access code. A restore accepts only the known keys with the expected
 shape, so a damaged or foreign file changes nothing. Needs the
@@ -294,6 +301,11 @@ slow, so the rule is that the interface must always be able to react:
   sorting, indexing) runs in slices of about 10 ms and yields in between.
 - The index of a list is built in the background as soon as it loads, so
   the first visit to Films or Series is as fast as the next ones.
+- No request can wait for ever: there is a limit for an answer to begin and
+  another for it to go on (a connection can stop half way without closing).
+  With nothing on the screen the list is asked for again by itself until it
+  opens; films and series that did not come are too. A slow list says how
+  much has arrived.
 - Nothing is loaded from the network at start-up except the provider API:
   no CDN scripts. A `.gz` guide is inflated by the browser
   (`DecompressionStream`, 2024 TV only). hls.js exists only for desktop testing and is
@@ -371,7 +383,8 @@ Accepted list addresses:
 - any `.m3u` / `.m3u8` URL
 
 With an Xtream URL the app uses the provider API (`player_api.php`) and gets movies, series, guide and
-artwork. With a plain M3U it uses whatever the list carries.
+artwork. If that address has no such API (or it failed three times), the same account is read as an M3U file. With a plain
+M3U it uses whatever the list carries.
 
 A new list is tried before it is adopted; if it does not open, the TV keeps the one it has and the portal
 shows why. If a film or episode is playing in full screen, the change waits for it to stop. The TV keeps its
@@ -420,6 +433,7 @@ npm run test:ui                  # UI tests (see tests/ui/README.md)
 npm run test:remote              # remote server + phone portal in Cloudflare's runtime
 npm run perf                     # load and memory measurements
 npm run test:update              # an update from older versions loses nothing (needs the git history)
+npm run test:keys                # random keys all over the app; BAD_NET=1 for a bad line, OLD_TV=2020 for a TV's engine
 cd app && python3 -m http.server 8000
 # http://localhost:8000/?demo=1  (UI in a desktop browser, <video> + hls.js)
 ```

@@ -35,8 +35,10 @@ wrong state, or when the app records an internal error. Screenshots go to
 
 | Script | Covers |
 |---|---|
-| `per-list` | favourites, progress and recent channels kept apart per list; old data adopted by the list in use; backup of every list; only the most recent lists kept; changing list restarts the app |
+| `per-list` | favourites, progress and recent channels kept apart per list; old data adopted by the list in use; backup of every list; only the most recent lists kept; changing list restarts the app; the provider's new address starts with what the user had |
 | `remote-tv` | the TV app with the portal and the server in Cloudflare's runtime (needs Wrangler, installed by `npm ci`): only the code on a TV with no list (read back module by module), pairing heard at once, a list that does not open refused and reported, a good one adopted, a change held during a film, stray answers never unpairing, the server going away and back, removal and re-pairing with the same code, two TVs on one list, the identity never in a backup, a refused token making a new identity, the account's end date on the portal, "Recarregar o app na TV" restarting the app and bringing it back online |
+| `bad-network` | answers that stop half way, are cut, slow, empty or refused: nothing waits for ever, what is on screen stays, what did not come is asked for again; the M3U file only without the API |
+| `regroup` | a version, a quality or another title of the same name comes in or goes away, or an entry is put in again with another number: favourites, stopping points, watched marks, chosen versions, recent channels and reminders stay with their title; the same over random catalogues; another version of a series goes on from the same place |
 | `cache` | disk cache format, no parse or write when the provider answers the same, old and damaged records, a store that never answers |
 | `hostile` | a provider that sends markup in every text field: nothing is rendered as HTML or run |
 | `layout` | every screen at the three interface sizes: text leaving its box or overlapping its neighbour, with the old `<button>` default the TV browser uses |
@@ -79,7 +81,8 @@ real provider, or performance on the device.
 Load and memory measurements with a provider-sized catalogue are separate:
 `npm run perf` (see `tests/perf/load.js`). So is the rehearsal of an update, `npm run test:update` (`tests/update/`): each
 older version comes out of git, gets a user's data, is "uninstalled" like the TV tool does, and today's app must find
-everything in the copies.
+everything in the copies. And so are the random keys, `npm run test:keys` (`tests/keys/`): bursts of keys all over the app while
+lists change, reminders come and streams fall, with the rules checked after each one (`SEED`, `BURSTS`, `OLD_TV`, `BAD_NET=1`).
 
 ## The engines of the three TVs (`tests/old/`)
 

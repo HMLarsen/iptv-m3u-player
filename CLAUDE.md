@@ -120,8 +120,16 @@ playback:
 
 ## Resilience and memory (the app stays open for hours)
 
-- Every network call goes through `fetchT` (timeout). `setLoading` has a
-  100 s safety net: no "loading" screen can get stuck.
+- Every network call goes through `fetchT`, which reads the whole answer itself: `ms` is the limit for it to begin, `BODY_WAIT`
+  (45 s) for the next piece of it. **Never call `fetch` directly, and never read a body outside it**: a connection can stop half
+  way without closing (3.19.2: a list that did so left the app waiting for ever). `setLoading` has a 100 s safety net, counted
+  from the last piece of a list on its way (`download`), whose size it shows after 4 s.
+- **What did not come is asked for again by itself:** the list with nothing on the screen (`openAgain`: 10 s to 1 min, at once
+  when the network is back), films and series (`vodAgain`, `vodArrived`). A failure with a list on the screen ("Recarregar
+  lista") changes nothing: neither the lists nor the disk (`cacheClear` only after the new one came).
+- **A poor answer never replaces a good list (`worse`):** nothing in it, or no categories, where the one in use has them.
+- The account as an M3U file (`loadM3uUrl`) is only for an address without the API (`noApi`) or the third failure in a row, and never
+  with a list on the screen: that file is huge and its items have other keys. Such a list is a stand-in (`standIn`): no mark moves to it.
 - The disk cache has a limit too (`STORE_WAIT`, 8 s, in `cacheGet`): the start waits for it, and a store that never answers
   counts as empty (the list comes from the provider). Anything new that the start waits for needs a limit.
 - In-memory caches are capped (`capEpgCache`, `capInfoCache`, `capResume`)
@@ -144,8 +152,8 @@ playback:
 
 ## Map of `app.js`
 
-- **Source:** `parseXtreamUrl` → `loadXtream` (API `player_api.php`); if the
-  API fails it falls back to M3U (`applyM3u`).
+- **Source:** `openSource` → `parseXtreamUrl` → `loadXtream` (API `player_api.php`), or `loadM3uUrl` → `applyM3u`. Opened
+  again meanwhile, only the last one counts (`ui.openRun`).
 - **Catalogue pipeline** (comment block above `SLICE_MS`): `sliced` /
   `mapSliced` run any pass in ~10 ms slices. `fetchLive(known)` /
   `fetchVod(kind, known)` hash the raw answer (`bytesSig`) and return
@@ -191,7 +199,8 @@ playback:
   `loadStripCovers` set `src` for the visible items plus the next row.
 - **Grouping:** channels by `parseQuality` (`rebuildLive`); movies and
   series by cleaned title + year with union-find (`groupVod`). A shared
-  poster only merges entries whose name or year also match.
+  poster only merges entries whose name or year also match. Two titles of one name and year, each with versions of its own,
+  are told apart by TMDB id, in the key too (`Mnduna|2021#438631`): keys are unique, everything finds a title by its key.
 - **Adult content:** `looksAdult` (category and name); excluded everywhere
   except the PIN-protected category. Never store an adult channel as the
   "last channel".
@@ -434,7 +443,7 @@ playback:
   tool uninstalls the app before installing it; pairing again is fine,
   losing favourites is not). Two copies in turns (`BACKUP_HOMES`), at
   most every 3 minutes (`BACKUP_EVERY`: he asked for less than the 10 of
-  before, but not at every change) and on leaving; each is read back; an empty
+  before, but not at every change) and on leaving, by Home or by Back (`exitApp` waits 1.5 s for it at most); each is read back; an empty
   app never writes over a copy that has something (`backupHolds`); a fresh
   install that cannot read them writes nothing (`backup.hold`,
   `backupRescue`). New user data goes in `LIST_KEYS` and `BACKUP_OWN`.
@@ -635,6 +644,16 @@ playback:
   Settings, the access code and the starter favourites (`LS_SEED`, once per TV, found by name in whatever list
   is first) are per TV, not per list. The backup carries every list's data and still never the address.
   Never store a new per-list thing under a bare key: add its base to `LIST_KEYS`.
+  The provider's new address (same login), or another account on the same server, is a list new to the TV with the same
+  numbers: it starts with a copy of what the user has in the one in use (`carryOver`, 3.19.2). Another provider starts from nothing.
+- **What the user did follows the title (`moveMarks`, `vodStores`, `liveStores`, 3.19.2):** a title with one version has the key of its
+  entry (`m123`), with several a key made of the name (`Mnduna`, `Mnduna|2021`), so the key changes when the provider adds or takes away
+  a version. `groupVod` finds what is kept under keys that are gone and where the title is now, `applyVod` moves it;
+  `rebuildLive` does the same for channels (favourites, recent, reminders, last one, chosen quality; also when "Agrupar
+  qualidades" is turned on or off). It moves, never copies: a copy left behind brought a removed favourite back at the next start.
+  An entry taken out and put in again with another number is found by its name in the list that was in use (`data[kind].raw`), so
+  that list must still be there when the new one is put together.
+  **Anything new kept by the key of a title goes in `vodStores`** (or `moveChannels`), and in `tests/ui/regroup.js`.
 - **The list comes from the owner's portal (`remote/`, `remote*` and `live*` functions in `app.js`; 3.7.0):**
   no `config.js`, no place on the TV to type an address. With no list the app shows only the pairing screen
   (the `#setup` layer): a QR code and a short code. Design, security and protocol: `remote/README.md`.
@@ -646,8 +665,9 @@ playback:
     (`remoteReload`) and when the live connection rings (`liveConnect`, `{"t":"check"}`). A different address
     is probed first (`remoteProbe`); then adopted (saved, app restarts) or held while something plays in full
     screen (`remoteAdopt`, `remote.pending`); a list that does not open is refused, remembered
-    (`remote.failed`) and reported. Once a list is on screen the TV reports what it found
-    (`remoteReportLoaded`), with the account's end date (`accountExp`; sent again by `remoteExpiryCheck`
+    (`remote.failed`, until the next start) and reported. One whose server gave no answer, or an error of its own, is tried
+    again by itself (`REMOTE_AGAIN`: 1 min, up to 15). Once a list is on screen the TV reports what it found
+    (`remoteReportLoaded`: with films and series in, or after 90 s and again when they are), with the account's end date (`accountExp`; sent again by `remoteExpiryCheck`
     when the hourly re-read finds a new one, after a renewal).
   - `{"t":"reload"}` on the live connection (the portal's "Recarregar o app na TV", 3.8.0): `remoteRestart()`
     stops the video, writes the backup and restarts the app.
@@ -748,6 +768,8 @@ playback:
   - **Main button (`nextToWatch`, owner's rule):** it goes on after the **furthest** episode watched,
     whatever was marked last (10 watched, then 1 marked: 11). An episode stopped halfway comes first when it is
     beyond that one or was played after the last mark. Specials do not count as the furthest. The button always names the episode it opens.
+    Watched marks are kept by episode id, and another version of the series has other ids: with none of its episodes watched, the
+    button goes on from the season and number where the other version stopped (3.19.2); the marks themselves stay with the ids.
     In a series it has a least width (its text changes when the episodes arrive); in a film it is as wide as its text.
   - **Seasons:** the hero follows the season when the provider sends its text or cover (`renderShowSeasonText`,
     line "Temporada 2 · 2022"); the picture on screen stays until the next one is ready (`setShowPoster`), and the
@@ -807,6 +829,8 @@ playback:
   guard things that are easy to break without noticing.
 - `npm run perf` before and after anything that touches loading or lists (`OLD_TV=2020`: in the oldest TV's engine).
 - `npm run test:update` before a version that changes what is stored, or how: nothing the user saved may be lost.
+- `npm run test:keys` after a new screen, list or layer: random keys all over the app, in the engine of a TV with `OLD_TV`, over a
+  bad line with `BAD_NET=1`. Its rules are in `check` (`tests/keys/random.js`): a new list or layer goes there too.
 - **Full review:** when asked for a full review, follow `REVIEW.md` step by
   step and finish by updating it.
 - Those tests prove nothing about the real TV. Do not claim something works
@@ -832,3 +856,5 @@ playback:
 - Confirmed by the owner on the 2024 TV (30 Dec 2026): everything of 3.17 to 3.18.1 (the update that keeps favourites, the guide of the
   favourites, the lists that slide, back to the first item, new episodes, held keys).
 - Confirmed by the owner on the 2021 TV (30 Dec 2026): 3.19.0, updated straight from 3.12.3, and the red dot of 3.19.1.
+- Not on a TV yet: 3.19.2, and the app itself on the 2020 TV (its first install: picture in the preview and in full screen, 4K, sound, the
+  certificate of the portal, the slides).

@@ -178,7 +178,8 @@ All requests are `POST` with a JSON body and `Authorization: Bearer <token>`; id
   base64url(iv ‖ AES-GCM) of `{url, name}`, or `null`.
 - `POST /api/device/status {id, status}`, status sealed the same way:
   `{for: <at>, ok, pending?, live, movies, series, exp?, app, error?}` (`exp`: when the provider account
-  ends, Unix seconds, `0` for never; only for Xtream lists).
+  ends, Unix seconds, `0` for never; only for Xtream lists). Sent when films and series are in too; after 90 s with
+  what there is, and once more when the rest has come.
 - Live: `wss://<portal>/api/live` with subprotocols `mugar.v1` and `tv.<id>.<token>` (paired) or
   `wait.<id>` (showing its code). Send `ping` every 25 s (answered `pong` without waking the Hub). Messages:
   `{"t":"check"}` (ask again), `{"t":"reload"}` (restart the app: sent by the owner from the portal).

@@ -66,6 +66,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    number looks high). Look for: long tasks, work repeated on every start,
    anything fetched or parsed that is then thrown away, memory that grows
    in `tests/ui/soak.js` (`ROUNDS=20 OLD_TV=2020` for a night of use on the oldest TV).
+   Then **random keys** (`npm run test:keys`, a few minutes each): several seeds in the engine of each TV, and some with
+   `BAD_NET=1`, where the provider's answers stop half way, are cut, late or refused. It presses keys all over the app while
+   lists change, reminders come and streams fall, and says which rule was broken, where, and by which keys.
 4. **Improve**, biggest measured cost first. Re-measure after each change
    and keep only what the numbers support.
 5. **Security (SAST).** `npm run lint` with zero findings. Read every new
@@ -139,7 +142,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
      buttons easy to tap, states with feedback (loading, empty, failed, live).
    - Cloudflare's free plan limits (Workers, Durable Objects, D1) still fit what the TVs use.
 11. **Everything green:** `npm run check`, `npm run test:ui`, the same with `OLD_TV=2024`, `2021` and `2020`,
-   `npm run test:remote`, `npm run test:old`, `npm run test:update`, `npm run perf`.
+   `npm run test:remote`, `npm run test:old`, `npm run test:update`, `npm run test:keys`, `npm run perf`.
 12. **Write up.** Update `README.md`, `CLAUDE.md`, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`
    and the section below. Bump `VERSION` (`app/js/app.js`), `version` (`app/config.xml`) and `package.json`.
    If `remote/` changed, remind the owner to run `npx wrangler deploy`.

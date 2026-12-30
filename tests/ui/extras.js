@@ -108,9 +108,10 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   check('filesystem available in the harness', await p.evaluate(() => fsOk()));
   const auto = await p.evaluate(async () => {
     const it = getIndex(data.live.items).visible[5]; if (!isFav(it)) toggleFav(it);
+    const twin = data.movies.items.find(i => i.variants && i.sel === 0); versionPref[twin.key] = twin.variants[1].item.key; saveJson(LS_VERSION, versionPref);
     const ok = await backupWrite();
     const text = __fs.files()['documents/mugar-iptv-backup.json'] || '';
-    return { ok, size: text.length, hasUrl: /segredo|get\.php|localhost/.test(text), hasPin: /mugarIptv\.pin/.test(text), keys: Object.keys(JSON.parse(text).data), fav: it.key };
+    return { ok, twin: twin.key, size: text.length, hasUrl: /segredo|get\.php|localhost/.test(text), hasPin: /mugarIptv\.pin/.test(text), keys: Object.keys(JSON.parse(text).data), fav: it.key };
   });
   check('automatic copy written', auto.ok && auto.size > 50, auto.size + ' bytes, ' + auto.keys.length + ' keys');
   check('no address, login or access code in the copy', !auto.hasUrl && !auto.hasPin);
@@ -120,6 +121,19 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.goto(URL); await ready(); await sleep(3500);
   const back = await p.evaluate(k => ({ fav: !!favs.live[k], watched: Object.keys(watched).length, recent: recent.length, toast: document.getElementById('toast').textContent }), auto.fav);
   check('fresh install restores by itself', back.fav && back.watched >= 1 && back.recent >= 3, JSON.stringify(back));
+  check('the version chosen of a title comes back too', await p.evaluate(k => getIndex(data.movies.items).byKey[k].sel === 1, auto.twin));
+  // leaving with Back: what changed goes into the copy before the app closes, and a store that does not answer holds nothing up
+  const leave = await p.evaluate(async () => {
+    const at = Date.now(), real = tizen.application.getCurrentApplication, copies = () => Object.values(__fs.files()).join('');
+    const it = getIndex(data.live.items).visible.filter(i => !isFav(i))[4], out = {};
+    const gone = () => new Promise(done => { tizen.application.getCurrentApplication = () => ({ exit() { done({ ms: Date.now() - out.from, copied: copies().includes(JSON.stringify(JSON.stringify(it.key)).slice(1, -1)) }); } }); });
+    favs.live[it.key] = 1; saveJson(LS_FAVS, favs); out.from = Date.now(); let left = gone(); exitApp(); out.written = await left;
+    const open = tizen.filesystem.openFile; tizen.filesystem.openFile = () => ({ close() {}, writeStringNonBlocking() {}, readStringNonBlocking() {} });
+    backup.dirty = true; out.from = Date.now(); left = gone(); exitApp(); out.stuck = await left;
+    tizen.filesystem.openFile = open; tizen.application.getCurrentApplication = real; delete favs.live[it.key]; saveJson(LS_FAVS, favs); backup.busy = null;
+    return Object.assign(out, { at });
+  });
+  check('leaving the app: the copy is written first, and never waited for long', leave.written.copied && leave.written.ms < 1400 && leave.stuck.ms < 2500, leave);
   // the copy: at most every 3 minutes, two files in turns, never lost
   check('a change is copied within 3 minutes', await p.evaluate(() => BACKUP_EVERY === 180000 && !!backup.timer));
   const A = 'documents/mugar-iptv-backup.json', B = 'documents/mugar-iptv-backup-2.json';

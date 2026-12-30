@@ -36,6 +36,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b2 = await state();
   if (b2.favs !== 1) fail('list B lost its favourite: ' + JSON.stringify(b2));
 
+  // the provider's new address (same login), or another account on the same server: a list new to this TV starts with what the
+  // user has in the one in use. Another provider starts from nothing, and a list that has something of its own keeps it.
+  const moved = await p.evaluate(() => {
+    const at = (host, user, pass) => 'http://' + host + '/get.php?username=' + user + '&password=' + pass + '&type=m3u_plus', mine = localStorage.getItem(LS_FAVS), kept = u => localStorage.getItem(listKey('mugarIptv.favs', listIdOf(u)));
+    const url = localStorage.getItem(LS_URL), out = {}, tries = { address: at('novo.exemplo:8080', 'teste', 'segredo'), account: at('127.0.0.1:8080', 'outra', 'conta'), other: at('novo.exemplo', 'outra', 'conta'), half: at('novo.exemplo:81', 'teste', 'outra') };
+    Object.keys(tries).forEach(k => { carryOver(tries[k]); out[k] = kept(tries[k]) === mine; });
+    localStorage.setItem(listKey('mugarIptv.favs', listIdOf(tries.address)), '{"own":1}'); carryOver(tries.address); out.own = kept(tries.address) === '{"own":1}';
+    Object.keys(tries).forEach(k => LIST_KEYS.forEach(base => localStorage.removeItem(listKey(base, listIdOf(tries[k])))));
+    return Object.assign(out, { url: localStorage.getItem(LS_URL) === url });
+  });
+  if (!moved.address || !moved.account || moved.other || moved.half || !moved.own || !moved.url) fail('a new address of the same provider: ' + JSON.stringify(moved));
+
   // the same account with another password is the same list
   const same = await p.evaluate(u => [listIdOf(u), listIdOf(u.replace('segredo', 'outra')), listIdOf(u.replace('teste', 'outro')), listIdOf('nonsense')], B);
   if (same[0] !== same[1] || same[0] === same[2] || same[3] !== 'none') fail('identity: ' + same.join(' '));

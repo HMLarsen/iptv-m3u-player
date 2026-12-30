@@ -140,6 +140,14 @@ fs.mkdirSync(OUT, { recursive: true });
   await ev(() => { Object.assign(remote, { id: 'AAAAAAAAAAAAAAAAAAAAAA', tokenHash: 'BBBBBBBBBBBBBBBBBBBBBB', pub: 'C'.repeat(87), code: '12AB-34CD', paired: false, note: '' }); document.getElementById('pair-qr').__for = ''; remotePaint(); }); await shot('dialog-pair-code');
   await ev(() => { Object.assign(remote, { paired: true, listName: 'Principal', note: '' }); remotePaint(); renderSettings(); }); await shot('dialog-paired');
 
+  // a first start on a bad line: a list that is coming slowly, one that has not opened yet, and films that have not come
+  await ev(() => { hideSetup(); stopVideo(); switchTab('live', true); window.__lists = [data.live.items, data.movies, data.series]; data.live.items = []; data.movies = { items: [], cats: [], loaded: false, loading: false }; data.series = { items: [], cats: [], loaded: false, loading: false }; ui.focusedLive = null; switchTab('live', true); });
+  await ev(() => { setLoading(true, 'Conectando ao provedor…', true); ui.download.from -= 5000; loadingBytes(8808038); }); await shot('start-slow-list');
+  await ev(() => { setLoading(false); showSetupError('A lista ainda não abriu: a TV está sem internet. Vou continuar tentando sozinho.'); }); await shot('start-list-not-open');
+  await ev(() => { $('setup').classList.add('hidden'); clearInterval(timers.pairPoll); data.live.items = window.__lists[0]; window.__load = loadVod; loadVod = () => Promise.resolve(); switchTab('movies', true); }); await shot('films-not-here-yet');
+  await ev(() => { ui.vodState.series.cat = CAT_FAV; switchTab('series', true); }); await shot('series-not-here-yet');
+  await ev(() => { loadVod = window.__load; data.movies = window.__lists[1]; data.series = window.__lists[2]; ui.vodState.series.cat = CAT_HOME; switchTab('live', true); });
+
   fs.writeFileSync(path.join(OUT, 'marks-' + scale + '.json'), JSON.stringify(drawn));
   fs.writeFileSync(path.join(OUT, 'boxes-' + scale + '.json'), JSON.stringify(placed));
   console.log(names.length + ' screens at size ' + scale + ' in ' + OUT + ' (' + b.name + ')');

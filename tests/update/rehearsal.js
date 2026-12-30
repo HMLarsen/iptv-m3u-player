@@ -49,6 +49,8 @@ async function use() {
     if (i % 4 === 1) resume.series[x.key] = { ep: '1', season: '1', num: 1, pos: 3e5, dur: 2.4e6, t: now - i * 1000, p: { 1: [300, 2400] } };
   });
   saveJson(LS_FAVS, favs); saveJson(LS_RESUME, resume);
+  const twin = films.find(x => x.variants), many = tv.find(x => x.variants);
+  versionPref[twin.key] = twin.variants[1].item.key; saveJson(LS_VERSION, versionPref); qualityPref[many.key] = many.variants[1].item.key; saveJson(LS_QUALITY, qualityPref);
   setSeen(series[2].key, ['11', '12', '13'], true);
   if (typeof toggleLater === 'function') { toggleLater(films[21]); toggleLater(films[33]); toggleLater(series[4]); }
   recent = tv.slice(0, 5).map(x => x.key); saveJson(LS_RECENT, recent);
@@ -61,7 +63,8 @@ function look() {
   const record = name => { const key = Object.keys(localStorage).find(k => k.split('@')[0] === 'mugarIptv.' + name); return key ? JSON.parse(localStorage.getItem(key)) : null; };
   const count = (kind, map) => pickByKeys(getIndex(data[kind].items), map || {}).length;
   const out = { version: VERSION, shown: { channels: count('live', favs.live), films: count('movies', favs.movie), series: count('series', favs.series), goOnFilms: count('movies', resume.movie), goOnSeries: count('series', resume.series) } };
-  ['favs', 'resume', 'watched', 'seen', 'later', 'recent', 'reminders', 'credits', 'searches', 'settings'].forEach(name => { out[name] = record(name); });
+  ['favs', 'resume', 'watched', 'seen', 'later', 'recent', 'reminders', 'credits', 'searches', 'settings', 'quality'].forEach(name => { out[name] = record(name); });
+  if (LIST_KEYS.includes('mugarIptv.version')) out.chosen = record('version');   // the version chosen of a title: in the copy since 3.19.2
   return out;
 }
 // everything `was` had is in `is`, unchanged (the new version may have more)
