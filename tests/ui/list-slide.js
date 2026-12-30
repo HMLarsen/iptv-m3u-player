@@ -12,7 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
   await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8'));
   await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(1500);
-  await p.evaluate(() => { stopVideo(); window.__runs = []; const real = Element.prototype.animate; Element.prototype.animate = function (frames, how) { window.__runs.push({ el: this, from: frames[0].transform, how }); return real.call(this, frames, how); }; });
+  await p.evaluate(() => { stopVideo(); window.__runs = []; const real = Element.prototype.animate; Element.prototype.animate = function (frames, how) { if (this.id !== 'nudge') window.__runs.push({ el: this, from: frames[0].transform, how }); return real.call(this, frames, how); }; });
   const runs = () => p.evaluate(() => { const r = window.__runs; window.__runs = []; return { n: r.length, ms: r.length ? r[0].how.duration : 0, from: r.map(x => x.from)[0] || '' }; });
   const key = async (k, n = 1, d = 330) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
   // one press, followed frame by frame: `sel` is the element looked at (what was under the cursor before the press)
@@ -46,7 +46,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const el = box.children[10], a = el.getBoundingClientRect().top; press(); const b = el.getBoundingClientRect().top; await new Promise(r => setTimeout(r, 400)); return { jump: Math.abs(a - b), left: !!box.__glide }; }); check('a step on top of another starts from where things are seen' + t, s.jump < 14 && !s.left, s);   // one frame of the way at most: the older engines move their clock on between the two looks
     // the search of each section, once a row has to come in (the search of everything: search-rows.js)
     for (const kind of ['live', 'movies', 'series']) {
-      await p.evaluate(k => { switchTab(k, true); openSearch(k); searchKey('e'); }, kind); await sleep(600); await p.evaluate(() => focusResults()); await key('ArrowDown', kind === 'live' ? 3 : 2, 60); await sleep(300); await runs();
+      await p.evaluate(k => { switchTab(k, true); openSearch(k); searchKey('e'); }, kind); await sleep(600); await p.evaluate(() => focusResults()); await key('ArrowDown', kind === 'live' ? 3 : 2, 60); await sleep(300); await p.waitForFunction(() => !$('sr-grid').__glide); await runs();   // (with a step still on its way one row more goes along)
       s = await follow('ArrowDown', 40); r = await runs(); pitch = await p.evaluate(() => $('sr-grid').__win.pitch); smooth('search of ' + kind + t, s, pitch); check('only what is on screen, 0.22 s' + t, r.ms === 220 && r.n <= (kind === 'live' ? 5 * 5 : 4 * 7), r); await p.evaluate(() => closeSearch());
     }
     // the guide: channels
