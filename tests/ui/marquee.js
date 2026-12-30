@@ -5,7 +5,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
-  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2000);
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(300);
   await p.evaluate(() => { stopVideo(); const it = data.live.items.filter(i => !i.adult); it[0].cat = 'Canais | Filmes e Séries Especiais 24 horas'; it[0].cats = null; it[1].name = 'Canal com um nome realmente muito comprido para caber na linha da lista HD'; indexCache = []; ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); });
   const state = sel => p.evaluate((sel) => { const e = document.querySelector(sel); return e ? JSON.stringify({ mq: e.classList.contains('mq'), text: e.textContent, anim: e.firstElementChild ? getComputedStyle(e.firstElementChild).animationName + ' ' + e.firstElementChild.style.getPropertyValue('--mq') + ' ' + e.firstElementChild.style.animationDuration : '-' }) : 'none'; }, sel);
   await p.evaluate(() => { const btn = [...document.querySelectorAll('#live-cats .cat')].find(c => /Especiais/.test(c.textContent)); btn.focus(); btn.id = 'longcat'; });

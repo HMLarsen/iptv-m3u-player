@@ -8,7 +8,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   const api = []; p.on('request', r => { const m = r.url().match(/action=(\w+)/); if (/player_api/.test(r.url())) api.push(m ? m[1] : 'auth'); });
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
-  await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await sleep(1000);
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(300);
   await p.evaluate(() => { stopVideo(); ui.live.cat = CAT_ALL; renderCats('live'); renderLiveList(false); focusZone('live-chans'); }); await sleep(200);
   await p.keyboard.press('Enter'); await sleep(400); await p.keyboard.press('Enter'); await sleep(400);
   const o0 = await p.evaluate(() => __av.opens());

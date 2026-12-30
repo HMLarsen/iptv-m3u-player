@@ -833,7 +833,15 @@ function cacheTx(mode, work) {
     });
   });
 }
-function cacheGet(key) { return cacheTx('readonly', st => st.get(key)); }
+// A record of the disk cache, or null. The start of the app waits for this one: a store that never answers counts as empty,
+// and the list comes from the provider (30 Dec 2026: until then the app would have stayed on its opening screen for good).
+let STORE_WAIT = 8000;
+function cacheGet(key) {
+  return new Promise(resolve => {
+    const late = setTimeout(() => resolve(null), STORE_WAIT);
+    cacheTx('readonly', st => st.get(key)).then(value => { clearTimeout(late); resolve(value); });
+  });
+}
 function cacheClear() { return cacheTx('readwrite', st => st.clear()); }
 
 // Identifies the source without storing the username in clear text.

@@ -49,6 +49,13 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.goto(U); await ready();
   console.log('missing part :', await counts(), '| expected', cold);
   if (await counts() !== cold) fail('a damaged record broke the catalogue');
+
+  // a store that never answers: the app opens all the same, with the lists from the provider
+  await p.addInitScript(() => { IDBFactory.prototype.open = () => ({}); });
+  const since = Date.now(); await p.goto(U); await p.waitForFunction(() => data.live.items.length > 0, null, { timeout: 30000 }).catch(() => {});
+  const took = Date.now() - since; await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }).catch(() => {});
+  console.log('no store     :', await counts(), '| expected', cold, '| channels after', Math.round(took / 1000), 's');
+  if (await counts() !== cold || took > 15000) fail('a store that never answers keeps the app from opening');
   console.log('errs', errs, await p.evaluate(() => ui.lastError || ''));
   if (errs.length) fail(errs.join(' | '));
   await b.close();

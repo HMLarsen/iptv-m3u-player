@@ -9,7 +9,8 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
   const check = (name, ok, detail) => console.log((ok ? 'ok   ' : 'LASTERROR ') + name + (detail === undefined ? '' : ' :: ' + detail));
   const shown = id => p.evaluate(i => !document.getElementById(i).classList.contains('hidden'), id);
-  await p.goto(URL); await sleep(2500);
+  const ready = () => p.waitForFunction(() => typeof data === 'object' && data.movies.loaded && data.series.loaded, null, { timeout: 60000 });   // however slow the machine; no `data`: the app is starting again by itself
+  await p.goto(URL); await ready(); await sleep(2500);
 
   // ---- recent channels: only after a channel has really played for a while; adult channels never
   const tunable = await p.evaluate(() => { try { RECENT_AFTER = 400; return true; } catch (e) { return false; } });
@@ -89,7 +90,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   // ---- new marks: nothing on the very first visit; everything added after the last visit afterwards
   check('first visit: nothing is new', await p.evaluate(() => newCount('movies') === 0 && !document.querySelector('.new-tag')));
   await p.evaluate(() => { localStorage.setItem(LS_VISIT, JSON.stringify({ movies: 1700000000, series: 1700000000 })); });
-  await p.goto(URL); await sleep(3000);
+  await p.goto(URL); await ready(); await sleep(3000);
   const dots = await p.evaluate(async () => { for (let i = 0; i < 40 && !(data.movies.loaded && data.series.loaded); i++) await new Promise(r => setTimeout(r, 250)); updateNewDots(); return { m: newCount('movies'), s: newCount('series'), dotM: document.querySelector('.tab[data-tab="movies"]').classList.contains('has-new'), all: data.movies.items.length }; });
   check('new titles counted', dots.m > 0 && dots.m < dots.all, dots.m + ' of ' + dots.all + ' films, ' + dots.s + ' series');
   check('dot on the tab before the visit', dots.dotM);
@@ -116,13 +117,13 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   check('nothing written when nothing changed', await p.evaluate(async () => (await backupWrite()) === false));
   // a new install: app data gone, the copy in the TV's storage is still there
   await p.evaluate(() => { Object.keys(localStorage).filter(k => k.indexOf('mugarIptv.') === 0).forEach(k => localStorage.removeItem(k)); });
-  await p.goto(URL); await sleep(3500);
+  await p.goto(URL); await ready(); await sleep(3500);
   const back = await p.evaluate(k => ({ fav: !!favs.live[k], watched: Object.keys(watched).length, recent: recent.length, toast: document.getElementById('toast').textContent }), auto.fav);
   check('fresh install restores by itself', back.fav && back.watched >= 1 && back.recent >= 3, JSON.stringify(back));
   // the copy: at most every 3 minutes, two files in turns, never lost
   check('a change is copied within 3 minutes', await p.evaluate(() => BACKUP_EVERY === 180000 && !!backup.timer));
   const A = 'documents/mugar-iptv-backup.json', B = 'documents/mugar-iptv-backup-2.json';
-  const reinstall = async (url, wait) => { await p.evaluate(() => { backup.dirty = false; clearTimeout(backup.timer); backup.timer = null; sessionStorage.clear(); Object.keys(localStorage).filter(k => k.indexOf('mugarIptv.') === 0).forEach(k => localStorage.removeItem(k)); }); await p.goto(url || URL); await sleep(wait || 3500); };
+  const reinstall = async (url, wait) => { await p.evaluate(() => { backup.dirty = false; clearTimeout(backup.timer); backup.timer = null; sessionStorage.clear(); Object.keys(localStorage).filter(k => k.indexOf('mugarIptv.') === 0).forEach(k => localStorage.removeItem(k)); }); await p.goto(url || URL); if (!url) await ready(); await sleep(wait || 3500); };
   const has = k => p.evaluate(k => !!favs.live[k], k);
   const turns = await p.evaluate(async ([A, B]) => { const n = f => { try { return JSON.parse(__fs.files()[f]).n || 0; } catch (e) { return -1; } }, out = []; for (let i = 0; i < 4; i++) { backup.dirty = true; const ok = await backupWrite(); out.push([ok, n(A), n(B)]); } return out; }, [A, B]);
   check('two copies, written in turns', turns.every((t, i) => t[0] && Math.abs(t[1] - t[2]) === 1 && (i === 0 || (turns[i - 1][1] === t[1]) !== (turns[i - 1][2] === t[2]))), turns);
@@ -133,7 +134,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.evaluate(async k => { favs.live[k] = 1; saveJson(LS_FAVS, favs); await backupWrite(); }, extra);
   await reinstall(); check('the newest copy is the one that comes back', await has(auto.fav) && await has(extra));
   // the TV as it is after a reinstall: no list yet, it comes later with the pairing
-  await reinstall(URL.split('?')[0]); const bare = await p.evaluate(() => LIST_ID); await p.goto(URL); await sleep(3500);
+  await reinstall(URL.split('?')[0]); const bare = await p.evaluate(() => LIST_ID); await p.goto(URL); await ready(); await sleep(3500);
   check('reinstalled with no list: everything is there once the list arrives', bare === 'none' && await has(auto.fav) && await has(extra) && await p.evaluate(() => Object.keys(watched).length >= 1 && recent.length >= 3), bare);
   // an empty app never writes over a copy that has something
   const empty = await p.evaluate(async ([A, B]) => { const before = __fs.files(), keep = {}; Object.keys(localStorage).filter(k => /@/.test(k)).forEach(k => { keep[k] = localStorage.getItem(k); localStorage.removeItem(k); }); backup.dirty = true; const ok = await backupWrite(); const now = __fs.files(); Object.keys(keep).forEach(k => localStorage.setItem(k, keep[k])); return { ok, same: now[A] === before[A] && now[B] === before[B] }; }, [A, B]);
@@ -145,7 +146,7 @@ const URL = 'http://localhost:8765/?url=' + encodeURIComponent('http://localhost
   await p.evaluate(() => { localStorage.removeItem('__noread'); stopVideo(); clearTimeout(timers.rescue); RESCUE_EVERY = 50; backupRescue(3); }); await sleep(4000);
   check('...and brought back as soon as they can be read', await has(auto.fav) && await has(extra) && !(await p.evaluate(() => backup.hold)));
   // nothing in the app erases what is saved any more (the clean start of 3.7.1 did its job and is gone)
-  await p.evaluate(() => { const d = __fs.files(); delete d['documents/mugar-iptv-fresh.txt']; localStorage.setItem('__fs', JSON.stringify(d)); }); await p.goto(URL); await sleep(3000);
+  await p.evaluate(() => { const d = __fs.files(); delete d['documents/mugar-iptv-fresh.txt']; localStorage.setItem('__fs', JSON.stringify(d)); }); await p.goto(URL); await ready(); await sleep(3000);
   check('no clean start any more', await has(auto.fav) && await p.evaluate(A => !!__fs.files()[A], A));
   // USB stick
   await p.evaluate(() => { switchTab('settings', true); renderSettings(); document.getElementById('set-backup').focus(); }); await sleep(200);

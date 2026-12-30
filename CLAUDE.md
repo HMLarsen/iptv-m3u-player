@@ -119,6 +119,8 @@ playback:
 
 - Every network call goes through `fetchT` (timeout). `setLoading` has a
   100 s safety net: no "loading" screen can get stuck.
+- The disk cache has a limit too (`STORE_WAIT`, 8 s, in `cacheGet`): the start waits for it, and a store that never answers
+  counts as empty (the list comes from the provider). Anything new that the start waits for needs a limit.
 - In-memory caches are capped (`capEpgCache`, `capInfoCache`, `capResume`)
   and `dropStaleIndexes` releases old catalogues after each list swap.
 - `keydown`/`keyup` run inside a `guard`: an error in a key handler cannot

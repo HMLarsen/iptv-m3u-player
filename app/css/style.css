@@ -674,7 +674,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 @keyframes rem-in { from { opacity: 0; transform: translateY(-18px); } to { opacity: 1; transform: none; } }
 
 /* ---------- unified search: one row per content type ---------- */
-/* The heights here are the ones searchFit() counts with (SR_TEXT, SR_PROG): the covers get what is left, so three
+/* The heights here are the ones fitSearch() counts with (SR_TEXT, SR_PROG): the covers get what is left, so three
    sections always stand whole on the screen. searchSnap() gives each its place (`top`); the box never scrolls. */
 #sres { position: relative; flex: 0 0 auto; overflow: hidden; margin-right: calc(-1 * var(--edge)); }
 #vsearch.one #sres, #vsearch:not(.one) #sr-head, #vsearch:not(.one) #sr-grid { display: none; }

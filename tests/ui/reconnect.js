@@ -7,7 +7,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const p = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
-  await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await sleep(1000);
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(300);
   const s = () => p.evaluate(() => { const b = document.getElementById('full-status'); return 'av=' + __av.state + ' full=' + player.full + ' failed=' + !!player.failed + ' sel=' + (ui.focusedLive && ui.focusedLive.variants ? variantLabel(ui.focusedLive) : '-') + ' | fs:' + (b.classList.contains('hidden') ? 'hidden' : document.getElementById('full-status-text').textContent + ' / ' + document.getElementById('full-status-hint').textContent) + ' | prev:' + document.getElementById('preview-cover').className + ' ' + document.getElementById('preview-hint').textContent; });
   const opened = () => p.evaluate(() => __av.log.filter(l => l.name === 'open').map(l => l.args[0].split('/').pop()).slice(-9).join(','));
   await p.evaluate(() => { RETRY_DELAY = 2000; STALL_TIMEOUT = 1500; stopVideo(); ui.live.cat = CAT_ALL; ui.live.query = 'telecine action'; renderLiveList(false); focusZone('live-chans'); }); await sleep(200);

@@ -16,10 +16,10 @@ setTimeout(() => {
     const out = (r.stdout || '') + (r.stderr || '');
     const bad = r.status !== 0 || /LASTERROR|TypeError|ReferenceError/.test(out);
     console.log((bad ? 'FAILED  ' : 'ok      ') + f);
-    if (bad) {   // every failed check, wherever it was printed, then the end of the output
+    if (bad) {   // every failed check, wherever it was printed, the last things the script said, and the error that stopped it
       failed++;
-      const lines = out.split('\n'), tail = lines.slice(-25);
-      console.log(lines.slice(0, -25).filter(l => /LASTERROR|TypeError|ReferenceError/.test(l)).concat(tail).join('\n'));
+      const lines = (r.stdout || '').trim().split('\n');
+      console.log(lines.slice(0, -25).filter(l => /LASTERROR|TypeError|ReferenceError/.test(l)).concat(lines.slice(-25), (r.stderr || '').trim().split('\n').slice(0, 14)).join('\n'));
     }
     else if (process.env.VERBOSE) console.log(out);
   }

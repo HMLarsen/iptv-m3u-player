@@ -9,7 +9,7 @@ const OLD = process.argv[2] !== 'new';   // pass "new" to audit without the old 
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(fs.readFileSync(T + 'avmock.js', 'utf8'));
-  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await sleep(2500);
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent('http://localhost:8765/get.php?username=teste&password=segredo&type=m3u_plus&output=m3u8')); await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(300);
   if (OLD) await p.evaluate(() => { const st = document.createElement('style'); st.textContent = 'button, input { align-items: flex-start; }'; document.head.insertBefore(st, document.head.firstChild); });
   const key = async (k, n = 1, d = 70) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
   const LONG = ['#SeAcabó: Diário das Campeãs do Mundo', '#Sem_Filtro: Noite Sangrenta', '+ Velozes + Furiosos [L]', '2 - Harry Potter e a Câmara Secreta 4K', 'Um Título Extremamente Longo Que Não Cabe De Jeito Nenhum Parte 2'];

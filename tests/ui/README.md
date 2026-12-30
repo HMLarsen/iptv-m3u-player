@@ -14,6 +14,10 @@ A script must not trigger a page reload from inside `page.evaluate()` and wait o
 machine (CI) the reload destroys the context while the call is still running. Start it from a timer
 (`setTimeout(() => ..., 0)`) and wait for the navigation outside.
 
+After opening the page a script waits for the lists (`waitForFunction(() => data.movies.loaded && data.series.loaded)`),
+never for a fixed time: on GitHub's machine the channels once came later than the one or two seconds some scripts
+gave them, and what followed worked on an empty list (30 Dec 2026).
+
 ```bash
 npm install                      # once (installs Playwright)
 npx playwright install chromium  # once
@@ -33,7 +37,7 @@ wrong state, or when the app records an internal error. Screenshots go to
 |---|---|
 | `per-list` | favourites, progress and recent channels kept apart per list; old data adopted by the list in use; backup of every list; only the most recent lists kept; changing list restarts the app |
 | `remote-tv` | the TV app with the portal and the server in Cloudflare's runtime (needs Wrangler, installed by `npm ci`): only the code on a TV with no list (read back module by module), pairing heard at once, a list that does not open refused and reported, a good one adopted, a change held during a film, stray answers never unpairing, the server going away and back, removal and re-pairing with the same code, two TVs on one list, the identity never in a backup, a refused token making a new identity, the account's end date on the portal, "Recarregar o app na TV" restarting the app and bringing it back online |
-| `cache` | disk cache format, no parse or write when the provider answers the same, old and damaged records |
+| `cache` | disk cache format, no parse or write when the provider answers the same, old and damaged records, a store that never answers |
 | `hostile` | a provider that sends markup in every text field: nothing is rendered as HTML or run |
 | `layout` | every screen at the three interface sizes: text leaving its box or overlapping its neighbour, with the old `<button>` default the TV browser uses |
 | `windowed-lists` | virtual lists in the grid and the channel list (down, up, jump) |

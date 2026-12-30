@@ -7,7 +7,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const p = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(fs.readFileSync(require('path').join(__dirname, 'avmock.js'), 'utf8'));
-  await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await sleep(1000);
+  await p.goto('http://localhost:8765/?url=' + encodeURIComponent(API)); await p.waitForFunction(() => data.movies.loaded && data.series.loaded, null, { timeout: 60000 }); await sleep(300);
   const key = async (k, n = 1, d = 70) => { for (let i = 0; i < n; i++) { await p.keyboard.press(k); await sleep(d); } };
   const f = () => p.evaluate(() => { const z = zoneOf(document.activeElement); return (z ? zoneName(z) : '-') + ' | ' + document.activeElement.textContent.trim().replace(/\s+/g, ' ').slice(0, 30); });
   const fs_ = () => p.evaluate(() => { const b = document.getElementById('full-status'); return (b.classList.contains('hidden') ? 'hidden' : (b.classList.contains('failed') ? 'X' : 'spin')) + ' "' + document.getElementById('full-status-text').textContent + '" full=' + player.full + ' failed=' + !!player.failed; });

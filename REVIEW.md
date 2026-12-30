@@ -161,6 +161,13 @@ everything of 3.17 to 3.18.1.
   channels, the cards found by their programme were three times as wide as the others.
 - "Tirar de Continuar" now takes a series out of "Episódios novos" too (his rule), and a watched mark given and taken back no longer
   leaves a series among the ones he follows.
+- **The start could wait for ever for the disk cache.** Two scripts failed on GitHub because the channels came later than the fixed
+  time they gave them (same errors with the provider made 2.6 s late here: the app was right, the scripts now wait for the lists).
+  Looking for what could make a start late showed that a store that never answers left the app on its opening screen for good.
+  It has a limit now (`STORE_WAIT`): 8 s, then the list comes from the provider (`cache`).
+- Random keys, held and not, in the four searches, 3,900 runs of keys over the engines of the three TVs and today's, at the three
+  sizes: the cursor always on the screen, no cover or name cut, never fewer than three whole rows in the general search.
+- Time of a step in a search of one section: 13 ms in the 2020 engine here, the same as in the covers of a category and the channels.
 - Tests: `search-rows` (every search, the three sizes, press by press), `your-lists`, `list-slide`.
 
 **Full review on the three TVs, 29 and 30 December 2026 (3.18.1),** the night before the app was installed on the 2020 TV for the
