@@ -79,8 +79,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 2021: Chromium 76; 2020: Chromium 69
-        tv: ['2021', '2020']
+        # 2024: Chromium 108; 2021: Chromium 76; 2020: Chromium 69
+        tv: ['2024', '2021', '2020']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -89,7 +89,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
-      # the old engine (Electron) is fetched by the test itself into tests/old/.engine; it needs a display
+      # the TV's engine (Electron) is fetched by the test itself into tests/old/.engine; it needs a display
       - run: sudo apt-get install -y xvfb libgtk-3-0 libnss3 libxss1
       - run: npm run test:old
         env:
@@ -108,7 +108,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tv: ['2021', '2020']
+        tv: ['2024', '2021', '2020']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -116,6 +116,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      # today's browser is the owner's phone in the pairing test (remote-tv)
+      - run: npx playwright install --with-deps chromium
       # the tests fetch the engine themselves (tests/old/.engine); it needs a display
       - run: sudo apt-get install -y xvfb libgtk-3-0 libnss3 libxss1
       - run: npm run test:ui

@@ -1,14 +1,15 @@
-// One page to drive, in today's Chromium (Playwright) or in the engine of an older TV, named by OLD_TV:
+// One page to drive, in today's Chromium (Playwright) or in the engine of one of the three TVs, named by OLD_TV:
+//   OLD_TV=2024          Chromium 108: Electron 22 (the owner's TV: the newest of the three, older than today's Chromium)
 //   OLD_TV=2021 (or 1)   Chromium 76: Electron 6
 //   OLD_TV=2020          Chromium 69: Electron 4
 // driven through puppeteer-core 1.17. Both expose the few calls the scripts use, the Playwright way.
-// An old engine is installed on first use into tests/old/.engine/<year> (not a dependency of the project, so the
+// An engine is installed on first use into tests/old/.engine/<year> (not a dependency of the project, so the
 // audit of the project is not about it). On Linux it runs under xvfb-run.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { createRequire } = require('module');
-const TVS = { 2021: { electron: '6.1.12', chromium: '76' }, 2020: { electron: '4.2.12', chromium: '69' } };
-const YEAR = { '': '', 1: '2021', 2021: '2021', 2020: '2020' }[process.env.OLD_TV || ''];
+const TVS = { 2024: { electron: '22.3.27', chromium: '108' }, 2021: { electron: '6.1.12', chromium: '76' }, 2020: { electron: '4.2.12', chromium: '69' } };
+const YEAR = { '': '', 1: '2021', 2024: '2024', 2021: '2021', 2020: '2020' }[process.env.OLD_TV || ''];
 if (YEAR === undefined) throw new Error('OLD_TV is a year: ' + Object.keys(TVS).join(' or '));
 const TV = TVS[YEAR] || null;
 const DIR = path.join(__dirname, '.engine', YEAR);
@@ -44,8 +45,10 @@ async function old() {
   const port = 9300 + Math.floor(Math.random() * 500);
   const args = ['--remote-debugging-port=' + port, path.join(__dirname, 'electron-main.js')];
   if (process.platform === 'linux') args.unshift('--no-sandbox');
+  // a screen larger than the window: on one of the same size Chromium makes the window one pixel smaller (1919x1079), and a
+  // pixel less is enough to change how many whole rows fit
   const child = process.platform === 'linux'
-    ? spawn('xvfb-run', ['-a', '-s', '-screen 0 1920x1080x24', electron].concat(args), { stdio: 'ignore', detached: true })
+    ? spawn('xvfb-run', ['-a', '-s', '-screen 0 2560x1440x24', electron].concat(args), { stdio: 'ignore', detached: true })
     : spawn(electron, args, { stdio: 'ignore' });
   let info = null;
   for (let i = 0; i < 100 && !info; i++) { await sleep(200); info = await getJson('http://127.0.0.1:' + port + '/json/version').catch(() => null); }
@@ -69,6 +72,8 @@ async function old() {
   const ua = await pp.evaluate(() => navigator.userAgent);
   const version = (/Chrome\/(\d+)/.exec(ua) || [])[1];
   if (version !== TV.chromium) throw new Error('expected Chromium ' + TV.chromium + ', got ' + ua);
+  const size = await pp.evaluate(() => innerWidth + 'x' + innerHeight);
+  if (size !== '1920x1080') throw new Error('the page must have the size of the TV, 1920x1080, not ' + size);
   return { name: 'chromium-' + TV.chromium, page, close: async () => { try { browser.disconnect(); } catch (e) { /* gone */ } try { process.kill(-child.pid); } catch (e) { try { child.kill(); } catch (e2) { /* gone */ } } } };
 }
 

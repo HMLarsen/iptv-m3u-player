@@ -107,7 +107,6 @@
 .no-inset #loading { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset #loading.small { top: auto; right: auto; bottom: auto; left: auto; }
 .no-inset #full-status { top: 0; right: 0; bottom: 0; left: 0; }
-.no-inset #preview-btn { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset #splash { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset #saver { top: 0; right: 0; bottom: 0; left: 0; }
 .no-inset .d-pic { top: 0; right: 0; bottom: 0; left: 0; }
@@ -118,6 +117,17 @@
 /* ---- END GENERATED ---- */
 
 /* ---- hand-written: what the generated rules cannot do ---- */
+/* What is drawn over a list that has a layer of its own (will-change) needs one too: with the interface enlarged
+   these engines misjudge that the two overlap and leave it out of the picture. Seen in Chromium 76 and 69: the arrow of the
+   channel list and the faded end of a row at its start (a row has its layer only while the cursor is in it).
+   tests/old/marks.js looks for every one of them in the pictures. */
+.old-engine .more-rows, .old-engine .rail:focus-within::before, .old-engine .rail:focus-within::after,
+.old-engine .srow:focus-within::before, .old-engine .srow:focus-within::after { will-change: transform; }
+/* two margins the generated rules get wrong: the last child of the marks beside a title is the name of the button, which is not in
+   the row; and the reminders end in a margin of their own (-12px), which the one that stands in for the gap took the place of */
+.no-fgap #sh-later { margin-right: 0; }
+.no-fgap #notes > #reminder { margin-bottom: -12px; }
+.no-fgap #reminder:not(.hidden) + #toast { margin-top: 12px; }
 /* aspect-ratio (Chromium 88): a zero-width first child as tall as the ratio asks (a padding % is a share of
    the inner width). For ratio r (height / width) and the cover's padding + border e on each side (12 + 4px),
    the child is r × inner width + 2e(r - 1) tall. */

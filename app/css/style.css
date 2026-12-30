@@ -513,7 +513,9 @@ button.primary:focus { background: linear-gradient(145deg, #fff0b8, var(--accent
 #full-status-hint { font-size: 22px; color: #cfc6ea; min-height: 28px; }
 
 /* focusable preview box: OK opens fullscreen */
-#preview-btn { position: absolute; inset: 0; z-index: 2; background: transparent; border: 0; border-radius: var(--r); padding: 0; outline: 0; }
+/* with its size: placed by its four sides alone, a button keeps the size of its (empty) content in Chromium 76 and 69, and the frame
+   of the cursor could not be seen there */
+#preview-btn { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 2; background: transparent; border: 0; border-radius: var(--r); padding: 0; outline: 0; }
 #preview-btn:focus { box-shadow: inset 0 0 0 5px var(--accent); }
 
 #sres.chans { grid-template-columns: repeat(2, 1fr); gap: 10px 16px; padding-right: 8px; }

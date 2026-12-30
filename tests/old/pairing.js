@@ -1,4 +1,4 @@
-// In the engine of an older TV (OLD_TV, the 2021 one unless told): the app's pairing keys work end to end. The TV's identity is made and
+// In the engine of one of the TVs (OLD_TV, the 2021 one unless told): the app's pairing keys work end to end. The TV's identity is made and
 // kept (ECDH P-256 as JWK), a portal's key is agreed with it (HKDF), a message goes both ways (AES-GCM) and the
 // QR code is drawn; and a sort keeps the order of equal items (compat.js). Run by compare.js before the screens, once per TV; also on its own: OLD_TV=2020 node tests/old/pairing.js
 process.env.OLD_TV = process.env.OLD_TV || '2021';
@@ -31,7 +31,8 @@ async function run() {
         return { kept, ok, id: remote.id.length, pub: remote.pub.length, code: remote.code, back, qr: !!q, marks: document.documentElement.className };
       } catch (e) { return { error: e.name + ': ' + e.message }; }
     });
-    const good = r.ok && r.kept && r.id === 22 && r.pub === 87 && /^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.code) && r.back === 'lista' && r.qr && /old-engine/.test(r.marks);
+    const good = r.ok && r.kept && r.id === 22 && r.pub === 87 && /^[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.code) && r.back === 'lista' && r.qr
+      && /old-engine/.test(r.marks) === engine.chromium < 90;   // the 2024 TV needs none of old.css and must not load it
     console.log((good ? 'ok   ' : 'FAIL ') + 'pairing keys and QR code in ' + b.name + ' ' + JSON.stringify(r));
     return good;
   } finally { await b.close(); server.kill(); }

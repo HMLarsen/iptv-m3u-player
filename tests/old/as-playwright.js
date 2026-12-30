@@ -1,4 +1,4 @@
-// Preloaded by `OLD_TV=2021 npm run test:ui` (or 2020) (node -r): the UI scripts ask Playwright for a browser and get the
+// Preloaded by `OLD_TV=2021 npm run test:ui` (or 2020, 2024) (node -r): the UI scripts ask Playwright for a browser and get the
 // engine of that year's TV (see engine.js) with the few calls they use. What runs in the page is written
 // for today's engine, so its syntax is brought down first; the app itself is served as it is.
 const Module = require('module');

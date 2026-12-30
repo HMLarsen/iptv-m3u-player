@@ -45,12 +45,19 @@ Overview and install steps are in `README.md`.
     covers `aspect-ratio`, `:has()` and the few cases margins get wrong.
     After any change to `style.css`, run `npm run build:old`
     (`npm run check` fails when it is stale).
-  - **Check it:** `npm run test:old` runs the screen sweep in Chromium 76
-    and 69 (Electron 6 and 4, fetched by the test into `tests/old/.engine`) and in
+  - **Check it:** `npm run test:old` runs the screen sweep in the engine of each TV: Chromium 108, 76
+    and 69 (Electron 22, 6 and 4, fetched by the test into `tests/old/.engine`) and in
     today's Chromium, at the three interface sizes, and compares every
     screen; side-by-side pictures of the ones that differ go to
-    `tests/old/out/`. Look at them. `OLD_TV=2021 npm run test:ui` and
-    `OLD_TV=2020` run the UI scripts there too: pictures miss what only behaves differently.
+    `tests/old/out/`. Look at them. `OLD_TV=2024 npm run test:ui`, `2021` and
+    `2020` run the UI scripts there too: pictures miss what only behaves differently.
+  - **What lies over a list with a layer of its own** (`will-change: transform`: the rows of covers, the covers of a category,
+    the channels, the episodes) needs a layer too in the older engines: with the interface enlarged, Chromium 76 and 69 left
+    the arrow of the channels and the faded end of the rows out of the picture (3.18.1; rule in `old.css`). Anything new
+    drawn over those lists goes in that rule and in `tests/old/marks.js`, which looks for each one in the pictures.
+  - A `<button>` placed by its four sides (`inset`, or `left` + `right`) needs `width` and `height` too: older engines keep it at
+    the size of its content. The cursor on the live preview could not be seen on the 2021 and 2020 TVs because of that (3.18.1).
+    `tests/old/boxes.js` compares the box of everything drawn between the engines: a `BOX` line in `npm run test:old`.
   - A `<button>` laid out as a flex column needs `align-items: stretch`:
     with `flex-start` Chromium 76 lets a long line grow past the button.
   - The generated margins that stand in for `gap` do not reach a loose text

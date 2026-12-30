@@ -1,6 +1,6 @@
 // UI test runner: starts the mock provider, then runs each script against the app in headless
 // Chromium (with a fake AVPlay). Usage: npm run test:ui [name ...]
-// OLD_TV=2021 (or 1) and OLD_TV=2020 run them in that TV's engine (Chromium 76, Chromium 69).
+// OLD_TV=2024, 2021 (or 1) and 2020 run them in that TV's engine (Chromium 108, 76 and 69).
 const { spawn, spawnSync } = require('child_process');
 const fs = require('fs'), path = require('path');
 fs.mkdirSync(path.join(__dirname, 'out'), { recursive: true });

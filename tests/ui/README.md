@@ -20,7 +20,8 @@ npx playwright install chromium  # once
 npm run test:ui                  # everything
 node tests/ui/run.js search reminders   # only some scripts
 VERBOSE=1 npm run test:ui        # print what each script observed
-OLD_TV=2021 npm run test:ui      # the same scripts in the 2021 TV's engine (needs xvfb-run on Linux)
+OLD_TV=2024 npm run test:ui      # the same scripts in the 2024 TV's engine (needs xvfb-run on Linux)
+OLD_TV=2021 npm run test:ui      # in the 2021 TV's
 OLD_TV=2020 npm run test:ui      # and in the 2020 TV's
 ```
 
@@ -75,20 +76,31 @@ Load and memory measurements with a provider-sized catalogue are separate:
 older version comes out of git, gets a user's data, is "uninstalled" like the TV tool does, and today's app must find
 everything in the copies.
 
-## The older TVs (`tests/old/`)
+## The engines of the three TVs (`tests/old/`)
 
-`npm run test:old` runs the screen sweep (`tests/sweep/screens.js`) at the three interface sizes in three engines:
-Chromium 76, of the 2021 Samsung TVs (Electron 6), Chromium 69, of the 2020 ones (Electron 4), both driven by
-puppeteer-core 1.17 and installed on first use into `tests/old/.engine/<year>`, not project dependencies, and today's
-Chromium. `TVS=2020` does only one of the old ones. It compares every
-pair pixel by pixel and fails on a screen that differs by 6% or more; the side-by-side pictures (old on the
+`npm run test:old` runs the screen sweep (`tests/sweep/screens.js`) at the three interface sizes in four engines:
+Chromium 108, of the 2024 Samsung TVs (Electron 22), Chromium 76, of the 2021 ones (Electron 6), Chromium 69, of the 2020
+ones (Electron 4), all driven by puppeteer-core 1.17 and installed on first use into `tests/old/.engine/<year>`, not project
+dependencies, and today's Chromium. `TVS=2020` does only one of the TVs. It compares every
+pair pixel by pixel and fails on a screen that differs by 6% or more; the side-by-side pictures (the TV's on the
 left) are in `tests/old/out/`. Text is drawn slightly differently by the engines, so a few percent is
 normal; a layout defect moves whole blocks. On Linux it needs `xvfb-run`.
 
 During each sweep `gaps.js` also measures the space between the items of every flex container and fails on one that
 is missing: a few pixels that the comparison lets through. It fails too on a row squeezed below its own content (engines
-before Chromium 72). The sweep uses the three sizes before it photographs one, so what a size leaves behind shows.
+before Chromium 72). The sweep uses the three sizes before it photographs one, so what a size leaves behind shows. Its page and
+its server share a clock that always starts at 20:10 of 29 December 2026: the guide and the progress of the programmes are the
+same in every engine, whenever each one has its turn.
 
-Pictures show how a screen looks, not how it behaves. `OLD_TV=2021 npm run test:ui` (or `2020`) runs the UI scripts above in the
-same engine: `tests/old/as-playwright.js` stands in for Playwright. In `remote-tv` the TVs are the older engine and the
+`marks.js` notes where the small things drawn over the lists are (the arrows that say there is more, the faded ends of a
+row, notices, reminder cards), and `compare.js` looks for them in the pictures: an engine can have one in the page and
+leave it out of the picture, and it is far too small to move the percentage. Each one missing is a `MARK` line and a failure.
+
+`boxes.js` notes the place and the size of everything that is drawn or has the cursor, about 12,000 boxes per size, and
+`compare.js` puts them side by side: a `BOX` line is an element that stands more than a few pixels away, has another size, is
+only in one of the pages, or has the cursor only in one (`CLOCK` in `compare.js`: what moves with the clock, left out). The edge
+of what has the cursor must be in both pictures too, like the marks.
+
+Pictures show how a screen looks, not how it behaves. `OLD_TV=2021 npm run test:ui` (or `2020`, `2024`) runs the UI scripts above in the
+same engine: `tests/old/as-playwright.js` stands in for Playwright. In `remote-tv` the TVs are that engine and the
 phone is today's browser: an older TV is paired for real, with the portal and the server. Both are part of the full review.

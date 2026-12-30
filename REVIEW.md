@@ -56,9 +56,9 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    (`app/js/compat.js`, `app/css/old.css`, `npm run build:old`); lint parses
    the app as ES2019 and blocks the usual newer built-ins, and
    `npm run check:features` looks every name up in MDN's data (update the versions at its top). Run
-   `npm run test:old` (every screen in both old engines and in today's, at the three interface
-   sizes) and look at every side-by-side picture it writes, and
-   `OLD_TV=2021 npm run test:ui` and `OLD_TV=2020 npm run test:ui` (the UI scripts in Chromium 76 and 69). Check `config.xml`
+   `npm run test:old` (every screen in the engine of each TV and in today's, at the three interface
+   sizes) and look at every side-by-side picture it writes, and `OLD_TV=2024 npm run test:ui`, the same with `2021` and
+   with `2020` (the UI scripts in Chromium 108, 76 and 69). Check `config.xml`
    (privileges, content security policy) and `tizen_web_project.yaml`.
 3. **Measure before changing.** Profile start-up (cold and from cache), the
    first visit to each tab, list scrolling, search and the hourly refresh
@@ -95,9 +95,10 @@ connection at a time" in `CLAUDE.md` applies. In particular:
    few of its screenshots.
 8. **Screen sweep.** Run `npm run sweep 0`, `npm run sweep 1` and
    `npm run sweep 2` (normal, reduced, enlarged: all three, always). It
-   photographs every screen and state into `tests/sweep/out/` (about 113
-   shots per size); `OLD_TV=2021` or `2020` does the same in that TV's engine, and
-   `npm run test:old` compares them. Look at all of them,
+   photographs every screen and state into `tests/sweep/out/` (about 115
+   shots per size); `OLD_TV=2024`, `2021` or `2020` does the same in that TV's engine, and
+   `npm run test:old` compares them. Look at all of them, **those of the older engines too** (the percentage does not see
+   something small that is missing; `marks.js` looks for the arrows, the faded ends and the notices, and for nothing else),
    a few at a time, as a user would on the TV, and note:
    - text cut, overlapping or misaligned; rows cut in half; empty boxes
      much larger than their content;
@@ -136,7 +137,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
      screenshots in `remote/test/out/` (320 px to 430 px): fields at 16 px or more, nothing sideways,
      buttons easy to tap, states with feedback (loading, empty, failed, live).
    - Cloudflare's free plan limits (Workers, Durable Objects, D1) still fit what the TVs use.
-11. **Everything green:** `npm run check`, `npm run test:ui`, the same with `OLD_TV=2021` and `OLD_TV=2020`,
+11. **Everything green:** `npm run check`, `npm run test:ui`, the same with `OLD_TV=2024`, `2021` and `2020`,
    `npm run test:remote`, `npm run test:old`, `npm run test:update`, `npm run perf`.
 12. **Write up.** Update `README.md`, `CLAUDE.md`, `remote/README.md`, `tests/ui/README.md`, `SECURITY.md`
    and the section below. Bump `VERSION` (`app/js/app.js`), `version` (`app/config.xml`) and `package.json`.
@@ -160,6 +161,19 @@ first time and updated on the 2021 one, neither of them tried there first. So it
 - **Nothing newer than Chromium 69:** every name of the CSS and the scripts was looked up in MDN's data. Two were missing their
   fallback: `overflow-wrap: anywhere` (a very long word in a reminder or in a question was cut on the older TVs) and the `.gz` guide
   (written down as a limitation). `npm run check:features` now fails on the next one. Every Samsung call the app makes exists in Tizen 5.5.
+- **Missing from the picture in the two older TVs, with the interface enlarged:** the arrow under the channel list and the faded
+  right end of a row of covers standing at its start. They were in the page, at the right place, and the engine did not paint
+  them (it misjudges, in a scaled page, what lies over a list with a layer of its own). Found by looking at all the pictures of
+  the 2020 engine; the comparison had passed them. Now they have a layer too, and `marks.js` looks for each one in the pictures.
+- **No cursor on the live preview in the two older TVs, at every size.** Right from the channels goes to the preview (OK there: full
+  screen), but its frame had no width there, so nothing seemed to be selected. It had been so since the first version for the 2021
+  TV. `boxes.js` now compares the place and the size of everything that is drawn, element by element, between the engines; it also
+  found two spaces 14 and 12 pixels too wide (the name beside the star of a title, the notice under a reminder). All fixed.
+- **The engine of the 2024 TV itself.** Until now today's Chromium stood in for it. Chromium 108 (Electron 22) now runs the UI
+  scripts and the 345 screens like the two others, here and on GitHub. The page of these engines was also one pixel smaller than
+  a TV's (1919x1079, a habit of Chromium on a screen of the window's size): enough to move the rows by ten pixels at the reduced
+  size. It is now exactly 1920x1080, and a run stops if it is not. The sweeps also share one clock: two engines photographed on
+  each side of a half hour drew two different guides, and the comparison failed for nothing.
 - **An update from six older versions** (3.9.6 to 3.17.1), uninstalled in between as the tool does: nothing was lost. It is now
   `npm run test:update`.
 - The held slide was turned off until the next start by three late frames, which reading the lists at the start could cause: now it

@@ -1,6 +1,5 @@
-// Electron 6 = Chromium 76, the web engine of 2021 Samsung TVs (Tizen 6.0); Electron 4 = Chromium 69, of the 2020
-// ones (Tizen 5.5). One 1920x1080 window,
-// driven from outside through the DevTools protocol (see engine.js). Never part of the app.
+// Electron 22 = Chromium 108, the web engine of 2024 Samsung TVs (Tizen 8.0); Electron 6 = Chromium 76, of the 2021
+// ones (Tizen 6.0); Electron 4 = Chromium 69, of the 2020 ones (Tizen 5.5). One 1920x1080 window, driven from outside through the DevTools protocol (see engine.js). Never part of the app.
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs'), os = require('os'), path = require('path');
 // a new profile each run: nothing saved by an earlier run (favourites, progress, the list) is seen

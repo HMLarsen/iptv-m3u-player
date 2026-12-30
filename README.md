@@ -426,9 +426,9 @@ all of them: a 2024 Samsung (Tizen 8.0, Chromium 108), a 2021 one (Tizen
 6.0, Chromium 76) and a 2020 one (Tizen 5.5, Chromium 69). Written for the newest; what an older engine lacks is
 added there only: `app/js/compat.js` finds the missing features and loads
 `app/css/old.css` (`npm run build:old` makes its first part from
-`style.css`). `npm run test:old` photographs every screen in each old engine and in today's,
-at the three interface sizes, and compares them; `OLD_TV=2021 npm run test:ui`
-and `OLD_TV=2020 npm run test:ui` run the UI tests in the older ones.
+`style.css`). `npm run test:old` photographs every screen in the engine of each TV and in today's,
+at the three interface sizes, and compares them; `OLD_TV=2024 npm run test:ui`
+(or `2021`, `2020`) runs the UI tests in that TV's engine.
 
 **Full review.** `REVIEW.md` is the checklist for a complete pass over the
 app and the remote server and portal (performance, memory, security,

@@ -40,7 +40,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     s = await follow('ArrowDown', 40); pitch = await p.evaluate(() => $('live-chans').__win.pitch); smooth('channels' + t, s, pitch);
     // held, and pressed again on the way
     await runs(); await p.keyboard.down('ArrowDown'); await p.keyboard.down('ArrowDown'); r = await p.evaluate(() => window.__runs[window.__runs.length - 1].how); check('held: 0.1 s, even' + t, r.duration === 100 && r.easing === 'linear', r); await p.keyboard.up('ArrowDown'); await sleep(400);
-    s = await p.evaluate(async () => { const press = () => ['keydown', 'keyup'].forEach(x => document.dispatchEvent(new KeyboardEvent(x, { keyCode: 40, bubbles: true, cancelable: true }))), box = $('live-chans'); press(); await new Promise(r => setTimeout(r, 90)); const el = box.children[10], a = el.getBoundingClientRect().top; press(); const b = el.getBoundingClientRect().top; await new Promise(r => setTimeout(r, 400)); return { jump: Math.abs(a - b), left: !!box.__glide }; }); check('a step on top of another starts from where things are seen' + t, s.jump < 6 && !s.left, s);
+    s = await p.evaluate(async () => { const press = () => ['keydown', 'keyup'].forEach(x => document.dispatchEvent(new KeyboardEvent(x, { keyCode: 40, bubbles: true, cancelable: true }))), box = $('live-chans'); press();
+      // (on the way for real: a machine with a lot to do starts the slide late, and one not begun is on purpose never stretched past a step and a half)
+      for (let i = 0; i < 60 && box.__glide && !(box.__glide[0].run.currentTime > 60); i++) await new Promise(r => requestAnimationFrame(r));
+      const el = box.children[10], a = el.getBoundingClientRect().top; press(); const b = el.getBoundingClientRect().top; await new Promise(r => setTimeout(r, 400)); return { jump: Math.abs(a - b), left: !!box.__glide }; }); check('a step on top of another starts from where things are seen' + t, s.jump < 6 && !s.left, s);
     // the search: from one kind to the next
     await p.evaluate(() => { openSearch('all'); searchKey('a'); }); await sleep(700); await p.evaluate(() => focusResults('live')); await sleep(300); await runs(); s = await follow('ArrowDown', 40); r = await runs(); check('search: from one row to the next' + t, r.n > 0 && Math.abs(s.start - s.first) < 3 && !s.back && s.end < s.first - 100, [s, r]); await p.evaluate(() => closeSearch());
     // the guide: channels
@@ -53,7 +56,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     s = await p.evaluate(async () => { const out = { shifts: 0, jumps: [], held: [], wide: 0 }, g = ui.guide;
       for (let i = 0; i < 4; i++) { const from = g.from, seen = () => { const o = {}; g.els.forEach((el, key) => el.querySelectorAll('.gcell').forEach(c => { const t = c.querySelector('.gt').getBoundingClientRect(), box = el.lastElementChild.getBoundingClientRect(); if (!c.classList.contains('thin') && t.left >= box.left - 1 && t.left < box.right - 60) o[key + c.getAttribute('data-a')] = t.left; })); return o; };
         const a = seen(); guideMove('right'); const b = seen(); if (g.from === from) continue; out.shifts++; Object.keys(a).forEach(k => { if (k in b && Math.abs(a[k] - b[k]) > 3) out.jumps.push([k.slice(-6), Math.round(a[k]), Math.round(b[k])]); });
-        if (!g.wide) out.wide++; await new Promise(r => setTimeout(r, 420)); if (g.wide || $('g-ruler').__glide) out.held.push('left'); }
+        if (!g.wide) out.wide++; await new Promise(r => setTimeout(r, 420)); if (g.wide || $('g-ruler').__glide) out.held.push('left');
+        for (let n = 0, last = ''; n < 40; n++) { const at = JSON.stringify(seen()); if (at === last) break; last = at; await new Promise(r => setTimeout(r, 60)); } }   // at rest, however late the slide began
       const cells = [...document.querySelectorAll('.gcells')].map(b => { const R = b.getBoundingClientRect(); return [...b.querySelectorAll('.gcell')].every(c => { const q = c.getBoundingClientRect(); return q.left >= R.left - 1 && q.right <= R.right + 1; }); }); out.whole = cells.every(Boolean); out.focus = document.activeElement.classList.contains('gcell'); return out; });
     check('guide: the hours slide, no text jumps, and at rest every programme is cut at the edges' + t, s.shifts > 0 && !s.jumps.length && !s.wide && !s.held.length && s.whole && s.focus, s);
     // back to the first channel

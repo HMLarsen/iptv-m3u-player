@@ -2,6 +2,9 @@
 const http = require('http'), fs = require('fs'), path = require('path'), url = require('url');
 const ROOT = path.resolve(process.argv[2] || path.join(__dirname, '..', '..', 'app'));
 const PORT = +process.env.PORT || 8765;
+// the sweep photographs every engine at the same moment of the same day: its page and this server share that clock
+const shift = +process.env.CLOCK_SHIFT || 0, realNow = Date.now;
+if (shift) Date.now = () => realNow() + shift;
 const b64 = s => Buffer.from(s, 'utf8').toString('base64');
 const liveCats = [{category_id:'9',category_name:'Canais | Adultos +18'},{category_id:'1',category_name:'Abertos'},{category_id:'2',category_name:'Esportes'},{category_id:'3',category_name:'Filmes e Séries'},{category_id:'4',category_name:'Notícias'}];
 const names = ['Globo','SBT','Record','Band','RedeTV','Cultura','ESPN','SporTV','Premiere','Combate','HBO','Telecine','Megapix','TNT','Space','CNN Brasil','GloboNews','BandNews','Jovem Pan','Record News'];
