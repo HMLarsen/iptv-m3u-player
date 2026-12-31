@@ -864,5 +864,6 @@ playback:
 - Confirmed by the owner on the 2024 TV (30 Dec 2026): everything of 3.17 to 3.18.1 (the update that keeps favourites, the guide of the
   favourites, the lists that slide, back to the first item, new episodes, held keys).
 - Confirmed by the owner on the 2021 TV (30 Dec 2026): 3.19.0, updated straight from 3.12.3, and the red dot of 3.19.1.
-- Not on a TV yet: 3.19.2 to 3.19.4, and the app itself on the 2020 TV (its first install: picture in the preview and in full screen, 4K, sound, the
-  certificate of the portal, the slides).
+- Confirmed by the owner on the 2020 TV (30 Dec 2026, its first install, 3.19.4): "tudo funcionou perfeitamente". Paired, opened with his
+  list and then changed to one of its own from the portal. To him it feels faster than the other two.
+- Not on the 2024 and 2021 TVs yet, as far as he has said: 3.19.2 to 3.19.4.
