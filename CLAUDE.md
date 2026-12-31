@@ -296,7 +296,8 @@ playback:
     second, for nothing, until the app was closed. Now `glide` cancels what did not end, and every turn of the clock begins a
     tiny animation nobody sees, which makes those engines forget the cancelled ones. Never cancel a slide and take its elements away in the same
     breath (that made it 1 in 80), and never call `el.animate` outside these two. `tests/old/rest.js` counts what is
-    drawn with nothing going on: in the soak and in the random keys.
+    drawn with nothing going on: in the soak and in the random keys. `#nudge` stays above everything (`z-index`): whatever lies over
+    a layer gets one of its own, and over the video that was the whole screen, every 20 s (3.19.4).
   - `GLIDE = 0` in a test that measures places. Test: `list-slide`.
 - **Guide of the favourites (`openGuide`, `ui.guide`, class `guiding`, 3.17.0; owner's request, 29 Dec 2026: he goes through
   the channels to see what is on):** the first entry of the live categories (`CAT_GUIDE`, never a list of channels: OK opens the
@@ -863,5 +864,5 @@ playback:
 - Confirmed by the owner on the 2024 TV (30 Dec 2026): everything of 3.17 to 3.18.1 (the update that keeps favourites, the guide of the
   favourites, the lists that slide, back to the first item, new episodes, held keys).
 - Confirmed by the owner on the 2021 TV (30 Dec 2026): 3.19.0, updated straight from 3.12.3, and the red dot of 3.19.1.
-- Not on a TV yet: 3.19.2 and 3.19.3, and the app itself on the 2020 TV (its first install: picture in the preview and in full screen, 4K, sound, the
+- Not on a TV yet: 3.19.2 to 3.19.4, and the app itself on the 2020 TV (its first install: picture in the preview and in full screen, 4K, sound, the
   certificate of the portal, the slides).

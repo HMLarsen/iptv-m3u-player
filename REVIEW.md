@@ -157,7 +157,7 @@ connection at a time" in `CLAUDE.md` applies. In particular:
 
 ## Last review
 
-**Full review of the whole app, 30 December 2026 (3.19.2 and 3.19.3),** from the first line to the last, hours before the first install on the 2020 TV. `app.js`,
+**Full review of the whole app, 30 December 2026 (3.19.2 to 3.19.4),** from the first line to the last, hours before the first install on the 2020 TV. `app.js`,
 the server and the portal were read again from beginning to end, and the app was then attacked in two ways it had never been:
 a provider that stops in the middle of an answer, and random keys all over the app. What was found, each thing reproduced first:
 
@@ -187,7 +187,8 @@ a provider that stops in the middle of an answer, and random keys all over the a
   whose element goes away just as it begins is waited for for ever by the engines of 2020 and 2021. The guide of the favourites closed in the
   middle of a slide did it about once in 150 times, and it lasted until the app was closed, video in full screen included. Not in the 2024
   engine. Now `glide` cancels what did not end and the clock begins a tiny animation every 20 s, which frees the engine
-  (`nudge`): 10 times out of 10 in 45 rounds. The soak and the random keys look at it now.
+  (`nudge`): 10 times out of 10 in 45 rounds. The soak and the random keys look at it now. In 3.19.4 that tiny animation is above everything:
+  under the bar of the video it made the engine give the whole screen a layer of its own for a moment.
 - **The clock:** 31 of the UI scripts in the 2020 engine over midnight of 31 December, and guide, reminders and slides at eight minutes of the
   hour (`CLOCK`, new, in `tests/ui/run.js`): nothing wrong in the app. Two checks of the tests themselves failed at certain times, minute 24
   and midnight, and are fixed.

@@ -722,7 +722,7 @@ img.brand-mark { width: 64px; height: 64px; border-radius: 0; background: none; 
 #vod-filter button.on { background: rgba(255, 215, 94, .2); color: var(--accent); }
 #vod-filter button:focus { border-color: var(--accent); background: var(--accent); color: #1a1206; }
 #diag h2 b { font-weight: inherit; }
-#nudge { position: fixed; left: 0; top: 0; width: 1px; height: 1px; }   /* see nudge() in app.js */
+#nudge { position: fixed; left: 0; top: 0; width: 1px; height: 1px; z-index: 999; }   /* see nudge() in app.js. Above everything: what lies over a layer gets one too, and over the video that was the whole screen */
 
 /* ---------- screen saver ---------- */
 #saver { position: fixed; inset: 0; z-index: 20; background: #000; }
